@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Geist } from 'next/font/google';
 import './globals.css';
+import { AuthProvider } from '@/components/auth-provider';
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -15,15 +16,15 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
-    <html lang="en" className={`${geistSans.variable} h-full antialiased`}>
+    <html lang="vi" className={`${geistSans.variable} h-full antialiased`}>
       <body className="min-h-full">
         <a
           href="#main-content"
           className="sr-only rounded-control bg-surface p-3 text-primary focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-10"
         >
-          Skip to content
+          Đến nội dung chính
         </a>
-        {children}
+        <AuthProvider>{children}</AuthProvider>
       </body>
     </html>
   );

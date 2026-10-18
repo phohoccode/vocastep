@@ -48,7 +48,7 @@ VocaStep dùng phong cách **Friendly EdTech + Modern SaaS Dashboard + Card-base
 
 ## Chạy monorepo foundation
 
-Repo hiện có `apps/web` (Next.js App Router, React, TypeScript, Tailwind CSS) và `apps/api` (NestJS REST API). Trang chủ giới thiệu sản phẩm; API có health cùng register/login/refresh/logout/me (auth bật qua cấu hình). Health không phụ thuộc database. Frontend đăng nhập, CEFR, học từ vựng và lớp học chưa được triển khai.
+Repo hiện có `apps/web` (Next.js App Router, React, TypeScript, Tailwind CSS) và `apps/api` (NestJS REST API). Trang chủ giới thiệu sản phẩm; API có health cùng register/login/refresh/logout/me (auth bật qua cấu hình). Health không phụ thuộc database. Frontend đã có luồng learner đăng nhập → chọn CEFR → chủ đề → xem trước từ vựng ở Prompt 08; các hoạt động học, lớp học và báo cáo vẫn là phần tiếp theo.
 
 Runtime đã kiểm tra: Node.js **22.13.1** (ghim trong `.nvmrc`) và pnpm **10.34.5** (`packageManager`). Giữ Node 22 LTS; không cần thay đổi Node toàn máy. Các app có TypeScript strict mode. Phiên bản package chính được giữ trong manifest và toàn bộ dependency graph trong một `pnpm-lock.yaml` tại root.
 
@@ -66,7 +66,7 @@ Hoặc mở hai terminal riêng và chạy `pnpm dev:web`, `pnpm dev:api`. Dừn
 - `pnpm build`: production build cả hai app.
 - `pnpm lint`: ESLint cả hai app, không tự sửa file.
 - `pnpm typecheck`: kiểm tra TypeScript cả hai app (web tạo Next route types trước).
-- `pnpm test`: Jest unit tests và HTTP integration tests của API. Web chưa có test runner/component tests; không có lệnh test giả cho web. RTL/Playwright sẽ thêm khi triển khai giao diện tương tác.
+- `pnpm test`: Jest unit tests và HTTP integration tests của API, sau đó core frontend tests. `pnpm --filter @vocastep/web test:e2e` chạy browser journey bằng API Nest test-only trong bộ nhớ (cổng 3100–3102), không dùng database hay credentials thật; xem `docs/FRONTEND.md`.
 - `pnpm format:check` / `pnpm format`: kiểm tra / sửa định dạng source và cấu hình; giữ nguyên các đặc tả trong `docs/` và `AGENTS.md`.
 - `pnpm validate`: Prisma schema/migration check → format check → lint → typecheck → test → build, dừng khi một bước thất bại. API tự generate Prisma client trước dev/build/typecheck/test.
 - Sau build: `pnpm --filter @vocastep/web start` và `pnpm --filter @vocastep/api start:prod` chạy riêng hai dịch vụ.
@@ -84,6 +84,16 @@ API contract dùng success interceptor, centralized exception filter, request ID
 Các lệnh Prisma tại root: `pnpm prisma:validate`, `pnpm prisma:generate`, `pnpm prisma:check-migration` đều chạy offline, không cần DB. `pnpm prisma:status` cần URL của database local đã được xác minh. Prompt 05 đã deploy hai migration và chạy DB tests trên **XAMPP MariaDB 10.4.32 / `vocastep_dev`** sau khi xác minh DB rỗng và được phép sử dụng. **Chưa chạy trên Oracle MySQL 8.4**. Chi tiết migration và các bảng chưa triển khai nằm trong [DATABASE.md](./docs/DATABASE.md).
 
 CI chạy các kiểm tra workspace, Prisma offline và build, không deploy; workflow chưa chạy trên GitHub vì chưa cấu hình remote/push. Xem [API_CONVENTIONS.md](./docs/API_CONVENTIONS.md) cho contract và [ADR lifecycle](./docs/decisions/0001-learning-session-lifecycle.md) cho quyết định session/attempt. Tài liệu `docs/IMPLEMENTATION_PLAN.md` giữ snapshot audit và thêm delivery notes để phân biệt kế hoạch với phần đã triển khai.
+
+## Learner frontend (Prompt 08)
+
+Open `/register` to create a STUDENT account, then `/login` → `/levels` → `/topics` → `/topics/[slug]`. Registration does not establish a session. Learner UI uses Vietnamese and the existing design tokens; activities/scoring/classroom/admin UI are not part of this journey.
+
+Web reads `NEXT_PUBLIC_API_BASE_URL` from the existing public configuration (restart/rebuild after a change). API auth remains disabled by default: privately configure `AUTH_ENABLED`, `JWT_ACCESS_SECRET` and the existing API prerequisites described in [AUTH_API.md](./docs/AUTH_API.md). `WEB_ORIGIN` must match the browser's web origin, with credentialed requests and the existing same-site cookie arrangement. No real `.env` was changed by this frontend task.
+
+Access tokens stay in memory. Reload uses the HttpOnly refresh cookie; browser storage contains only the device-local CEFR code, not a synced profile preference. Topics use the selected level exactly; an empty catalogue is expected while real content remains DRAFT. No published content or media was fabricated/seeded for the product UI.
+
+Core web tests run in `pnpm test`/`pnpm validate`. Install Chromium once with `pnpm --filter @vocastep/web exec playwright install chromium`, then run `pnpm --filter @vocastep/web test:e2e`. This command builds web against isolated test API servers on ports 3100–3102 and runs the browser checks. Run `pnpm build` or `pnpm validate` afterward to restore an ordinary build before manual startup. See [FRONTEND.md](./docs/FRONTEND.md) for routes, session lifecycle, media/error behavior and verification boundaries.
 
 ## Tài liệu tham khảo chính thức
 

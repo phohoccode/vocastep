@@ -1,3 +1,6 @@
+import Link from 'next/link';
+import { primaryButton, secondaryButton } from '@/components/ui';
+
 export default function Home() {
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-5xl flex-col px-6 sm:px-10">
@@ -25,15 +28,22 @@ export default function Home() {
             id="welcome-title"
             className="text-3xl font-bold leading-tight sm:text-4xl"
           >
-            A new step in your vocabulary journey.
+            Thêm từ mới. Thêm một bước tiến.
           </h1>
           <p className="max-w-xl leading-relaxed text-text-muted">
-            VocaStep is taking shape as a friendly place to practise English
-            vocabulary at your chosen level.
+            Chọn mục tiêu CEFR, khám phá chủ đề và làm quen với từ vựng tiếng
+            Anh qua những nghĩa cụ thể.
           </p>
-          <p className="rounded-control bg-primary-soft p-4 text-sm leading-relaxed">
-            We are building the foundation. Sign-in, learning activities and
-            progress reports will be available in a future release.
+          <div className="flex flex-wrap gap-3">
+            <Link href="/login" className={primaryButton}>
+              Đăng nhập để khám phá →
+            </Link>
+            <Link href="/register" className={secondaryButton}>
+              Tạo tài khoản
+            </Link>
+          </div>
+          <p className="text-sm text-text-muted">
+            Các hoạt động luyện tập và báo cáo tiến độ sẽ được bổ sung sau.
           </p>
         </section>
       </main>

@@ -14,7 +14,7 @@
     "build": "pnpm -r build",
     "lint": "pnpm -r lint",
     "typecheck": "pnpm -r typecheck",
-    "test": "pnpm --filter @vocastep/api test && pnpm --filter @vocastep/api test:e2e",
+    "test": "pnpm --filter @vocastep/api test && pnpm --filter @vocastep/api test:e2e && pnpm --filter @vocastep/web test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "validate": "pnpm prisma:validate && pnpm prisma:check-migration && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",

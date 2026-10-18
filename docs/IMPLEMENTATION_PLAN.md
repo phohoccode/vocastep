@@ -273,3 +273,33 @@ Prompt 07 verification and scope record:
 Intermediate checks caught a Swagger reflected forward-reference initialization error and empty-action DTO rejection under forbidUnknownValues. Both were fixed and the full suites rerun; no test coverage was removed. Migration SQL remains additive, and no dependencies, real secrets, accounts or deployment settings were created. The repository remains entirely untracked on master, so the saved pre-work hash inventory was used in addition to tracked diff checks to establish scope.
 
 Files changed/new: `apps/api/src/admin/*` (controller/DTO/guard/module/repository/service/Swagger/publication policy/tests/trusted errors); schema plus forward editorial-review migration/checker; app module registration; auth guard exports and scoped empty-auth-body handling; trusted conflict error projection; public preview exclusion for archived entries; admin HTTP/DB fixtures and tests; DB history/metadata checks and runtime smoke; README and relevant database/API/backend/auth/learning/local-testing documentation plus ADMIN_CONTENT_API.md. No existing web implementation was changed.
+
+
+## Prompt 08 update — Learner frontend auth, CEFR, topics and preview
+
+Implemented the existing App Router learner journey at `/login`, `/register`, `/levels`, `/topics`, `/topics/[slug]`. The explicit prompt's top-level URLs supersede the older suggested `/app/...` route outline for this slice; no duplicate learner route tree was added. Landing links lead into the journey. Vietnamese UI reuses Geist, existing blue/yellow/slate tokens, native keyboard-accessible forms/radios/audio and small shared components. No UI/query/form component dependency was necessary.
+
+The typed fetch client validates unknown responses, unwraps the actual API envelope once, preserves pagination/204 and normalizes safe errors/request IDs. Access tokens live only in memory; coordinated bootstrap refresh and `/me`, bounded 401 retry, serialized cookie operations, optional cross-tab Web Locks, late-response guards and honest logout-failure recovery are implemented. Registration redirects to login because the API creates an account without a session. Protected learner navigation validates internal `next` paths; backend guards remain independent.
+
+The seven API-loaded levels provide a device-local target preference only. Topic queries filter exactly by that selected code, with submitted bounded search and page/limit metadata; no count is invented on list cards. Detail previews preserve exact sense meanings/order and render only actual approved safe media, with accessible native controls and graceful fallbacks. Loading, empty, network, validation, auth-disabled, unauthorized and hidden-topic states have recovery actions. Old responses are ignored after route/query changes.
+
+Added only `@playwright/test` 1.64.1 as a direct development dependency, with its transitive runner/browser packages in the existing lockfile. Root tests include frontend Node tests without adding a CI browser dependency. Opt-in browser tests build a production web bundle with child-process-only test URL and start test-only real Nest auth HTTP servers with existing memory repositories. No database connection, fixture seed, persistent user or production secret is used. Catalogue fixtures are explicit browser mocks; one core detail fixture mirrors `apps/api/test/content.e2e-spec.ts`.
+
+Remaining gates: private auth enablement/DB configuration for ordinary local login; actual reviewed/licensed published content/media; production cookie/domain layout and independent MySQL 8.4 runtime verification. Cross-tab rotation without Web Locks remains per-tab coordinated. Profile preference sync, learning sessions/five activities/results, classroom/admin UI and uploads are not implemented. The next feature should be a separately scoped learning-session/first-activity slice, after real editorial content can be prepared.
+
+No API source, schema, migration, real env, deployment setting or existing user work was changed; no stage/commit/push occurred. The starting `main` branch was clean, which differs from historical untracked `master` snapshots recorded above.
+
+Prompt 08 final verification (2026-10-19, Asia/Saigon):
+
+| Command/check | Actual result |
+| --- | --- |
+| `pnpm --filter @vocastep/web test` | PASS: 16 Node core tests; envelope/real DTO shapes, errors, exact topic fixture, storage/redirect rules, bootstrap/refresh concurrency, bounded retry, failed login/logout and stale refresh after logout |
+| `pnpm --filter @vocastep/web test:e2e` | PASS: 11 Chromium tests, production web plus real Nest auth HTTP/Argon2/JWT/cookie/Origin with memory repositories; public catalogue uses explicit fixtures |
+| Browser responsive/accessibility checks | PASS at 375, 768, 1280px for main journey; overflow checks on CEFR/topics/preview, native radio keyboard navigation, 44px action targets, named native audio and image/audio error fallback; screenshots of levels/topics/preview visually reviewed at mobile/tablet/desktop; no comprehensive screen-reader audit claimed |
+| `pnpm --filter @vocastep/web lint`, `pnpm --filter @vocastep/web typecheck` | PASS |
+| `pnpm validate` | PASS: Prisma schema/four migration artifacts offline, formatter, ESLint, strict TypeScript, 85 API unit + 191 API HTTP + 16 frontend core tests, production builds for web/API; final ordinary build replaces the browser-test URL bundle |
+| `pnpm install --frozen-lockfile` | PASS; lockfile current; existing optional install-script warnings retained |
+| `git diff --check`, scope/status and test-port inspection | PASS after preserving original plan bytes/line endings; API source/schema/migrations/env examples/CI/deployment have no diff; test listeners stopped; no stage/commit/push |
+| Real DB, production domains, Oracle MySQL 8.4, licensed published content | NOT RUN/provisioned by this frontend task; historical DB evidence remains separate |
+
+Intermediate tests caught strict locator ambiguity with Next's route announcer, navigation before login completed, and a deferred-promise test setup after adding cookie-operation serialization. These tests were corrected without weakening auth or removing assertions; media fallback text also gained a dedicated semantic span. The final complete checks above supersede earlier failed attempts. No real secret or database fixture was created or changed.

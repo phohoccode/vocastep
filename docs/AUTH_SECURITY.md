@@ -67,3 +67,9 @@ Because frontend and API may be on separate domains, decide the production domai
 - Keep dependencies patched and review major upgrades.
 - Back up the database and test restoration.
 - Audit sensitive admin and teacher actions.
+
+## 8. Frontend session integration (Prompt 08)
+
+The web journey keeps access JWTs in `AuthSession` memory, uses `credentials: "include"` for the API's HttpOnly refresh cookie, and never writes tokens, identity or passwords to localStorage, sessionStorage, IndexedDB or JavaScript cookies. Only the device-local target-level preference persists. Reload uses one refresh then bearer `/auth/me`; authenticated 401s get at most one coordinated refresh/retry. Cookie operations are serialized, and Web Locks coordinate supported browser tabs without sharing token data. Without Web Locks the guarantee is per tab; server replay detection still applies.
+
+Logout clears client identity even if the server cannot be reached, with explicit unconfirmed-revocation text and retry. A surviving HttpOnly cookie can restore a session on a later reload, so the UI does not claim successful revocation after failure. Learner route redirects and safe internal `next` validation provide UX; Nest guards, current DB roles and future ownership checks remain the actual security boundary. Public catalogue endpoints remain public independently of this signed-in product UI. No API security policy, auth flag, secret, cookie/CORS/Origin setting or database contract was changed.

@@ -94,3 +94,31 @@ Group code by feature once it grows. Avoid putting all page logic into one compo
 - Keep response types central and typed; do not scatter `as any` or repeated response casting throughout components.
 - Handle 401, 403, 404, 409, 422 and 500 separately where the user needs different next actions.
 - Never trust a role or score stored only in client state.
+
+## 8. Implemented learner journey (Prompt 08)
+
+The implemented URLs are `/login`, `/register`, `/levels`, `/topics`, and `/topics/[slug]`, grouped under `(auth)` and `(learner)` layouts. This prompt uses top-level learner URLs; the earlier `/app/...` outline is a future suggestion, not a second route tree. Activities, results, teacher/admin screens and profile-preference writes remain outside this slice.
+
+UI text is Vietnamese, using the existing Geist Vietnamese subset, design tokens, native controls and shared helpers in `src/components`. These forms use native FormData and typed validation; React Hook Form/Zod, a query cache and a component library were not added for this slice. Nest DTO validation remains authoritative.
+
+`src/lib/types.ts` mirrors the current public auth/catalogue DTOs. `contracts.ts` checks unknown response payloads before they enter typed state. `api-client.ts` unwraps the single success envelope, retains pagination, handles 204, applies a 15-second timeout and no-store fetching, and returns typed errors with safe validation details and request IDs. Public catalogue calls omit bearer tokens; `/auth/me` requires one. All calls include cookie credentials to the configured explicit API origin.
+
+The only public setting is `NEXT_PUBLIC_API_BASE_URL`, with the existing localhost development default. It is baked into the browser bundle by Next; restart development or rebuild after changing it. Never put private API/JWT/database settings into public variables.
+
+`AuthProvider` owns one `AuthSession`. Access tokens stay in memory. Bootstrap performs one coordinated refresh, then `/auth/me` without recursive refresh. Authenticated 401s get at most one coordinated refresh/retry; failures clear identity. Cookie operations are serialized within the session; supported browsers additionally coordinate tabs with Web Locks. Revision checks stop late responses restoring a logged-out identity. Authenticated login/register visitors return to the learner journey. Same-origin relative `next` paths are validated, rejecting protocol-relative, backslash and control-character paths. Frontend checks are navigation UX only; backend guards remain necessary.
+
+Registration creates an account only, then redirects to login with a success message. Logout clears client identity even if the server cannot be reached; the UI explicitly says server revocation is unconfirmed and offers retry. Authentication defaults off: the UI reports disabled/unavailable auth and points developers to private API configuration instead of bypassing it.
+
+`vocastep.target-level` is the only browser-storage key written by this implementation. It contains a plain CEFR code, never a credential or identity. Malformed values are ignored. Levels and topics load and validate the real seven-code catalogue before continuing; translated helper text is a separate keyed display map. The preference is device-local, is not synced to `learnerProfile.selectedCefrLevel`, and falls back to in-memory use if storage is unavailable.
+
+Topics require a selected level and always submit that exact code. Search is explicitly submitted, trimmed and bounded to 100 characters; page size is 12 (preview: 20), with real page metadata. There is no cross-level fallback or invented vocabulary count on list cards. Detail displays the API's count and exact linked sense meanings, preserving API order and sense IDs. Only safe HTTPS media URLs with returned metadata render; native named audio controls, image alt text and load-error fallbacks are provided. Empty catalogues and hidden/unpublished 404s stay truthful. `useResource` ignores old responses after retry, query changes or unmount.
+
+## 9. Frontend verification
+
+- `pnpm --filter @vocastep/web test`: Playwright's Node runner executes core API/session/redirect/storage tests; no browser/server/database needed. Root `pnpm test` and `pnpm validate` include this group.
+- Once per machine: `pnpm --filter @vocastep/web exec playwright install chromium`.
+- `pnpm --filter @vocastep/web test:e2e`: builds production web with a child-process-only public test API URL, starts web on 3100 and test-only Nest auth servers on 3101/3102, runs Chromium tests and stops those processes. Ports must be free. The API's existing memory repository replaces persistence, so no DB or production credentials are involved. Catalogue responses are explicit browser fixtures matching Swagger and an API HTTP-test fixture; no production content is seeded.
+- The browser build temporarily targets the test API. Run `pnpm build` (or `pnpm validate`) afterward before manually starting the ordinary application. Neither command edits an env file.
+- Tests cover register/login, safe deep links, reload via HttpOnly refresh, disabled auth, anonymous/failed requests, local preferences, seven keyboard-selectable radios, exact-level empty topics, submitted search/pagination, preview/404/media failure and honest logout failure. The main journey is checked at 375, 768 and 1280px; screenshots contain only test catalogue content, with trace/video disabled.
+
+This browser evidence validates the HTTP/controller/cookie contract with isolated in-memory persistence, not production deployment or a new DB-backed frontend verification. Real local API auth still requires private enablement/configuration, and real published content/media requires editorial preparation.

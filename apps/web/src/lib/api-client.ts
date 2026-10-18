@@ -1,0 +1,228 @@
+import type {
+  AccessSession,
+  CefrLevel,
+  FieldValidationError,
+  Identity,
+  PaginationMeta,
+  Topic,
+  TopicDetail,
+  VocabularyPreviewItem,
+} from './types';
+import {
+  arrayOf,
+  type Guard,
+  isEmpty,
+  isIdentity,
+  isLevel,
+  isMeta,
+  isPreview,
+  isSession,
+  isTopic,
+  isTopicDetail,
+  record,
+} from './contracts';
+
+const API_BASE_URL = (
+  process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3001/api/v1'
+).replace(/\/$/, '');
+
+export class ApiClientError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly details: FieldValidationError[];
+  readonly requestId?: string;
+
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    details: FieldValidationError[] = [],
+    requestId?: string,
+  ) {
+    super(message);
+    this.name = 'ApiClientError';
+    this.status = status;
+    this.code = code;
+    this.details = details;
+    this.requestId = requestId;
+  }
+}
+
+export interface ApiSuccess<T> {
+  success: true;
+  message: string;
+  data: T;
+  meta?: PaginationMeta;
+}
+
+function isSuccess<T>(value: unknown, guard: Guard<T>): value is ApiSuccess<T> {
+  return (
+    record(value) &&
+    value.success === true &&
+    typeof value.message === 'string' &&
+    guard(value.data) &&
+    (value.meta === undefined || isMeta(value.meta))
+  );
+}
+
+export interface PageResult<T> {
+  data: T;
+  meta: PaginationMeta;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function safeString(value: unknown, fallback: string): string {
+  return typeof value === 'string' && value.length <= 200 ? value : fallback;
+}
+
+function safeDetails(value: unknown): FieldValidationError[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 50).flatMap((item) => {
+    if (!isRecord(item) || typeof item.field !== 'string') return [];
+    const codes = Array.isArray(item.codes)
+      ? item.codes
+          .filter(
+            (code): code is string =>
+              typeof code === 'string' && /^[A-Za-z0-9_]{1,64}$/.test(code),
+          )
+          .slice(0, 10)
+      : [];
+    const messages = Array.isArray(item.messages)
+      ? item.messages
+          .filter(
+            (message): message is string =>
+              typeof message === 'string' && message.length <= 200,
+          )
+          .slice(0, 10)
+      : [];
+    return [{ field: item.field.slice(0, 100), codes, messages }];
+  });
+}
+
+async function parseJson(response: Response): Promise<unknown> {
+  const text = await response.text();
+  if (!text) return undefined;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+async function request<T>(
+  path: string,
+  guard: Guard<T>,
+  options: RequestInit = {},
+  accessToken?: string,
+): Promise<{ data: T; meta?: PaginationMeta }> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      cache: 'no-store',
+      signal: options.signal ?? AbortSignal.timeout(15000),
+      credentials: 'include',
+      headers: {
+        Accept: 'application/json',
+        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        ...options.headers,
+      },
+    });
+  } catch {
+    throw new ApiClientError(
+      0,
+      'NETWORK_ERROR',
+      'Không thể kết nối tới máy chủ.',
+    );
+  }
+
+  const body = await parseJson(response);
+  if (!response.ok) {
+    const failure = isRecord(body) ? body : {};
+    const error = isRecord(failure.error) ? failure.error : {};
+    throw new ApiClientError(
+      response.status,
+      safeString(
+        error.code,
+        response.status === 503 ? 'SERVICE_UNAVAILABLE' : 'HTTP_ERROR',
+      ),
+      safeString(
+        failure.message,
+        response.status === 401
+          ? 'Phiên đăng nhập không hợp lệ.'
+          : 'Yêu cầu chưa thực hiện được.',
+      ),
+      safeDetails(error.details),
+      safeString(failure.requestId, response.headers.get('X-Request-ID') ?? ''),
+    );
+  }
+  const empty: unknown = undefined;
+  if (response.status === 204 && guard(empty)) return { data: empty };
+  if (!isSuccess(body, guard))
+    throw new ApiClientError(
+      response.status,
+      'INVALID_RESPONSE',
+      'Phản hồi từ máy chủ không hợp lệ.',
+    );
+  return { data: body.data, meta: body.meta };
+}
+
+export const api = {
+  login(input: { email: string; password: string }) {
+    return request<AccessSession>('/auth/login', isSession, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+  register(input: { email: string; password: string; displayName: string }) {
+    return request<Identity>('/auth/register', isIdentity, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+  refresh() {
+    return request<AccessSession>('/auth/refresh', isSession, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+  logout() {
+    return request<undefined>('/auth/logout', isEmpty, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+  me(accessToken: string) {
+    return request<Identity>('/auth/me', isIdentity, {}, accessToken);
+  },
+  levels() {
+    return request<CefrLevel[]>('/cefr-levels', arrayOf(isLevel));
+  },
+  topics(level: string, page = 1, limit = 12, search?: string) {
+    const params = new URLSearchParams({
+      level,
+      page: String(page),
+      limit: String(limit),
+    });
+    if (search?.trim()) params.set('search', search.trim().slice(0, 100));
+    return request<Topic[]>(`/topics?${params.toString()}`, arrayOf(isTopic));
+  },
+  topic(slug: string) {
+    return request<TopicDetail>(
+      `/topics/${encodeURIComponent(slug)}`,
+      isTopicDetail,
+    );
+  },
+  preview(slug: string, page = 1, limit = 20) {
+    return request<VocabularyPreviewItem[]>(
+      `/topics/${encodeURIComponent(slug)}/vocabulary-preview?page=${page}&limit=${limit}`,
+      arrayOf(isPreview),
+    );
+  },
+};
+
+export { API_BASE_URL };
