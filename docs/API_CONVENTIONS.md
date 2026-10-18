@@ -155,3 +155,8 @@ Do **not** accept `score`, `isCorrect`, `correctAnswer` or a caller-provided `us
 ## 6. API documentation
 
 Expose Swagger/OpenAPI in development. If enabled in production, protect it or restrict sensitive details. Keep DTOs and API response types synchronized with the implementation.
+
+
+## Prompt 09 learning routes
+
+The seven protected routes and typed payloads in [LEARNING_API.md](./LEARNING_API.md) supersede the older suggested `/learning-sessions` outline for this implementation. They are under `/api/v1/learning`, use the existing envelope/request IDs, require the active database STUDENT role and trusted Origin for writes, and return safe404 for foreign resources. Resume/start/actions use200, conflict409 and unsafe published-content422; request validation remains400. Pre-submit receipts never expose correctness. Public preview contracts remain unchanged.

@@ -126,3 +126,9 @@ Auth mặc định tắt; bật bằng `AUTH_ENABLED=true` và cung cấp riêng
 ## Admin content API (Prompt 07)
 
 ADMIN-only backend authoring/review/publication APIs are available for topics, exact vocabulary senses, membership/order and media metadata. Publishing requires at least five matching-level senses with reviewed image/audio and editorial source/licence/alt/locale metadata. Published dependencies must be explicitly unpublished before edits. The existing auth flag remains off by default; no admin account or secret is seeded. See [ADMIN_CONTENT_API.md](./docs/ADMIN_CONTENT_API.md) for all 23 routes, input/lifecycle/error contracts and local test prerequisites.
+
+## Learning Session and Five-Activity API (Prompt 09)
+
+The backend now contains protected topic-run sessions, distinct activity retries, persisted shuffled questions, server-only answer checking, append-only responses and first-response scores for AUDIO_TO_WORD ? WORD_TO_IMAGE ? AUDIO_TO_IMAGE ? FILL_IN ? DICTATION. It preserves the existing frontend journey; interactive activity/results screens remain future work. See [LEARNING_API.md](./docs/LEARNING_API.md) for all seven routes, DTO/result shapes, sequence/scoring, media eligibility and stale-content recovery.
+
+The additive learning migration is created and checked offline, but **not applied**: guarded verification of the existing MariaDB10.4.32 vocastep_dev found two users, so deploy was refused. Status/test prerequisites failed and the four new DB scenarios did not execute. Existing accounts/content and all old migrations are preserved. Configure/prepare an appropriately safe target through the documented workflow before using the new persistence API; do not delete records or weaken guards for tests. Real licensed/approved opaque-named learning assets and separate MySQL8.4/production verification remain follow-up gates.

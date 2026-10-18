@@ -119,3 +119,10 @@ If no such target exists, report migration deploy/status/metadata/DB tests as **
 | Live migration deploy/status, SELECT 1/catalog queries and DB-backed assertions | BLOCKED/NOT RUN: no confirmed running local MySQL target |
 
 An initial focused lint run caught an unsafe throw in `finally`; it was corrected and subsequent lint/typecheck/validation passed. A first Compose validation helper used a .NET method unavailable in Windows PowerShell; the helper was rerun using Python process-only random values and Compose validation passed. Neither failed helper connected to MySQL or changed machine services.
+
+
+## Prompt 09 current target gate
+
+The schema/history allowlist now also knows `20261019000000_learning_engine` and its four learning tables. SHA256 verification still checks every applied historical SQL artifact; populated auth/learning tables remain refused. The native runner includes four learning scenarios with exact fixture-ID cleanup; it does not clear user-owned records.
+
+Actual current read-only inspection: MariaDB10.4.32, confirmed vocastep_dev, four complete historical migrations, two users and two topics. The guarded deploy was refused because application records already exist. The status command exited nonzero; read-only history confirms only the four older migrations. Tests refuse incomplete known schema. Consequently the new learning SQL and DB suite are NOT RUN/APPLIED. No user, content, migration-history row, environment value or server setting was changed. Do not delete the users or bypass the guard. Resolve ownership and safe database preparation privately before repeating generate/deploy/status/test; prior successful DB reports remain historical evidence.

@@ -8,6 +8,7 @@ const names = [
   '20261018010000_refresh_rotation_family',
   '20261018020000_content_foundation',
   '20261018030000_editorial_review',
+  '20261019000000_learning_engine',
 ];
 const baseTables = [
   'user',
@@ -37,6 +38,10 @@ export async function inspectDatabase(
     '_prisma_migrations',
     ...baseTables,
     ...contentTables,
+    'learningsession',
+    'learningactivityattempt',
+    'learningquestion',
+    'answerrecord',
   ]);
   if (tables.some(({ name }) => !allowed.has(name.toLowerCase())))
     throw new Error('Unexpected schema; operation refused.');

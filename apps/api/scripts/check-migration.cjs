@@ -47,6 +47,12 @@ const contentTables = new Set([
   'TopicVocabulary',
   'MediaAsset',
 ]);
+const learningTables = new Set([
+  'LearningSession',
+  'LearningActivityAttempt',
+  'LearningQuestion',
+  'AnswerRecord',
+]);
 const statements = (sql) =>
   sql
     .replace(/^--.*$/gm, '')
@@ -55,6 +61,8 @@ const statements = (sql) =>
     .filter(Boolean);
 const isContent = (s) =>
   contentTables.has(s.match(/^(?:CREATE|ALTER) TABLE `([^`]+)`/)?.[1]);
+const isLearning = (s) =>
+  learningTables.has(s.match(/^(?:CREATE|ALTER) TABLE `([^`]+)`/)?.[1]);
 const canonical = (sql) =>
   statements(sql)
     .map((s) => s.replace(/\s+/g, ' '))
@@ -116,7 +124,7 @@ const originalSql =
         '',
       ),
   )
-    .filter((s) => !isContent(s))
+    .filter((s) => !isContent(s) && !isLearning(s))
     .join(';\n\n') + ';';
 if (
   !result.stdout.includes('`familyId` VARCHAR(36) NOT NULL') ||
@@ -162,10 +170,28 @@ const content = readFileSync(
   ),
   'utf8',
 );
+const learning = readFileSync(
+  path.join(
+    root,
+    'prisma/migrations/20261019000000_learning_engine/migration.sql',
+  ),
+  'utf8',
+);
+const learningCheck =
+  "ALTER TABLE `LearningActivityAttempt` ADD CONSTRAINT `LearningActivityAttempt_order_chk` CHECK ((`activityType` = 'AUDIO_TO_WORD' AND `sequenceOrder` = 1) OR (`activityType` = 'WORD_TO_IMAGE' AND `sequenceOrder` = 2) OR (`activityType` = 'AUDIO_TO_IMAGE' AND `sequenceOrder` = 3) OR (`activityType` = 'FILL_IN' AND `sequenceOrder` = 4) OR (`activityType` = 'DICTATION' AND `sequenceOrder` = 5));";
+const responseCheck =
+  'ALTER TABLE `AnswerRecord` ADD CONSTRAINT `AnswerRecord_responseNumber_chk` CHECK (`responseNumber` BETWEEN 1 AND 5);';
 if (
   canonical(actual) !== canonical(expected) ||
   canonical(content) !== canonical(previousContent) ||
   canonical(review) !== canonical(expectedReview) ||
+  canonical(learning) !==
+    canonical(
+      statements(result.stdout).filter(isLearning).join(';') +
+        ';' +
+        learningCheck +
+        responseCheck,
+    ) ||
   forward !== expectedForward ||
   !lock.includes('provider = "mysql"')
 ) {
@@ -175,5 +201,5 @@ if (
   process.exit(1);
 }
 console.log(
-  'PASS: initial CHECK, rotation, content and editorial-review migrations match the schema (offline).',
+  'PASS: all five reviewed migrations and expression CHECKs match the schema (offline).',
 );

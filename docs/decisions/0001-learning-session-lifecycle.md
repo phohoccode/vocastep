@@ -15,6 +15,6 @@ The service layer enforces the required order `AUDIO_TO_WORD` → `WORD_TO_IMAGE
 
 - A future result page can show both the complete topic run and each activity attempt without overwriting history.
 - Retries remain separate records and can be linked to the same activity ordinal.
-- The planned attempt keys are unique `(sessionId, activityType, attemptNumber)` and `(sessionId, sequenceOrder, attemptNumber)`. Questions use unique `(activityAttemptId, ordinal)`; answers use unique `(questionId, attemptNumber)`. The learning migration will define a fixed type-to-ordinal mapping without preventing retries.
+- Attempt keys are unique `(sessionId, activityType, attemptNumber)` and `(sessionId, sequenceOrder, attemptNumber)`. Questions use unique `(activityAttemptId, ordinal)`; answers use unique `(questionId, responseNumber)`. Prompt09 names the per-question counter `responseNumber` to distinguish it from activity `attemptNumber`; the learning migration defines the fixed type-to-ordinal mapping without preventing retries.
 - The first persistence migration intentionally contains only the account/security foundation required by Prompt 04 plus the shared `CefrLevel` enum. Content, learning, classroom and attendance entities are deferred to their planned prompts so this migration stays reviewable.
 - Future migrations must preserve historical records when content is archived or a user is deactivated.

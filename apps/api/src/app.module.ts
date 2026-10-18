@@ -9,6 +9,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './auth/auth.module';
 import { ContentModule } from './content/content.module';
 import { AdminModule } from './admin/admin.module';
+import { LearningModule } from './learning/learning.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { AdminModule } from './admin/admin.module';
     AuthModule,
     ContentModule,
     AdminModule,
+    LearningModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: ApiExceptionFilter },

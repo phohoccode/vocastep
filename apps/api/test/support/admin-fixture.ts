@@ -62,6 +62,22 @@ async function createAdminFixture() {
         select: { id: true },
       });
       await service.client.$transaction([
+        service.client.answerRecord.deleteMany({
+          where: {
+            activityAttempt: { session: { userId: { in: owned.users } } },
+          },
+        }),
+        service.client.learningQuestion.deleteMany({
+          where: {
+            activityAttempt: { session: { userId: { in: owned.users } } },
+          },
+        }),
+        service.client.learningActivityAttempt.deleteMany({
+          where: { session: { userId: { in: owned.users } } },
+        }),
+        service.client.learningSession.deleteMany({
+          where: { userId: { in: owned.users } },
+        }),
         service.client.topicVocabulary.deleteMany({
           where: { topicId: { in: owned.topics } },
         }),
@@ -174,10 +190,14 @@ async function createAdminFixture() {
     if (r.status !== 201) throw new Error('Sense fixture creation failed.');
     return (r.body as EntityBody).data;
   };
-  const createMedia = async (type: 'IMAGE' | 'AUDIO', approve = true) => {
+  const createMedia = async (
+    type: 'IMAGE' | 'AUDIO',
+    approve = true,
+    opaque = false,
+  ) => {
     const r = await call('post', 'admin/media-assets', {
       type,
-      publicUrl: `https://media.example.test/${namespace}.${type === 'IMAGE' ? 'png' : 'mp3'}`,
+      publicUrl: `https://media.example.test/${opaque ? randomBytes(12).toString('hex') : namespace}.${type === 'IMAGE' ? 'png' : 'mp3'}`,
       mimeType: type === 'IMAGE' ? 'image/png' : 'audio/mpeg',
       altText: type === 'IMAGE' ? 'A specific synthetic object' : undefined,
       locale: type === 'AUDIO' ? 'en-GB' : undefined,
@@ -198,7 +218,7 @@ async function createAdminFixture() {
     }
     return media;
   };
-  const publishable = async (suffix = 'ready') => {
+  const publishable = async (suffix = 'ready', opaqueMedia = false) => {
     const topic = await createTopic(suffix);
     const entryIds: string[] = [],
       senseIds: string[] = [],
@@ -207,8 +227,8 @@ async function createAdminFixture() {
     for (let i = 0; i < 5; i++) {
       const entry = await createEntry(`${suffix} word ${i}`);
       const sense = await createSense(entry.id);
-      const image = await createMedia('IMAGE');
-      const audio = await createMedia('AUDIO');
+      const image = await createMedia('IMAGE', true, opaqueMedia);
+      const audio = await createMedia('AUDIO', true, opaqueMedia);
       entryIds.push(entry.id);
       senseIds.push(sense.id);
       imageIds.push(image.id);

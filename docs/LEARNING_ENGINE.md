@@ -107,3 +107,14 @@ Store raw history and derive aggregate mastery. Avoid permanently marking a word
 
 - [Council of Europe — CEFR](https://www.coe.int/en/web/common-european-framework-reference-languages)
 - [English Vocabulary Profile](https://englishprofile.org/)
+
+
+## Prompt 09 implemented API policy
+
+See [LEARNING_API.md](./LEARNING_API.md) for exact routes, persistence, ownership, secrecy and recovery. Session = topic run; each activity retry is a separate attempt under ADR0001. All five must have a completed attempt, in order. A completion requires a saved response for every question; no pass threshold/mastery claim is invented.
+
+The MVP Fill-in mode is `WHOLE_WORD`, using a fully masked letter/digit pattern with spaces/punctuation retained. Text normalization only trims outer whitespace and lowercases; current content has no accepted-alternative editor field. Each question allows up to five append-only `responseNumber` values. Score counts first responses; review also shows final correctness. Session total sums the first completed attempt per type and freezes at completion, so retries retain history without inflating that total.
+
+Exact shuffled prompts and hidden keys persist before delivery. Game media must meet stricter URL/uniqueness/opaque-filename rules than catalogue publication; neutral game alt labels do not overwrite approved metadata. An unfinished session whose relevant publication/content changes fails safely and can be explicitly abandoned. Completed own history remains readable. No progress/mastery scheduler or frontend activity screen is added.
+
+Migration/schema checks and offline tests do not establish live DB execution: the guarded existing MariaDB target contains two users and deploy/tests were refused. Preserve them and resolve the safe target before applying the learning migration.

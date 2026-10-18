@@ -303,3 +303,26 @@ Prompt 08 final verification (2026-10-19, Asia/Saigon):
 | Real DB, production domains, Oracle MySQL 8.4, licensed published content | NOT RUN/provisioned by this frontend task; historical DB evidence remains separate |
 
 Intermediate tests caught strict locator ambiguity with Next's route announcer, navigation before login completed, and a deferred-promise test setup after adding cookie-operation serialization. These tests were corrected without weakening auth or removing assertions; media fallback text also gained a dedicated semantic span. The final complete checks above supersede earlier failed attempts. No real secret or database fixture was created or changed.
+
+
+## Prompt 09 update - Learning Session and Five-Activity Engine API
+
+Implemented LearningModule and additive `20261019000000_learning_engine`. The accepted ADR lifecycle is concrete: one learner/topic run per LearningSession, distinct ordered LearningActivityAttempt rows for retries, persisted LearningQuestion prompts/private keys and append-only AnswerRecord responses. See [LEARNING_API.md](./LEARNING_API.md) for all seven routes, typed inputs/results, error handling, secrecy and scoring. Frontend activity screens and teacher/classroom features remain future work.
+
+All five activities are ordered. Repeated starts resume the same attempt; completed activity retries retain separate history. Unique active keys and short Serializable transactions with bounded retries protect state. Each question needs a saved response before completion. Matching uses opaque one-to-one choices; Fill-in is WHOLE_WORD. Text comparison trims outer whitespace/lowercases only. Scores count first responses, and the initial run total freezes the first completed attempt per type. No mastery scheduler or assessed-level claim is introduced.
+
+Explicit projections and recursive serialization assertions protect pre-submit payloads/receipts/errors. Media must satisfy stricter opaque URL and uniqueness rules than catalogue publication; approved suitable assets still need editorial preparation. Unfinished content is revalidated; stale publication/content fails safely with explicit abandon recovery, preserving completed history.
+
+### Prompt 09 verification record
+
+| Command/check | Actual result |
+|---|---|
+| `pnpm prisma:validate`, `pnpm prisma:generate`, `pnpm prisma:check-migration` | PASS offline: Prisma7.10.1; all five artifacts/SQL CHECKs match schema. |
+| `pnpm validate` | PASS: formatting, lint, strict typecheck, 101 API unit + 233 API HTTP/safety + 16 frontend core tests, both production builds. |
+| `pnpm --filter @vocastep/web test:e2e` | PASS: 11 Chromium tests for the existing learner journey; no new DB fixtures or frontend changes. |
+| `git diff --check` and scope review | PASS; package manifests/lockfile, frontend, CI/deployment and four old migration artifacts have no diff. |
+| `pnpm db:migrate:xampp`, `pnpm db:status:xampp`, `pnpm db:test:xampp` with explicit confirmation | Exit1/prerequisites blocked. Read-only probe confirmed MariaDB10.4.32/vocastep_dev, four complete old migrations, 2 users and 2 topics. Deploy refused existing application records; status/test prerequisites remain unmet. |
+
+Four new native-runner learning DB scenarios are implemented and registered for persistence, concurrency, ownership/recovery and transaction/FK/UTC checks. They are NOT RUN: the new migration was not applied, no fixture was inserted and no account/content was removed. Historical21 DB passes are previous-task evidence only. The unchanged guard and existing users must be preserved; safe target preparation precedes another deploy/test attempt. New SQL execution, MariaDB concurrency/JSON/constraints and Oracle MySQL8.4 compatibility remain unverified.
+
+No dependencies, secrets, environment files, previous migrations, user changes or deployment settings were changed. No install was needed because metadata is unchanged; no stage/commit/push/reset/drop/dbpush/destructive cleanup occurred. Follow-up: resolve safe DB target preparation without deleting existing accounts, execute guarded migration/status/DB scenarios, then connect frontend activity/results screens in a separately scoped task.

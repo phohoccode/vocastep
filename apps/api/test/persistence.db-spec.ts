@@ -27,6 +27,7 @@ void describe('dedicated local database persistence', () => {
           '20261018010000_refresh_rotation_family',
           '20261018020000_content_foundation',
           '20261018030000_editorial_review',
+          '20261019000000_learning_engine',
         ],
       );
       stage = 'tables';
@@ -91,7 +92,7 @@ void describe('dedicated local database persistence', () => {
         SELECT CONSTRAINT_NAME AS name, DELETE_RULE AS deletion, UPDATE_RULE AS updateRule
         FROM information_schema.REFERENTIAL_CONSTRAINTS
         WHERE CONSTRAINT_SCHEMA = DATABASE()`;
-      assert.equal(relations.length, 10);
+      assert.equal(relations.length, 17);
       assert(
         relations.some(
           (relation) =>

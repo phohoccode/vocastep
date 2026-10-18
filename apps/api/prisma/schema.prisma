@@ -10,19 +10,20 @@ datasource db {
 }
 
 model User {
-  id              String                @id @default(cuid()) @db.VarChar(30)
+  id               String                @id @default(cuid()) @db.VarChar(30)
   /// Always trim and lowercase before writing. MySQL uniqueness also ignores case.
-  email           String                @unique @db.VarChar(254)
-  passwordHash    String                @db.VarChar(255)
-  displayName     String                @db.VarChar(100)
-  role            Role                  @default(STUDENT)
-  status          UserStatus            @default(ACTIVE)
-  createdAt       DateTime              @default(now()) @db.DateTime(3)
-  updatedAt       DateTime              @updatedAt @db.DateTime(3)
-  learnerProfile  LearnerProfile?
-  refreshSessions RefreshTokenSession[]
-  auditLogs       AuditLog[]
-  mediaReviews    MediaAsset[] @relation("MediaReviewer")
+  email            String                @unique @db.VarChar(254)
+  passwordHash     String                @db.VarChar(255)
+  displayName      String                @db.VarChar(100)
+  role             Role                  @default(STUDENT)
+  status           UserStatus            @default(ACTIVE)
+  createdAt        DateTime              @default(now()) @db.DateTime(3)
+  updatedAt        DateTime              @updatedAt @db.DateTime(3)
+  learnerProfile   LearnerProfile?
+  refreshSessions  RefreshTokenSession[]
+  auditLogs        AuditLog[]
+  mediaReviews     MediaAsset[]          @relation("MediaReviewer")
+  learningSessions LearningSession[]
 
   @@index([role, status])
 }
@@ -71,6 +72,26 @@ enum MediaStatus {
   ARCHIVED
 }
 
+enum LearningSessionStatus {
+  ACTIVE
+  COMPLETED
+  ABANDONED
+}
+
+enum LearningActivityType {
+  AUDIO_TO_WORD
+  WORD_TO_IMAGE
+  AUDIO_TO_IMAGE
+  FILL_IN
+  DICTATION
+}
+
+enum LearningAttemptStatus {
+  IN_PROGRESS
+  COMPLETED
+  ABANDONED
+}
+
 model LearnerProfile {
   userId            String     @id @db.VarChar(30)
   /// A preference, not an assessed proficiency level. Null until the learner chooses.
@@ -115,53 +136,55 @@ model AuditLog {
 }
 
 model Topic {
-  id             String          @id @default(cuid()) @db.VarChar(30)
-  slug           String          @unique @db.VarChar(120)
-  title          String          @db.VarChar(160)
-  description    String?         @db.VarChar(500)
-  cefrLevel      CefrLevel
-  displayOrder   Int             @default(0)
-  status         TopicStatus     @default(DRAFT)
-  publishedAt    DateTime?       @db.DateTime(3)
-  coverMediaId   String?         @db.VarChar(30)
-  createdAt      DateTime        @default(now()) @db.DateTime(3)
-  updatedAt      DateTime        @updatedAt @db.DateTime(3)
-  coverMedia     MediaAsset?     @relation("TopicCover", fields: [coverMediaId], references: [id], onDelete: SetNull, onUpdate: Cascade)
-  vocabulary     TopicVocabulary[]
+  id               String            @id @default(cuid()) @db.VarChar(30)
+  slug             String            @unique @db.VarChar(120)
+  title            String            @db.VarChar(160)
+  description      String?           @db.VarChar(500)
+  cefrLevel        CefrLevel
+  displayOrder     Int               @default(0)
+  status           TopicStatus       @default(DRAFT)
+  publishedAt      DateTime?         @db.DateTime(3)
+  coverMediaId     String?           @db.VarChar(30)
+  createdAt        DateTime          @default(now()) @db.DateTime(3)
+  updatedAt        DateTime          @updatedAt @db.DateTime(3)
+  coverMedia       MediaAsset?       @relation("TopicCover", fields: [coverMediaId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  vocabulary       TopicVocabulary[]
+  learningSessions LearningSession[]
 
   @@index([cefrLevel, status, displayOrder])
   @@index([status, title, id])
 }
 
 model VocabularyEntry {
-  id                    String            @id @default(cuid()) @db.VarChar(30)
-  headword              String            @db.VarChar(255)
-  normalizedHeadword    String            @unique @db.VarChar(255)
-  status                ContentStatus     @default(DRAFT)
-  ipa                   String?           @db.VarChar(120)
-  pronunciationAudioId  String?           @db.VarChar(30)
-  createdAt             DateTime          @default(now()) @db.DateTime(3)
-  updatedAt             DateTime          @updatedAt @db.DateTime(3)
-  pronunciationAudio    MediaAsset?       @relation("EntryPronunciation", fields: [pronunciationAudioId], references: [id], onDelete: SetNull, onUpdate: Cascade)
-  senses                VocabularySense[]
+  id                   String            @id @default(cuid()) @db.VarChar(30)
+  headword             String            @db.VarChar(255)
+  normalizedHeadword   String            @unique @db.VarChar(255)
+  status               ContentStatus     @default(DRAFT)
+  ipa                  String?           @db.VarChar(120)
+  pronunciationAudioId String?           @db.VarChar(30)
+  createdAt            DateTime          @default(now()) @db.DateTime(3)
+  updatedAt            DateTime          @updatedAt @db.DateTime(3)
+  pronunciationAudio   MediaAsset?       @relation("EntryPronunciation", fields: [pronunciationAudioId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  senses               VocabularySense[]
 }
 
 model VocabularySense {
-  id                    String            @id @default(cuid()) @db.VarChar(30)
-  entryId               String            @db.VarChar(30)
-  meaningVi             String            @db.VarChar(255)
-  definitionEn          String?           @db.VarChar(500)
-  partOfSpeech          String?           @db.VarChar(60)
-  exampleSentence       String?           @db.VarChar(500)
-  exampleTranslationVi  String?           @db.VarChar(500)
-  cefrLevel             CefrLevel
-  status                ContentStatus     @default(DRAFT)
-  imageMediaId          String?           @db.VarChar(30)
-  createdAt             DateTime          @default(now()) @db.DateTime(3)
-  updatedAt             DateTime          @updatedAt @db.DateTime(3)
-  entry                 VocabularyEntry   @relation(fields: [entryId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  imageMedia            MediaAsset?       @relation("SenseImage", fields: [imageMediaId], references: [id], onDelete: SetNull, onUpdate: Cascade)
-  topics                TopicVocabulary[]
+  id                   String             @id @default(cuid()) @db.VarChar(30)
+  entryId              String             @db.VarChar(30)
+  meaningVi            String             @db.VarChar(255)
+  definitionEn         String?            @db.VarChar(500)
+  partOfSpeech         String?            @db.VarChar(60)
+  exampleSentence      String?            @db.VarChar(500)
+  exampleTranslationVi String?            @db.VarChar(500)
+  cefrLevel            CefrLevel
+  status               ContentStatus      @default(DRAFT)
+  imageMediaId         String?            @db.VarChar(30)
+  createdAt            DateTime           @default(now()) @db.DateTime(3)
+  updatedAt            DateTime           @updatedAt @db.DateTime(3)
+  entry                VocabularyEntry    @relation(fields: [entryId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  imageMedia           MediaAsset?        @relation("SenseImage", fields: [imageMediaId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  topics               TopicVocabulary[]
+  learningQuestions    LearningQuestion[]
 
   @@unique([entryId, cefrLevel, meaningVi])
   @@index([cefrLevel, status])
@@ -169,12 +192,12 @@ model VocabularySense {
 }
 
 model TopicVocabulary {
-  topicId          String          @db.VarChar(30)
+  topicId           String          @db.VarChar(30)
   vocabularySenseId String          @db.VarChar(30)
-  displayOrder     Int             @default(0)
-  note             String?         @db.VarChar(255)
-  topic            Topic           @relation(fields: [topicId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  vocabularySense  VocabularySense @relation(fields: [vocabularySenseId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  displayOrder      Int             @default(0)
+  note              String?         @db.VarChar(255)
+  topic             Topic           @relation(fields: [topicId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  vocabularySense   VocabularySense @relation(fields: [vocabularySenseId], references: [id], onDelete: Restrict, onUpdate: Cascade)
 
   @@id([topicId, vocabularySenseId])
   @@unique([topicId, displayOrder])
@@ -182,28 +205,116 @@ model TopicVocabulary {
 }
 
 model MediaAsset {
-  id                   String             @id @default(cuid()) @db.VarChar(30)
+  id                   String            @id @default(cuid()) @db.VarChar(30)
   type                 MediaType
-  status               MediaStatus        @default(DRAFT)
-  publicUrl            String?            @db.VarChar(2048)
-  storageKey           String?            @db.VarChar(512)
-  mimeType             String?            @db.VarChar(120)
-  altText              String?            @db.VarChar(255)
-  locale               String?            @db.VarChar(20)
-  accent               String?            @db.VarChar(60)
-  source               String?            @db.VarChar(255)
-  attribution          String?            @db.VarChar(500)
-  license              String?            @db.VarChar(120)
-  reviewedById         String?            @db.VarChar(30)
-  reviewedAt           DateTime?          @db.DateTime(3)
-  rejectionReason      String?            @db.VarChar(500)
-  createdAt            DateTime           @default(now()) @db.DateTime(3)
-  updatedAt            DateTime           @updatedAt @db.DateTime(3)
-  topicCovers          Topic[]            @relation("TopicCover")
-  senseImages          VocabularySense[]  @relation("SenseImage")
-  pronunciationEntries VocabularyEntry[]  @relation("EntryPronunciation")
-  reviewedBy           User?              @relation("MediaReviewer", fields: [reviewedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  status               MediaStatus       @default(DRAFT)
+  publicUrl            String?           @db.VarChar(2048)
+  storageKey           String?           @db.VarChar(512)
+  mimeType             String?           @db.VarChar(120)
+  altText              String?           @db.VarChar(255)
+  locale               String?           @db.VarChar(20)
+  accent               String?           @db.VarChar(60)
+  source               String?           @db.VarChar(255)
+  attribution          String?           @db.VarChar(500)
+  license              String?           @db.VarChar(120)
+  reviewedById         String?           @db.VarChar(30)
+  reviewedAt           DateTime?         @db.DateTime(3)
+  rejectionReason      String?           @db.VarChar(500)
+  createdAt            DateTime          @default(now()) @db.DateTime(3)
+  updatedAt            DateTime          @updatedAt @db.DateTime(3)
+  topicCovers          Topic[]           @relation("TopicCover")
+  senseImages          VocabularySense[] @relation("SenseImage")
+  pronunciationEntries VocabularyEntry[] @relation("EntryPronunciation")
+  reviewedBy           User?             @relation("MediaReviewer", fields: [reviewedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
 
   @@index([type, status])
   @@index([reviewedById, reviewedAt])
+}
+
+model LearningSession {
+  id                  String                    @id @default(cuid()) @db.VarChar(30)
+  userId              String                    @db.VarChar(30)
+  topicId             String                    @db.VarChar(30)
+  targetCefrLevel     CefrLevel
+  status              LearningSessionStatus     @default(ACTIVE)
+  activeKey           String?                   @unique @db.VarChar(80)
+  contentSnapshot     Json
+  startedAt           DateTime                  @default(now()) @db.DateTime(3)
+  completedAt         DateTime?                 @db.DateTime(3)
+  lastActivityAt      DateTime                  @updatedAt @db.DateTime(3)
+  completedActivities Int                       @default(0)
+  totalScore          Int?
+  createdAt           DateTime                  @default(now()) @db.DateTime(3)
+  updatedAt           DateTime                  @updatedAt @db.DateTime(3)
+  user                User                      @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  topic               Topic                     @relation(fields: [topicId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  attempts            LearningActivityAttempt[]
+
+  @@index([userId, status, updatedAt])
+  @@index([topicId, status])
+  @@index([userId, topicId, status])
+}
+
+model LearningActivityAttempt {
+  id            String                @id @default(cuid()) @db.VarChar(30)
+  sessionId     String                @db.VarChar(30)
+  activityType  LearningActivityType
+  sequenceOrder Int
+  attemptNumber Int
+  status        LearningAttemptStatus @default(IN_PROGRESS)
+  activeKey     String?               @unique @db.VarChar(64)
+  startedAt     DateTime              @default(now()) @db.DateTime(3)
+  completedAt   DateTime?             @db.DateTime(3)
+  score         Int?
+  maxScore      Int?
+  correctCount  Int?
+  questionCount Int?
+  createdAt     DateTime              @default(now()) @db.DateTime(3)
+  updatedAt     DateTime              @updatedAt @db.DateTime(3)
+  session       LearningSession       @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  questions     LearningQuestion[]
+  answers       AnswerRecord[]
+
+  @@unique([sessionId, activityType, attemptNumber])
+  @@unique([sessionId, sequenceOrder, attemptNumber])
+  @@index([sessionId, activityType, status])
+  @@index([sessionId, sequenceOrder, status])
+}
+
+model LearningQuestion {
+  id                String                  @id @default(cuid()) @db.VarChar(30)
+  activityAttemptId String                  @db.VarChar(30)
+  ordinal           Int
+  activityType      LearningActivityType
+  senseId           String                  @db.VarChar(30)
+  prompt            Json
+  answerKey         Json
+  createdAt         DateTime                @default(now()) @db.DateTime(3)
+  activityAttempt   LearningActivityAttempt @relation(fields: [activityAttemptId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  sense             VocabularySense         @relation(fields: [senseId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  answers           AnswerRecord[]
+
+  @@unique([activityAttemptId, ordinal])
+  @@unique([id, activityAttemptId])
+  @@index([activityAttemptId, ordinal])
+  @@index([senseId])
+}
+
+model AnswerRecord {
+  id                 String                  @id @default(cuid()) @db.VarChar(30)
+  questionId         String                  @db.VarChar(30)
+  activityAttemptId  String                  @db.VarChar(30)
+  responseNumber     Int                     @default(1)
+  rawResponse        String                  @db.VarChar(500)
+  normalizedResponse String                  @db.VarChar(500)
+  isCorrect          Boolean
+  responseTimeMs     Int?
+  audioReplayCount   Int?
+  submittedAt        DateTime                @default(now()) @db.DateTime(3)
+  question           LearningQuestion        @relation(fields: [questionId, activityAttemptId], references: [id, activityAttemptId], onDelete: Restrict, onUpdate: Cascade)
+  activityAttempt    LearningActivityAttempt @relation(fields: [activityAttemptId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([questionId, responseNumber])
+  @@index([activityAttemptId, submittedAt])
+  @@index([questionId, responseNumber])
 }
