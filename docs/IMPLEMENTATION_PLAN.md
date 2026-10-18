@@ -334,3 +334,74 @@ The Prompt 09 DB execution gap above is now resolved for **XAMPP MariaDB 10.4.32
 Added an explicit isolated workflow, runtime target identity checks and DB coverage for fresh clients, ownership, CEFR/content eligibility, retries/initial scores, schema metadata and constraint enforcement. The native runner passed 29/29 tests (seven Learning scenarios); exact fixture cleanup leaves all 13 application tables empty. `pnpm validate` passed with 101 API unit, 256 API HTTP/safety and 16 web core tests plus both production builds. No shared frontend/API behavior changed, so browser regression was not rerun. Oracle MySQL 8.4 remains unverified.
 
 See [LOCAL_DATABASE.md](./LOCAL_DATABASE.md) for safe commands and [LEARNING_DATABASE_VERIFICATION.md](./LEARNING_DATABASE_VERIFICATION.md) for the SQL audit, changed-file inventory and actual verification record. No package install/version change, environment change, historical SQL edit, production deployment, stage/commit/push or deletion of user-owned data occurred. Next work can connect learner activity/results screens under a separate scoped prompt.
+
+## Prompt 09 follow-up — Learning API revalidation
+
+The user explicitly selected completion of Prompt 09. Inspection found its implementation already committed in `c0ca875`, with the MariaDB verification follow-up committed in `aa9c80a`. All seven Learning routes, DTOs, STUDENT/ownership guards, persisted ordered activities, response receipts, server scoring, retry history and stale-content recovery are present. No additional backend implementation or contract change was identified as necessary in this review.
+
+Actual checks rerun on 2026-10-19 from `E:\Project\VocaStep`:
+
+| Command/check | Actual result |
+| --- | --- |
+| `pnpm --filter @vocastep/api test -- --runInBand` | PASS: 101 unit tests. |
+| `pnpm validate` | PASS: offline Prisma schema/five-migration consistency, formatting, lint, strict typechecks, 101 API unit tests, 256 API HTTP/safety tests, 27 web core tests and both production builds. HTTP Learning tests use in-memory repositories; these are not DB-backed results. |
+| `git diff --check` | PASS before this documentation update; final check recorded in the completion response. |
+| DB-backed workflows | NOT RUN in this follow-up. The earlier isolated MariaDB 29/29 result remains historical evidence in [LEARNING_DATABASE_VERIFICATION.md](./LEARNING_DATABASE_VERIFICATION.md); Oracle MySQL 8.4 remains unverified. |
+| Browser journey | NOT RUN in this follow-up. Validation includes core tests, not browser tests. |
+
+The working tree already contained unfinished Prompt 11 frontend changes when this follow-up began. They were preserved without further frontend edits and are not declared complete by this API review; the 27 web core tests include those pending changes. No application source, dependency, lockfile, schema/migration, environment, database, CI/deployment setting or Git index was changed by this follow-up. Generated ignored Prisma/build artifacts were refreshed by validation. The only new tracked edit is this status note. The next separately scoped task is to finish and verify Prompt 11's learner activity/results frontend, including its browser suite.
+
+## Prompt 12 — Complete Prompt 11 frontend and browser verification
+
+Completed on 2026-10-19 in `E:\Project\VocaStep`, on `main...origin/main`. This delivery follows the actual Prompt 11/12 attachments; the numbered sequence in the original audit above remains a historical proposal. Prompt 11 here means the learner activity frontend, not the originally proposed attendance/report task. The earlier unfinished-front-end note is superseded for this slice.
+
+### Reconciliation and delivered scope
+
+The initial working tree already had the learning route, typed API/guards, seven feature components, topic entry, core tests, browser harness and six Learning browser tests. Existing changes were preserved. Initial rerun passed 17/17 browser tests, confirming the corrected matching labels. Missing Prompt 12 behavior was desktop dragging, explicit media loading, retaining in-memory drafts through error reconciliation and stronger independent activity/recovery/accessibility coverage. These were finished without rebuilding the app architecture or changing the API.
+
+| Requirement | Final implementation and evidence |
+| --- | --- |
+| Existing journey plus start/resume | `/login` → `/levels` → `/topics` → `/topics/[slug]` remains intact; topic entry creates/resumes with the exact target/slug contract and opens `/learning/[sessionId]`. Missing/mismatched CEFR and failed create have browser coverage. All 11 older browser tests pass. |
+| Five activities and server order | Shared canvas plus `AudioToWord`, `WordToImage`, `AudioToImage`, `FillIn`, `Dictation`; five independent mocked happy paths and complete runs at 375/768/1280. Session availability/history controls progression; the browser invents no completion state. |
+| Prompt secrecy and exact writes | Runtime guards reject hidden fields/pre-submit results; audio-image and dictation render no hidden word/transcript. Only returned prompts/options are used. Tests inspect exact answer DTO keys and verify results remain absent after save and before submit. No client comparison or scoring. |
+| Results, retries and history | Server-confirmed receipt, separate submit, completed review and initial run summary. Distinct server retry numbers and readable original history; three full journeys verify the original summary stays unchanged. |
+| Pending/error/resume integrity | Ref locks and disabled buttons prevent duplicate writes; save/submit are separate. 503 retains local drafts until server reconciliation; a real in-memory server write with an aborted receipt resumes saved answers without another answer POST. Reload reads IDs/questions/responses from API. 409 retains session and explicit abandon recovery. |
+| Responsive/accessibility/media | No overflow in all five activities at 375/768/1280; inspected screenshots. Named audio with no autoplay, replay/loading/error, image loading/fallback, labels, keyboard Enter/Space, visible focus, 44px controls, native touch and desktop drag, reduced-motion check. Native dialog confirms abandon. |
+| Auth and safe errors | Existing in-memory token/HttpOnly refresh model unchanged; authenticated 401 retries once then redirects with safe internal next. Safe 400/403/404/409/422/5xx/offline and empty-state browser tests; no raw error/answer logging. |
+
+`FILL_IN` follows the implemented `WHOLE_WORD` contract and explicitly instructs entry of the entire word/phrase. No backend discrepancy or API change was necessary. Native HTML dragging was sufficient with the complete click/tap/keyboard path, so no drag library or other dependency was installed. Detailed route/recovery/media behavior is in [FRONTEND.md](./FRONTEND.md#10-learning-frontend-prompt-11-completed-by-prompt-12).
+
+### Actual final verification
+
+| Command/check | Final outcome and scope |
+| --- | --- |
+| `pnpm --filter @vocastep/web test:e2e` | PASS, exit 0: **29 passed, 0 failed, 0 skipped**, Chromium; 11 old + 18 Learning. Includes five independent mocked activity paths and responsive real-service/in-memory HTTP journeys. No database E2E claim. |
+| `pnpm validate` | PASS, exit 0: offline Prisma schema and five-migration consistency, format, lint, strict typecheck, **101 API unit + 256 API HTTP/safety + 27 web core** tests and **both production builds**. Test failures deliberately injected by HTTP tests produce expected safe logger entries. |
+| `pnpm --filter @vocastep/web lint` | PASS during implementation. |
+| `git diff --check` and protected-scope/hash review | PASS: no whitespace errors; only frontend/tests and these frontend documentation updates are changed. `.env*` hashes match the existing baselines; API/schema/migrations/package manifests/lockfile/CI/deployment have no diff. |
+| `pnpm install --frozen-lockfile` | NOT RUN: no dependency or lockfile changes; installed toolchain already supported all checks. |
+| Database workflows / production deployment | NOT RUN, outside scope; no database connection, fixture write or real auth flag change. Historical isolated MariaDB 29/29 is not a new test result. Oracle MySQL 8.4 remains unverified. |
+
+Intermediate runs are distinguished from final results: the initial 17, expanded 20 and expanded 23 browser tests passed. The first 29-test run had 28 passes and one new-test race: it reloaded before start navigation completed. Waiting for the actual canvas and targeting the returned attempt ID fixed it. A mistakenly overlapping invocation was refused on occupied port 3101; rebuilding during the preceding live run made that run unsuitable as final evidence (27 passed, 2 failed). After that process exited, the entire suite was rerun sequentially and all 29 passed. No assertions/retries were weakened to mask a product defect.
+
+### Changed-file inventory
+
+This inventory includes the retained Prompt 11 changes plus Prompt 12 completion; it does not attribute all files to new edits in Prompt 12.
+
+| Files | Purpose |
+| --- | --- |
+| `apps/web/src/app/(learner)/learning/[sessionId]/page.tsx` | Single existing-layout learning route and async Next params. |
+| `apps/web/src/features/topics/topic-detail-page.tsx` | Connect existing vocabulary preview to learning entry. |
+| `apps/web/src/features/learning/topic-learning-entry.tsx` | Target selection/mismatch, session create/resume and Continue. |
+| `apps/web/src/features/learning/session-page.tsx` | Server state/order/history, retries, recovery, confirmed abandon, in-memory draft preservation. |
+| `apps/web/src/features/learning/attempt-canvas.tsx` | Progress, batched save, receipt reconciliation and separate submit with pending locks. |
+| `apps/web/src/features/learning/activities.tsx` | Five activity components; matching drag/tap/click/keyboard, masked whole-word and dictation inputs. |
+| `apps/web/src/features/learning/activity-media.tsx` | Explicit accessible replay, image placeholders and media errors. |
+| `apps/web/src/features/learning/attempt-result.tsx` | Authoritative results/review and Continue/retry. |
+| `apps/web/src/features/learning/learning-error.tsx` | Safe status messages and retry action. |
+| `apps/web/src/lib/types.ts`, `api-client.ts`, `learning-contracts.ts`, `learning.ts` | Exact Learning types/transport, runtime validation and draft/media helpers. |
+| `apps/web/test/api-harness.cjs` | Actual Nest Learning service/guards with memory repositories and Prisma access refusal. |
+| `apps/web/test/learning-fixtures.ts`, `learning-core.spec.ts`, `learning-journey.spec.ts` | Test-only DTOs, 11 core tests and 18 browser tests. |
+| `docs/FRONTEND.md`, `docs/IMPLEMENTATION_PLAN.md` | Implemented behavior, verification boundaries and this completion record. |
+
+No mandatory frontend work remains blocked in this slice. Real editorial media/content and production-domain integration remain unverified, not fabricated. Next: separately authorize a smoke test against the intended privately configured API/published content, preserving existing users; classroom/teacher work remains a later feature scope. No backend, Prisma, migration, database, environment, secrets, dependency/lockfile, CI/deployment or Git index/history change was made. No stage/commit/push ran. Browser test servers were stopped by the runner, and normal validation restored the ordinary build.

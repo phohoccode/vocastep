@@ -88,3 +88,101 @@ export interface FieldValidationError {
   codes: string[];
   messages: string[];
 }
+
+export const LEARNING_ACTIVITY_ORDER = [
+  'AUDIO_TO_WORD',
+  'WORD_TO_IMAGE',
+  'AUDIO_TO_IMAGE',
+  'FILL_IN',
+  'DICTATION',
+] as const;
+export type LearningActivityType = (typeof LEARNING_ACTIVITY_ORDER)[number];
+export type LearningSessionStatus = 'ACTIVE' | 'COMPLETED' | 'ABANDONED';
+export type LearningAttemptStatus = 'IN_PROGRESS' | 'COMPLETED' | 'ABANDONED';
+export interface LearningPromptImage {
+  url: string;
+  altText: string;
+}
+export interface LearningPromptOption {
+  id: string;
+  word?: string;
+  image?: LearningPromptImage;
+}
+export interface LearningPrompt {
+  word?: string;
+  audio?: { url: string };
+  image?: LearningPromptImage;
+  options?: LearningPromptOption[];
+  mask?: string;
+  answerMode?: 'WHOLE_WORD';
+}
+export interface LearningSavedResponse {
+  responseNumber: number;
+  response: string;
+  submittedAt: string;
+}
+export interface LearningQuestion {
+  id: string;
+  ordinal: number;
+  prompt: LearningPrompt;
+  responses: LearningSavedResponse[];
+}
+export interface LearningReviewResponse extends LearningSavedResponse {
+  isCorrect: boolean;
+}
+export interface LearningReviewQuestion {
+  questionId: string;
+  headword: string;
+  meaningVi: string;
+  responses: LearningReviewResponse[];
+  firstTryCorrect: boolean;
+  finalCorrect: boolean;
+}
+export interface LearningAttemptSummary {
+  id: string;
+  attemptNumber: number;
+  status: LearningAttemptStatus;
+  score: number | null;
+  maxScore: number | null;
+  correctCount: number | null;
+  questionCount: number | null;
+}
+export interface LearningSessionActivity {
+  activityType: LearningActivityType;
+  sequenceOrder: number;
+  completed: boolean;
+  available: boolean;
+  inProgressAttemptId: string | null;
+  attempts: LearningAttemptSummary[];
+}
+export interface LearningSession {
+  id: string;
+  status: LearningSessionStatus;
+  topic: { slug: string; title: string; level: CefrCode };
+  startedAt: string;
+  completedAt: string | null;
+  completedActivities: number;
+  totalScore: number | null;
+  activities: LearningSessionActivity[];
+}
+export interface LearningAttempt {
+  id: string;
+  sessionId: string;
+  activityType: LearningActivityType;
+  sequenceOrder: number;
+  attemptNumber: number;
+  status: LearningAttemptStatus;
+  startedAt: string;
+  completedAt: string | null;
+  score: number | null;
+  maxScore: number | null;
+  correctCount: number | null;
+  questionCount: number | null;
+  durationMs: number | null;
+  questions: LearningQuestion[];
+  review: LearningReviewQuestion[];
+}
+export interface LearningReceipt {
+  attemptId: string;
+  accepted: { questionId: string; responseNumber: number }[];
+}

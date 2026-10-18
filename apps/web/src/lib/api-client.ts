@@ -7,6 +7,8 @@ import type {
   Topic,
   TopicDetail,
   VocabularyPreviewItem,
+  CefrCode,
+  LearningActivityType,
 } from './types';
 import {
   arrayOf,
@@ -21,6 +23,11 @@ import {
   isTopicDetail,
   record,
 } from './contracts';
+import {
+  isLearningSession,
+  isLearningAttempt,
+  isLearningReceipt,
+} from './learning-contracts';
 
 const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3001/api/v1'
@@ -172,6 +179,69 @@ async function request<T>(
 }
 
 export const api = {
+  createLearningSession(
+    token: string,
+    input: { topicSlug: string; targetLevel?: CefrCode },
+  ) {
+    return request(
+      '/learning/sessions',
+      isLearningSession,
+      { method: 'POST', body: JSON.stringify(input) },
+      token,
+    );
+  },
+  learningSession(token: string, id: string) {
+    return request(
+      `/learning/sessions/${encodeURIComponent(id)}`,
+      isLearningSession,
+      {},
+      token,
+    );
+  },
+  startLearningAttempt(token: string, id: string, type: LearningActivityType) {
+    return request(
+      `/learning/sessions/${encodeURIComponent(id)}/activities/${type}/attempts`,
+      isLearningAttempt,
+      { method: 'POST', body: '{}' },
+      token,
+    );
+  },
+  learningAttempt(token: string, id: string) {
+    return request(
+      `/learning/attempts/${encodeURIComponent(id)}`,
+      isLearningAttempt,
+      {},
+      token,
+    );
+  },
+  saveLearningAnswers(
+    token: string,
+    id: string,
+    answers: { questionId: string; response: string; responseNumber: number }[],
+  ) {
+    return request(
+      `/learning/attempts/${encodeURIComponent(id)}/answers`,
+      isLearningReceipt,
+      { method: 'POST', body: JSON.stringify({ answers }) },
+      token,
+    );
+  },
+  submitLearningAttempt(token: string, id: string) {
+    return request(
+      `/learning/attempts/${encodeURIComponent(id)}/submit`,
+      isLearningAttempt,
+      { method: 'POST', body: '{}' },
+      token,
+    );
+  },
+  abandonLearningSession(token: string, id: string) {
+    return request(
+      `/learning/sessions/${encodeURIComponent(id)}/abandon`,
+      isLearningSession,
+      { method: 'POST', body: '{}' },
+      token,
+    );
+  },
   login(input: { email: string; password: string }) {
     return request<AccessSession>('/auth/login', isSession, {
       method: 'POST',

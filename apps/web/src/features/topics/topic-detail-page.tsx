@@ -15,6 +15,7 @@ import {
 } from '@/components/media-preview';
 import { api, ApiClientError } from '@/lib/api-client';
 import { useResource } from '@/lib/use-resource';
+import { TopicLearningEntry } from '@/features/learning/topic-learning-entry';
 
 export function TopicDetailPage({ slug }: { slug: string }) {
   const [page, setPage] = useState(1);
@@ -60,10 +61,7 @@ export function TopicDetailPage({ slug }: { slug: string }) {
               {result.data.topic.vocabularyCount} nghĩa từ trong chủ đề
             </p>
           </PageHeading>
-          <p className="mb-6 rounded-control bg-accent-soft p-4 text-sm">
-            Khám phá từ và nghĩa trong ngữ cảnh. Các hoạt động luyện tập sẽ được
-            bổ sung sau.
-          </p>
+          <TopicLearningEntry key={slug} topic={result.data.topic} />
           {result.data.preview.length === 0 ? (
             <p className="rounded-panel border border-border bg-surface p-6">
               Chưa có từ vựng để xem trước.
