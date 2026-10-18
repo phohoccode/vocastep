@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { randomBytes } from 'node:crypto';
-import { testDatabaseService } from './support/database-client';
+import { verifiedTestDatabaseService } from './support/database-client';
 import { databaseFailure } from './support/local-database';
 
 void describe('dedicated local database persistence', () => {
   void it('has the migrated tables, enums, indexes, foreign keys and enforced CHECK', async () => {
-    const service = testDatabaseService();
+    const service = await verifiedTestDatabaseService();
     let stage = 'start';
     try {
       const client = service.client;
@@ -133,7 +133,7 @@ void describe('dedicated local database persistence', () => {
   });
 
   void it('round-trips a User/profile in UTC and enforces uniqueness, CHECK and RESTRICT', async () => {
-    const service = testDatabaseService();
+    const service = await verifiedTestDatabaseService();
     const ids = Array.from({ length: 3 }, () =>
       randomBytes(12).toString('hex'),
     );

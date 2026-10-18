@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { JwtService } from '@nestjs/jwt';
 import request from 'supertest';
-import { testDatabaseService } from './database-client';
+import { verifiedTestDatabaseService } from './database-client';
 import { authApp, authEnvironment } from './auth-app';
 import { databaseFailure } from './local-database';
 
@@ -43,7 +43,7 @@ export async function adminFixture(
   }
 }
 async function createAdminFixture() {
-  const service = testDatabaseService();
+  const service = await verifiedTestDatabaseService();
   const config = authEnvironment();
   const namespace = 'adm-' + randomBytes(6).toString('hex');
   const owned = {

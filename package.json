@@ -30,6 +30,10 @@
     "db:migrate:xampp": "pnpm --filter @vocastep/api db:migrate --xampp",
     "db:status:xampp": "pnpm --filter @vocastep/api db:status --xampp",
     "db:test:xampp": "pnpm --filter @vocastep/api db:test --xampp",
+    "db:learning-test:create": "pnpm --filter @vocastep/api db:learning-test:create",
+    "db:migrate:learning-test": "pnpm --filter @vocastep/api db:migrate:learning-test",
+    "db:status:learning-test": "pnpm --filter @vocastep/api db:status:learning-test",
+    "db:test:learning-test": "pnpm --filter @vocastep/api db:test:learning-test",
     "db:seed:xampp": "pnpm --filter @vocastep/api db:seed"
   },
   "devDependencies": {

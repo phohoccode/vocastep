@@ -6,7 +6,7 @@ import type { INestApplication } from '@nestjs/common';
 import type { App } from 'supertest/types';
 import { JwtService } from '@nestjs/jwt';
 import { authApp, authEnvironment } from './support/auth-app';
-import { testDatabaseService } from './support/database-client';
+import { verifiedTestDatabaseService } from './support/database-client';
 import { databaseFailure } from './support/local-database';
 import { PasswordService } from '../src/auth/password.service';
 import { refreshHash } from '../src/auth/auth.service';
@@ -47,7 +47,7 @@ interface Fixture {
 async function fixture(
   action: (fixture: Fixture) => Promise<void>,
 ): Promise<void> {
-  const db = testDatabaseService();
+  const db = await verifiedTestDatabaseService();
   const email = `auth-${randomBytes(12).toString('hex')}@example.test`;
   const password = randomBytes(24).toString('base64url');
   const config = authEnvironment();

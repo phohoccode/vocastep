@@ -4,3 +4,4 @@ import './auth.db-spec';
 import './content.db-spec';
 import './admin.db-spec';
 import './learning.db-spec';
+import './learning-schema.db-spec';

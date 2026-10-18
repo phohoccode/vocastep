@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import request from 'supertest';
 import type { INestApplication } from '@nestjs/common';
 import type { App } from 'supertest/types';
-import { testDatabaseService } from './support/database-client';
+import { verifiedTestDatabaseService } from './support/database-client';
 import { databaseFailure } from './support/local-database';
 import { authApp } from './support/auth-app';
 import { validateEnvironment } from '../src/config/environment';
@@ -71,7 +71,7 @@ async function fixture(
   }
 }
 async function createFixture() {
-  const service = testDatabaseService();
+  const service = await verifiedTestDatabaseService();
   let app: INestApplication<App>;
   try {
     app = await authApp(

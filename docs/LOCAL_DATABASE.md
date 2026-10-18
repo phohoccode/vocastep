@@ -1,5 +1,32 @@
 # Disposable local MySQL verification
 
+## Prompt 10: isolated Learning database
+
+Use this separate workflow from the workspace root in PowerShell. It privately reuses credentials from the existing API `.env`, overriding only the database name in memory. It never connects to the configured `vocastep_dev` database. Original XAMPP/Compose commands and guards remain unchanged.
+
+```powershell
+$env:VOCASTEP_LEARNING_TEST_CONFIRMED = 'vocastep_learning_engine_test'
+# Create only a NEW target; stop if any command fails.
+pnpm db:learning-test:create
+pnpm db:migrate:learning-test
+pnpm db:status:learning-test
+pnpm db:test:learning-test
+```
+
+Commands require non-production mode, a source URL on `localhost`/`127.0.0.1:3306/vocastep_dev` without URL options, and exact name confirmation. Only `vocastep_learning_engine_test` or that name plus `_` and 12 lowercase hexadecimal characters is accepted. Create connects without a selected database, verifies MariaDB `10.4.32`/port 3306 and `DATABASE() IS NULL`, inspects the proposed schema read-only, and refuses ANY existing schema, even empty, since ownership is unproven. It never drops or resets a schema. Choose a new name if create refuses:
+
+```powershell
+$suffix = [guid]::NewGuid().ToString('N').Substring(0, 12)
+$env:VOCASTEP_LEARNING_TEST_DATABASE = 'vocastep_learning_engine_test_' + $suffix
+$env:VOCASTEP_LEARNING_TEST_CONFIRMED = $env:VOCASTEP_LEARNING_TEST_DATABASE
+```
+
+Then run the four commands. For a target already created by this workflow and known to belong to this task, rerun migrate/status/test directly; do not rerun create. Never use `vocastep_dev`, grant privileges, or alter server authentication to resolve a failure. Missing permissions/readiness block that step. Credentials stay out of arguments/output; private Prisma CLI output is suppressed. Remove process-only confirmation afterward with `Remove-Item Env:VOCASTEP_LEARNING_TEST_CONFIRMED` (and `Env:VOCASTEP_LEARNING_TEST_DATABASE` if set).
+
+Before deploy, test execution and every new fixture/client, the workflow verifies the allowlisted host/port/name plus actual `VERSION()`, `@@port`, and `DATABASE()`. Schema/history/checksum and empty-record guards run before deploy/tests; afterward all application tables must again be empty. Cleanup targets only random fixture IDs in FK-safe order. No `.env` is written and no API server needs manual startup.
+
+Prompt 10 actually created `127.0.0.1:3306/vocastep_learning_engine_test` on XAMPP MariaDB `10.4.32`. Five migrations deployed, repeat deploy was idempotent, status passed, and 29/29 DB tests passed, including seven Learning scenarios and live schema metadata. The isolated database is retained with schema/migration history and no application rows. See [LEARNING_DATABASE_VERIFICATION.md](./LEARNING_DATABASE_VERIFICATION.md) for full evidence. Oracle MySQL 8.4 remains unverified.
+
 ## Prompt 06 content migration and seed
 
 The guarded XAMPP workflow now allowlists the five content tables and the reviewed `20261018020000_content_foundation` migration. It preserves seeded content and refuses unexplained tables, migration history/checksum drift, nonlocal targets, or existing auth records. With `VOCASTEP_XAMPP_CONFIRMED=vocastep_dev`, run `pnpm db:migrate:xampp`, `pnpm db:status:xampp`, and `pnpm db:test:xampp`; seed illustrative DRAFT records with `pnpm db:seed:xampp`. The seed command creates no users/media credentials, skips an existing stable slug and leaves editor changes intact on repeat. DB tests use unique namespaces and exact-ID cleanup; they do not truncate content tables. Results here are MariaDB 10.4.32 only; MySQL 8.4 remains a separate unrun compatibility target.

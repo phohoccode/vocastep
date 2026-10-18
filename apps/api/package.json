@@ -27,6 +27,10 @@
     "db:migrate": "ts-node --project tsconfig.db.json test/db-tools.ts migrate",
     "db:status": "ts-node --project tsconfig.db.json test/db-tools.ts status",
     "db:test": "ts-node --project tsconfig.db.json test/db-tools.ts test",
+    "db:learning-test:create": "ts-node --project tsconfig.db.json test/learning-db-tools.ts create",
+    "db:migrate:learning-test": "ts-node --project tsconfig.db.json test/learning-db-tools.ts migrate",
+    "db:status:learning-test": "ts-node --project tsconfig.db.json test/learning-db-tools.ts status",
+    "db:test:learning-test": "ts-node --project tsconfig.db.json test/learning-db-tools.ts test",
     "db:seed": "ts-node --project tsconfig.db.json scripts/seed-content.ts"
   },
   "dependencies": {
