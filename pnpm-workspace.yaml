@@ -1,0 +1,11 @@
+packages:
+  - apps/*
+
+ignoredBuiltDependencies:
+  - sharp
+  - unrs-resolver
+  - '@nestjs/core'
+  - '@parcel/watcher'
+  - '@scarf/scarf'
+  - prisma
+  - '@prisma/engines'

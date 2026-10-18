@@ -1,0 +1,209 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "cjs"
+  importFileExtension = ""
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+model User {
+  id              String                @id @default(cuid()) @db.VarChar(30)
+  /// Always trim and lowercase before writing. MySQL uniqueness also ignores case.
+  email           String                @unique @db.VarChar(254)
+  passwordHash    String                @db.VarChar(255)
+  displayName     String                @db.VarChar(100)
+  role            Role                  @default(STUDENT)
+  status          UserStatus            @default(ACTIVE)
+  createdAt       DateTime              @default(now()) @db.DateTime(3)
+  updatedAt       DateTime              @updatedAt @db.DateTime(3)
+  learnerProfile  LearnerProfile?
+  refreshSessions RefreshTokenSession[]
+  auditLogs       AuditLog[]
+  mediaReviews    MediaAsset[] @relation("MediaReviewer")
+
+  @@index([role, status])
+}
+
+enum Role {
+  STUDENT
+  TEACHER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum CefrLevel {
+  PRE_A1
+  A1
+  A2
+  B1
+  B2
+  C1
+  C2
+}
+
+enum TopicStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum ContentStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum MediaType {
+  IMAGE
+  AUDIO
+}
+
+enum MediaStatus {
+  DRAFT
+  APPROVED
+  ARCHIVED
+}
+
+model LearnerProfile {
+  userId            String     @id @db.VarChar(30)
+  /// A preference, not an assessed proficiency level. Null until the learner chooses.
+  selectedCefrLevel CefrLevel?
+  studyGoal         String?    @db.VarChar(255)
+  preferences       Json?
+  createdAt         DateTime   @default(now()) @db.DateTime(3)
+  updatedAt         DateTime   @updatedAt @db.DateTime(3)
+  user              User       @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+}
+
+model RefreshTokenSession {
+  id        String    @id @default(cuid()) @db.VarChar(30)
+  userId    String    @db.VarChar(30)
+  /// A SHA-256 digest/identifier only; never a raw access or refresh token.
+  tokenHash String    @unique @db.Char(64)
+  /// Random rotation-family identifier; reuse revokes all surviving tokens in this family.
+  familyId  String    @db.VarChar(36)
+  expiresAt DateTime  @db.DateTime(3)
+  revokedAt DateTime? @db.DateTime(3)
+  createdAt DateTime  @default(now()) @db.DateTime(3)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+  @@index([familyId, revokedAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid()) @db.VarChar(30)
+  actorId    String?  @db.VarChar(30)
+  action     String   @db.VarChar(100)
+  targetType String   @db.VarChar(100)
+  targetId   String   @db.VarChar(100)
+  /// Allowlisted operational metadata only; no secrets, raw answers or student details.
+  metadata   Json?
+  createdAt  DateTime @default(now()) @db.DateTime(3)
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([actorId, createdAt])
+  @@index([targetType, targetId, createdAt])
+}
+
+model Topic {
+  id             String          @id @default(cuid()) @db.VarChar(30)
+  slug           String          @unique @db.VarChar(120)
+  title          String          @db.VarChar(160)
+  description    String?         @db.VarChar(500)
+  cefrLevel      CefrLevel
+  displayOrder   Int             @default(0)
+  status         TopicStatus     @default(DRAFT)
+  publishedAt    DateTime?       @db.DateTime(3)
+  coverMediaId   String?         @db.VarChar(30)
+  createdAt      DateTime        @default(now()) @db.DateTime(3)
+  updatedAt      DateTime        @updatedAt @db.DateTime(3)
+  coverMedia     MediaAsset?     @relation("TopicCover", fields: [coverMediaId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  vocabulary     TopicVocabulary[]
+
+  @@index([cefrLevel, status, displayOrder])
+  @@index([status, title, id])
+}
+
+model VocabularyEntry {
+  id                    String            @id @default(cuid()) @db.VarChar(30)
+  headword              String            @db.VarChar(255)
+  normalizedHeadword    String            @unique @db.VarChar(255)
+  status                ContentStatus     @default(DRAFT)
+  ipa                   String?           @db.VarChar(120)
+  pronunciationAudioId  String?           @db.VarChar(30)
+  createdAt             DateTime          @default(now()) @db.DateTime(3)
+  updatedAt             DateTime          @updatedAt @db.DateTime(3)
+  pronunciationAudio    MediaAsset?       @relation("EntryPronunciation", fields: [pronunciationAudioId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  senses                VocabularySense[]
+}
+
+model VocabularySense {
+  id                    String            @id @default(cuid()) @db.VarChar(30)
+  entryId               String            @db.VarChar(30)
+  meaningVi             String            @db.VarChar(255)
+  definitionEn          String?           @db.VarChar(500)
+  partOfSpeech          String?           @db.VarChar(60)
+  exampleSentence       String?           @db.VarChar(500)
+  exampleTranslationVi  String?           @db.VarChar(500)
+  cefrLevel             CefrLevel
+  status                ContentStatus     @default(DRAFT)
+  imageMediaId          String?           @db.VarChar(30)
+  createdAt             DateTime          @default(now()) @db.DateTime(3)
+  updatedAt             DateTime          @updatedAt @db.DateTime(3)
+  entry                 VocabularyEntry   @relation(fields: [entryId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  imageMedia            MediaAsset?       @relation("SenseImage", fields: [imageMediaId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  topics                TopicVocabulary[]
+
+  @@unique([entryId, cefrLevel, meaningVi])
+  @@index([cefrLevel, status])
+  @@index([entryId, status])
+}
+
+model TopicVocabulary {
+  topicId          String          @db.VarChar(30)
+  vocabularySenseId String          @db.VarChar(30)
+  displayOrder     Int             @default(0)
+  note             String?         @db.VarChar(255)
+  topic            Topic           @relation(fields: [topicId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  vocabularySense  VocabularySense @relation(fields: [vocabularySenseId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@id([topicId, vocabularySenseId])
+  @@unique([topicId, displayOrder])
+  @@index([vocabularySenseId, displayOrder])
+}
+
+model MediaAsset {
+  id                   String             @id @default(cuid()) @db.VarChar(30)
+  type                 MediaType
+  status               MediaStatus        @default(DRAFT)
+  publicUrl            String?            @db.VarChar(2048)
+  storageKey           String?            @db.VarChar(512)
+  mimeType             String?            @db.VarChar(120)
+  altText              String?            @db.VarChar(255)
+  locale               String?            @db.VarChar(20)
+  accent               String?            @db.VarChar(60)
+  source               String?            @db.VarChar(255)
+  attribution          String?            @db.VarChar(500)
+  license              String?            @db.VarChar(120)
+  reviewedById         String?            @db.VarChar(30)
+  reviewedAt           DateTime?          @db.DateTime(3)
+  rejectionReason      String?            @db.VarChar(500)
+  createdAt            DateTime           @default(now()) @db.DateTime(3)
+  updatedAt            DateTime           @updatedAt @db.DateTime(3)
+  topicCovers          Topic[]            @relation("TopicCover")
+  senseImages          VocabularySense[]  @relation("SenseImage")
+  pronunciationEntries VocabularyEntry[]  @relation("EntryPronunciation")
+  reviewedBy           User?              @relation("MediaReviewer", fields: [reviewedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@index([type, status])
+  @@index([reviewedById, reviewedAt])
+}

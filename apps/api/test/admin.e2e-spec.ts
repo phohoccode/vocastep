@@ -1,0 +1,273 @@
+import { Test } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
+import type { INestApplication } from '@nestjs/common';
+import type { App } from 'supertest/types';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { AuthRepository } from '../src/auth/auth.repository';
+import { AdminService } from '../src/admin/admin.service';
+import { configureApp } from '../src/config/configure-app';
+import { configureSwagger } from '../src/config/swagger';
+import { authEnvironment, authApp } from './support/auth-app';
+import { MemoryAuthRepository } from './support/memory-auth.repository';
+import { validateEnvironment } from '../src/config/environment';
+import type { OpenAPIObject } from '@nestjs/swagger';
+
+const origin = 'http://localhost:3000';
+export const adminRoutes = [
+  ['get', 'topics'],
+  ['post', 'topics'],
+  ['get', 'topics/topic'],
+  ['patch', 'topics/topic'],
+  ['post', 'topics/topic/publish'],
+  ['post', 'topics/topic/unpublish'],
+  ['post', 'topics/topic/archive'],
+  ['post', 'topics/topic/vocabulary'],
+  ['patch', 'topics/topic/vocabulary/sense'],
+  ['delete', 'topics/topic/vocabulary/sense'],
+  ['get', 'vocabulary-entries'],
+  ['post', 'vocabulary-entries'],
+  ['get', 'vocabulary-entries/entry'],
+  ['patch', 'vocabulary-entries/entry'],
+  ['post', 'vocabulary-entries/entry/archive'],
+  ['post', 'vocabulary-entries/entry/senses'],
+  ['patch', 'vocabulary-senses/sense'],
+  ['post', 'vocabulary-senses/sense/archive'],
+  ['get', 'media-assets'],
+  ['post', 'media-assets'],
+  ['patch', 'media-assets/media'],
+  ['post', 'media-assets/media/approve'],
+  ['post', 'media-assets/media/reject'],
+] as const;
+
+describe('ADMIN content authorization and DTO contracts (offline)', () => {
+  let app: INestApplication<App>;
+  const config = authEnvironment();
+  const repository = new MemoryAuthRepository();
+  const service = {
+    createTopic: jest.fn(),
+    patchTopic: jest.fn(),
+    topics: jest.fn(),
+    listTopics: jest.fn().mockResolvedValue([]),
+    patchEntry: jest.fn().mockResolvedValue({}),
+    patchSense: jest.fn().mockResolvedValue({}),
+    publish: jest.fn().mockResolvedValue({ status: 'PUBLISHED' }),
+    createEntry: jest.fn(),
+    approve: jest.fn(),
+  };
+  let learner: string, teacher: string, admin: string;
+  const send = (
+    method: (typeof adminRoutes)[number][0],
+    url: string,
+    token?: string,
+  ) => {
+    const agent = request(app.getHttpServer());
+    const r = agent[method]('/api/v1/admin/' + url)
+      .set('Origin', origin)
+      .set('X-Request-ID', 'admin-http');
+    if (token) r.set('Authorization', 'Bearer ' + token);
+    return r;
+  };
+  beforeAll(async () => {
+    const module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(ConfigService)
+      .useValue(new ConfigService(config))
+      .overrideProvider(AuthRepository)
+      .useValue(repository)
+      .overrideProvider(AdminService)
+      .useValue(service)
+      .compile();
+    app = module.createNestApplication<INestApplication<App>>();
+    configureApp(app, config);
+    configureSwagger(app, config);
+    await app.init();
+    const token = async (role: 'STUDENT' | 'TEACHER' | 'ADMIN') => {
+      const user = await repository.register(
+        role.toLowerCase() + '@example.test',
+        'disabled-test-hash',
+        'Fixture',
+      );
+      const record = repository.users.get(user.id);
+      if (!record || !config.AUTH) throw new Error('Missing fixture');
+      record.role = role;
+      return new JwtService().signAsync(
+        { tokenUse: 'access', role: 'ADMIN' },
+        {
+          subject: user.id,
+          secret: config.AUTH.secret,
+          issuer: config.AUTH.issuer,
+          audience: config.AUTH.audience,
+          expiresIn: 60,
+        },
+      );
+    };
+    learner = await token('STUDENT');
+    teacher = await token('TEACHER');
+    admin = await token('ADMIN');
+  });
+  beforeEach(() => jest.clearAllMocks());
+  afterAll(async () => {
+    await app.close();
+  });
+  it.each(adminRoutes)('anonymous %s %s receives401', async (method, url) => {
+    const r = await send(method, url).send({}).expect(401);
+    expect(r.body).toMatchObject({
+      success: false,
+      error: { code: 'UNAUTHORIZED' },
+      requestId: 'admin-http',
+    });
+  });
+  it.each(adminRoutes)(
+    'learner %s %s receives403 despite forged JWT role',
+    async (method, url) => {
+      await send(method, url, learner).send({}).expect(403);
+    },
+  );
+  it.each(adminRoutes)('teacher %s %s receives403', async (method, url) => {
+    await send(method, url, teacher).send({}).expect(403);
+  });
+  it('allows ADMIN reads and uses current DB identity on every request', async () => {
+    await send('get', 'topics', admin).expect(200);
+    expect(service.listTopics).toHaveBeenCalled();
+    const record = [...repository.users.values()].find(
+      (u) => u.role === 'ADMIN',
+    );
+    if (!record) throw new Error('Missing admin');
+    record.role = 'STUDENT';
+    try {
+      await send('get', 'topics', admin).expect(403);
+    } finally {
+      record.role = 'ADMIN';
+    }
+  });
+  it.each([
+    { status: 'PUBLISHED' },
+    { status: 'ARCHIVED' },
+    { role: 'ADMIN' },
+    { actorId: 'other' },
+    { isAdmin: true },
+    { title: null },
+    { cefrLevel: 'C3' },
+    { slug: 'bad_slug' },
+  ])('rejects create mass assignment/invalid fields %#', async (extra) => {
+    await send('post', 'topics', admin)
+      .send({
+        slug: ' draft-topic ',
+        title: ' Topic ',
+        description: 'Description',
+        cefrLevel: 'A1',
+        ...extra,
+      })
+      .expect(400);
+    expect(service.createTopic).not.toHaveBeenCalled();
+  });
+  it.each([
+    { status: 'PUBLISHED' },
+    { role: 'ADMIN' },
+    { cefrLevel: null },
+    { title: ' ' },
+    { coverMediaId: [] },
+    { vocabulary: [] },
+  ])('rejects patch mass assignment/invalid fields %#', async (body) => {
+    await send('patch', 'topics/topic', admin).send(body).expect(400);
+    expect(service.patchTopic).not.toHaveBeenCalled();
+  });
+  it('normalizes create input and derives actor server-side', async () => {
+    service.createTopic.mockResolvedValue({ id: 'created', status: 'DRAFT' });
+    const r = await send('post', 'topics', admin)
+      .send({
+        slug: ' DRAFT-TOPIC ',
+        title: ' Topic ',
+        description: ' Description ',
+        cefrLevel: 'A1',
+      })
+      .expect(201);
+    expect(service.createTopic).toHaveBeenCalledWith(expect.any(String), {
+      slug: 'draft-topic',
+      title: 'Topic',
+      description: 'Description',
+      cefrLevel: 'A1',
+    });
+    expect(r.body).toMatchObject({ success: true, data: { status: 'DRAFT' } });
+    expect(r.headers['x-request-id']).toBe('admin-http');
+  });
+  it.each([undefined, 'https://wrong.example.test'])(
+    'rejects admin writes without trusted Origin (%s)',
+    async (originHeader) => {
+      const r = request(app.getHttpServer())
+        .post('/api/v1/admin/topics')
+        .set('Authorization', 'Bearer ' + admin);
+      if (originHeader) r.set('Origin', originHeader);
+      await r.send({}).expect(403);
+    },
+  );
+  it('rejects cross-site Fetch Metadata even with the allowed Origin', async () => {
+    await send('post', 'topics', admin)
+      .set('Sec-Fetch-Site', 'cross-site')
+      .send({})
+      .expect(403);
+  });
+  it('rejects action payload privilege/status fields', async () => {
+    await send('post', 'topics/topic/publish', admin)
+      .send({ status: 'PUBLISHED' })
+      .expect(400);
+    expect(service.publish).not.toHaveBeenCalled();
+  });
+  it('accepts a truly empty lifecycle action while rejecting the validation sentinel', async () => {
+    await send('post', 'topics/topic/publish', admin).send({}).expect(200);
+    expect(service.publish).toHaveBeenCalledWith(expect.any(String), 'topic');
+    await send('post', 'topics/topic/publish', admin)
+      .send({ actionFields: null })
+      .expect(400);
+  });
+  it('supports sparse entry/sense patches and null attachment removal', async () => {
+    await send('patch', 'vocabulary-entries/entry', admin)
+      .send({ pronunciationAudioId: null })
+      .expect(200);
+    await send('patch', 'vocabulary-senses/sense', admin)
+      .send({ imageMediaId: null })
+      .expect(200);
+  });
+  it.each([
+    'page=0',
+    'limit=51',
+    'search=' + 'a'.repeat(101),
+    'status=APPROVED',
+    'level=C3',
+    'role=ADMIN',
+  ])('bounds admin topic query %s', async (query) => {
+    await send('get', 'topics?' + query, admin).expect(400);
+  });
+  it('documents every admin operation as bearer-protected with envelopes and errors', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/api/docs-json')
+      .expect(200);
+    const document = response.body as OpenAPIObject;
+    const operations = Object.entries(document.paths)
+      .filter(([path]) => path.startsWith('/api/v1/admin/'))
+      .flatMap(([, path]) =>
+        Object.entries(path).filter(([method]) =>
+          ['get', 'post', 'patch', 'delete'].includes(method),
+        ),
+      );
+    expect(operations).toHaveLength(adminRoutes.length);
+    for (const [, operation] of operations) {
+      expect(operation).toMatchObject({ security: [{ accessToken: [] }] });
+      expect(operation).toHaveProperty('responses.403');
+      expect(operation).toHaveProperty('responses.409');
+    }
+    expect(document.components?.schemas).toHaveProperty('AdminTopicCreateDto');
+    expect(document.components?.schemas).toHaveProperty('AdminMediaDto');
+  });
+  it('does not bypass the disabled auth feature flag', async () => {
+    const disabled = await authApp(validateEnvironment({ NODE_ENV: 'test' }));
+    try {
+      await request(disabled.getHttpServer())
+        .get('/api/v1/admin/topics')
+        .expect(503);
+    } finally {
+      await disabled.close();
+    }
+  });
+});

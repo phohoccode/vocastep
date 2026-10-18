@@ -1,0 +1,275 @@
+# VocaStep implementation plan
+
+## Audit scope and observed state
+
+Audit date: 2026-10-18 (Asia/Saigon)
+
+Repository root inspected: `E:\Project\VocaStep`.
+
+The directory is a documentation-only starting point. It contains `AGENTS.md`, `README.md`, and the eleven specification files listed below. It does not contain application source, a package manifest, a lockfile, a pnpm workspace file, a Prisma schema or migration, environment examples, CI/deployment configuration, or a Git repository. `docs/IMPLEMENTATION_PLAN.md` did not exist before this audit.
+
+The documented product direction is a VocaStep vocabulary-learning platform with a Next.js learner/teacher web application, a NestJS REST API, Prisma/MySQL persistence, server-side authorization, seven target levels, and a fixed five-activity learning sequence. None of those runtime capabilities can be considered implemented or verified from the current repository.
+
+## Specifications and technology decisions
+
+All requested specification files were found and read:
+
+- `AGENTS.md`
+- `README.md`
+- `docs/TECH_STACK.md`
+- `docs/ARCHITECTURE.md`
+- `docs/FRONTEND.md`
+- `docs/BACKEND.md`
+- `docs/DATABASE.md`
+- `docs/API_CONVENTIONS.md`
+- `docs/AUTH_SECURITY.md`
+- `docs/LEARNING_ENGINE.md`
+- `docs/TESTING_DEPLOYMENT.md`
+- `docs/UI_DESIGN_SYSTEM.md`
+- `docs/ROADMAP.md`
+
+Documented choices (requirements/design direction, not existing implementation) are:
+
+- pnpm workspaces with separately deployable `apps/web` (Next.js App Router, React, TypeScript, Tailwind CSS, shadcn/ui) and `apps/api` (NestJS, TypeScript, REST).
+- Prisma ORM with MySQL; migrations are required and seeds must be idempotent.
+- Typed `fetch` API client, React Hook Form + Zod for substantial forms, NestJS DTO validation with `class-validator`/`class-transformer`, and dnd-kit for matching with keyboard/touch/click alternatives.
+- Short-lived JWT access tokens plus rotating refresh tokens in secure HttpOnly cookies; no browser storage for tokens.
+- S3-compatible object storage for media rather than production-local disk.
+- Jest, React Testing Library and Playwright for unit/component/end-to-end coverage.
+- API base path `/api/v1`, consistent success/error envelopes, pagination, request IDs and development Swagger/OpenAPI.
+- Seven UI target choices: `PRE_A1`, `A1`, `A2`, `B1`, `B2`, `C1`, `C2`.
+- Fixed activity order: `AUDIO_TO_WORD`, `WORD_TO_IMAGE`, `AUDIO_TO_IMAGE`, `FILL_IN`, `DICTATION`.
+- Friendly EdTech learner UI and more restrained teacher/admin UI, using the tokens and responsive/accessibility rules in `docs/UI_DESIGN_SYSTEM.md`.
+
+No technology choice is evidenced by an existing package or source file because no implementation exists yet.
+
+No `packageManager` field, Node version file, nested manifest, lockfile, TypeScript/lint/format/test/build configuration, `.env` file, `.env.example`, seed script, migration history, or CI/deployment file was found in the complete recursive inventory. Node `v22.13.1` and pnpm `10.34.5` are installed on this machine; these are observed host tools, not repository version requirements, and framework compatibility has not been checked. Git, npm, Corepack and ripgrep are also available; their versions were not queried. Neither parent directory (`E:\Project`, `E:\`) contains `.git` or `AGENTS.md`, and no nested Git repository was found. This folder is therefore the project/documentation root, with no verifiable Git history or pre-existing change status.
+
+## Gap analysis
+
+| Area | Current state | Evidence | Gap or risk | Recommended next step |
+|---|---|---|---|---|
+| Monorepo/apps | Not present | No `package.json`, `pnpm-workspace.yaml`, `apps/`, or lockfile | No runnable web/API projects or reproducible dependency graph | Prompt 02: create the pnpm workspace and minimal `apps/web`/`apps/api` foundations using documented choices |
+| TypeScript/tooling | Not present | No `tsconfig`, ESLint, formatter, test config, or version pin | Strict typing and consistent checks cannot run | In Prompt 02, add strict TypeScript, lint/format/test scripts and pin a compatible Node LTS; verify exact versions before scaffolding |
+| REST API | Not present | `docs/BACKEND.md` and `docs/API_CONVENTIONS.md` specify NestJS and `/api/v1`; no API source | No controllers, validation, envelope, errors, request IDs, or Swagger | Establish the NestJS shell and common API infrastructure before feature modules |
+| Database/Prisma | Not present | `docs/DATABASE.md` is explicitly a logical proposal; no `prisma/` directory or env example | Schema, MySQL connectivity, migrations, indexes and seed behavior are undefined in code | After foundation, turn the logical model into a reviewed Prisma schema, inspect MySQL migration SQL, and add repeatable non-sensitive seed data |
+| Authentication/authorization | Not present | `docs/AUTH_SECURITY.md` defines roles and JWT/cookie approach; no auth code | Protected operations and ownership checks do not exist; cookie/CORS deployment assumptions remain untested | Implement auth after API foundation with Argon2id (or maintained equivalent), refresh-session persistence, guards and resource-level policy checks |
+| CEFR levels/content | Not present | `docs/LEARNING_ENGINE.md` and `docs/DATABASE.md` define seven levels, topics and senses | No level metadata, topic publication, sense-level association, or admin content workflow | Add level/topic/vocabulary models and admin-controlled publication after auth and migrations |
+| Five activities | Not present | `AGENTS.md`, `docs/LEARNING_ENGINE.md`, and UI/frontend docs define the fixed sequence | No question generation, opaque question IDs, sequencing, accessibility alternatives, retry or scoring behavior | Build one vertical slice first, then all five activity types with server-generated questions and server-side evaluation |
+| Attempts/results/progress/review | Not present | Logical entities and rules are described in `docs/DATABASE.md` and `docs/LEARNING_ENGINE.md` | No durable answer history, mastery aggregate, review-due state, idempotency or refresh-safe results | Persist sessions and per-answer records before adding dashboard summaries; derive mastery from raw history |
+| Teacher/classroom | Not present | `docs/ROADMAP.md`, `docs/API_CONVENTIONS.md`, and database/auth docs specify classes, assignments, attendance and reports | No ownership/membership model or authorized reporting | Implement only after learner flow is reliable; test teacher ownership and learner visibility on every endpoint |
+| UI/design system | Not present | `docs/UI_DESIGN_SYSTEM.md` and `docs/FRONTEND.md` define tokens, layouts, states and responsive rules | No components, routes, loading/empty/error states, accessibility behavior or responsive implementation | Establish shared tokens/primitives in foundation, then implement learner and teacher screens alongside API vertical slices |
+| Tests/configuration | Not present | `docs/TESTING_DEPLOYMENT.md` lists Jest, RTL, Playwright and `.env.example` categories | No test runner, disposable DB strategy, env validation or CI checks | Add scripts and env validation in foundation; expand unit/integration/E2E coverage with each feature |
+| Deployment/operations | Not present | Deployment direction, HTTPS, object storage, backups and health checks are documented; no CI, Docker or hosting files | No reproducible build/deploy path, migration release step, monitoring or backup verification | Add deployment configuration only after local checks and environment contracts are stable |
+
+## Conflicts, ambiguities and proposed resolution
+
+1. The repository has no implementation to reconcile with the architecture documents. Treat the documented monorepo, Next.js, NestJS, Prisma and MySQL choices as the baseline for Prompt 02; do not claim they are already initialized.
+2. `README.md` calls the stack a starting choice, while `TECH_STACK.md` and the architecture documents give concrete boundaries. Keep those boundaries for the first implementation and revisit only with evidence from compatibility or deployment constraints.
+3. `DATABASE.md` is a logical model, not a finalized Prisma schema. Resolve exact field types, enum representation, deletion behavior and indexes during the schema task, with a reviewed MySQL migration rather than silently treating the proposal as final.
+4. The docs warn that dnd-kit API generations differ. Select one current, mutually compatible package API during scaffolding and keep the matching implementation consistent.
+5. `AUTH_SECURITY.md` correctly leaves the production web/API domain topology open because it affects cookie `SameSite`, CORS and CSRF settings. Keep local development explicit and make the production topology a deployment decision before release.
+6. The learning docs require a fixed sequence but permit assignment-specific required activity scope. Default self-study to all five in order; make any assignment override explicit in its persisted settings and authorization rules.
+7. `DATABASE.md` describes `LearningSession` with a single activity type and attempt number, whereas the suggested learning API uses one `sessionId` to navigate next activities and complete activities. Before the learning migration/API is implemented, define whether a topic run owns separate activity attempts or whether each session is an activity attempt with an explicit parent run. Prefer preserving both the overall five-step run and individual attempt history; review the model and update the affected docs in that future task. This audit does not select a final schema unilaterally.
+8. `ROADMAP.md` Phase 0 includes database migrations, API conventions and CI, while Prompt 02 is intentionally limited to the monorepo foundation. Treat Prompts 02–03 as successive parts of Phase 0: add initial script-based CI in Prompt 02, complete database/API integration in Prompt 03, and expand release/deployment checks in Prompt 12. Prompt 02 alone does not satisfy all Phase 0 exit criteria.
+
+## Staged implementation sequence
+
+Each stage should be a small reviewable prompt. Complete the dependency stages before starting a dependent stage.
+
+### Prompt 02 — Foundation and monorepo (next task)
+
+Dependencies: this audit only.
+
+Create the pnpm workspace, pin a compatible Node LTS, scaffold minimal Next.js and NestJS apps, add strict TypeScript and consistent scripts with initial CI, establish environment validation for configuration actually used, and add the base UI token setup/public shell. Do not require unused future JWT/storage secrets just to start the foundation apps. Do not implement learning features, authentication, or a production database schema yet.
+
+### Prompt 03 — API contract and persistence foundation
+
+Dependencies: Prompt 02.
+
+Split this stage into two reviewable tasks: (03a) add the NestJS global `/api/v1` prefix, DTO validation, response/error envelope, request IDs, health endpoint and development Swagger; (03b) establish Prisma/MySQL configuration, an initial schema/migration and idempotent non-sensitive seed for CEFR metadata. Add only the entities needed for the next feature and extend through reviewed migrations in later stages. Inspect generated SQL for MySQL compatibility and test migrations plus repeat seeding against a disposable development/test database. Never use production data or connect to a production database for verification.
+
+### Prompt 04 — Authentication and account security
+
+Dependencies: Prompts 02–03.
+
+Implement registration/sign-in (if enabled), sign-out, refresh rotation, password hashing, secure HttpOnly cookie handling, rate limits and account/profile endpoints. Add `STUDENT`, `TEACHER`, `ADMIN` guards plus resource-level ownership checks and tests. Do not rely on client role or user IDs.
+
+### Prompt 05 — Content and CEFR slice
+
+Dependencies: Prompt 04 and the schema/migration from Prompt 03.
+
+Implement level metadata, topics, vocabulary entries/senses, media metadata, publication state and deterministic topic filtering/recommendation. Preserve the distinction between a target level, estimated level and sense mastery. Add admin-only content operations and safe seed/update behavior.
+
+### Prompt 06 — Learning session and first activity
+
+Dependencies: Prompt 05.
+
+First review the run-versus-activity-attempt model and persist the agreed lifecycle in a migration/API contract. Then create opaque question identities, persisted attempt state and server-side answer evaluation. Deliver `AUDIO_TO_WORD` end to end, including loading/error/empty/success states, accessible click/touch/keyboard alternative, retry policy and idempotent submission. Do not mark the whole topic complete after its first activity.
+
+### Prompt 07 — Remaining activity sequence
+
+Dependencies: Prompt 06.
+
+Use one reviewable task per remaining type: `WORD_TO_IMAGE`, `AUDIO_TO_IMAGE`, `FILL_IN`, and `DICTATION`, in that order. Define and test answer normalization, accepted alternatives, replay/attempt metadata and the explicit Fill-in scoring mode. Never send assessment answers before submission; review media metadata/alt text and response payloads for accidental answer leakage while preserving accessible interaction.
+
+### Prompt 08 — Results, progress and review
+
+Dependencies: Prompts 06–07.
+
+Add per-answer result views, attempt history, refresh-safe results, aggregate mastery states and review-due words. Verify that raw answer history remains available and that completion does not overwrite earlier attempts.
+
+### Prompt 09 — Learner UI completion
+
+Dependencies: Prompts 05–08.
+
+Complete dashboard, level selection, topic catalogue, activity shell, results and review routes using the design tokens and responsive/accessibility states. Add the sign-in → B1 → topic → five activities → results end-to-end journey.
+
+### Prompt 10 — Teacher/classroom foundation
+
+Dependencies: Prompts 04, 05 and 08–09.
+
+Implement teacher-owned classrooms, membership/join workflow, assignments and due dates. Verify ownership and membership server-side and keep assignment submissions linked to learning sessions.
+
+### Prompt 11 — Attendance and reports
+
+Dependencies: Prompt 10.
+
+Implement class sessions, `PRESENT`/`ABSENT`/`LATE`/`EXCUSED` attendance and teacher reports that separate attendance, assignment completion and learning accuracy. Add authorized drill-down and responsive table behavior.
+
+### Prompt 12 — Verification and deployment readiness
+
+Dependencies: all feature stages required for the intended release.
+
+Expand the foundation CI with integration/E2E checks, production builds, migration deploy verification, health/readiness checks, object-storage configuration, HTTPS/CORS/cookie tests, backup/restore rehearsal and documented release steps. Add performance/accessibility checks based on measured needs.
+
+## Dependency map
+
+`02 foundation → 03 API/database → 04 auth → 05 content → 06 first activity → 07 remaining activities → 08 results/progress → 09 learner UI → 10 classrooms/assignments → 11 attendance/reports → 12 deployment readiness`.
+
+Cross-cutting testing, accessibility, server-side authorization, environment validation and secret hygiene should be added in the same prompt as the feature they protect, not deferred to the end.
+
+## Verification commands currently supported by the repository
+
+The audit ran these read-only checks:
+
+- `Get-ChildItem -Force` and recursive file listing: confirmed the documentation-only contents above.
+- `git rev-parse --show-toplevel`, `git status --short --untracked-files=all`, and `git branch --show-current`: each reported that the directory is not a Git repository; no branch/status exists to inspect.
+- `rg --files --hidden` with Git/dependency/build exclusions initially listed 13 specification files; `rg --files --hidden -g '!.git/**'` after plan creation listed those files plus this plan. No source/configuration files were found.
+- Presence checks for `package.json`, workspace/lockfiles, app directories, Prisma, CI, deployment and env-example paths: all were absent.
+- `node --version`: `v22.13.1`.
+- `pnpm --version`: `10.34.5`.
+
+No build, lint, type-check, test, database, migration or deployment command was run because no project scripts or implementation exist yet. Future prompts must use the scripts actually added to the workspace and report their real results.
+
+## Acceptance criteria for Prompt 02
+
+Prompt 02 is complete when:
+
+- The root has a valid `package.json` with an exact pnpm `packageManager` version, `pnpm-workspace.yaml`, generated `pnpm-lock.yaml` ready for version control, and a documented/pinned compatible Node LTS version. Git initialization/remote setup is separate from running the scaffold; do not commit or push without authorization.
+- `apps/web` is a minimal Next.js App Router TypeScript application and `apps/api` is a minimal NestJS TypeScript application; both start through root workspace scripts.
+- TypeScript strict mode, linting, formatting and test commands are configured consistently, with no learning feature implementation.
+- Foundation scripts include development startup, production build, lint, formatter check, type-check and appropriate smoke tests for both apps; README documents their actual names. Initial CI uses the pinned runtime/package manager and a frozen lockfile to run those checks. Feature/security test suites expand with later prompts.
+- The web app contains the initial VocaStep public shell and centralized design tokens based on `docs/UI_DESIGN_SYSTEM.md`, including a responsive baseline and accessible primary controls.
+- The API has only foundation-level bootstrap behavior (for example, health/readiness plumbing and configuration loading); it does not yet expose learning, scoring, or teacher business features.
+- Environment examples contain placeholders only, no secrets are committed, and package versions are resolved in the lockfile.
+- Configuration used by the scaffold is validated at startup with clear errors; private settings are never exposed through `NEXT_PUBLIC_`. Ignore rules protect local environment files, build output and dependencies. README explains local setup and the separate web/API boundaries.
+- A clean install and the configured foundation checks run successfully from the repository root; results are reported with the exact commands used.
+- No Prisma schema/migration, real database connection, authentication flow or learning activity is added in this prompt unless explicitly required as a foundation contract and separately documented.
+
+## Blocking questions and decisions to defer
+
+There are no unanswered product or architecture questions blocking Prompt 02. Use documented defaults; exact stable package versions are a compatibility check for its implementer, not a reason to ask the user to choose a new stack. Decisions to record before the affected later task are:
+
+1. Which supported Node.js LTS minor version and exact initial Next.js/NestJS/Prisma package versions are mutually compatible at scaffold time.
+2. The local MySQL strategy for development/CI (developer-installed service versus disposable container) and the clean test database approach.
+3. The production web/API hosting topology, which determines cookie `SameSite`, CORS and CSRF configuration.
+4. Whether Fill-in is whole-word or partial-letter scoring in the first release, and how assignment-specific required activities may override the default five-step sequence.
+5. Whether registration is enabled for the first release or accounts are provisioned by an administrator/teacher.
+6. The topic-run/activity-attempt relationship identified above, topic completion/pass thresholds, resumable-versus-abandoned attempt behavior, and initial mastery/review thresholds. Define explicit testable rules before the learning/progress stage; the docs do not supply exact numeric thresholds.
+
+These decisions do not block Prompt 02's workspace foundation; they should be recorded before implementing the affected feature.
+
+## Scope confirmation
+
+Final verification compares SHA-256 hashes of all 13 original files against the pre-write inventory and checks that this plan is the only added file. It also checks the plan's required sections and gap-table columns. These are documentation/scope checks, not application tests.
+
+This audit changed only `docs/IMPLEMENTATION_PLAN.md`. No application code, packages, lockfiles, database, migrations, environment files, CI/deployment settings, secrets, commits or pushes were created or modified.
+
+## Delivery notes after the original audit
+
+- Prompt 02 established the workspace/web/API foundation; the observed-state sections above remain the original audit snapshot, not current implementation claims.
+- Prompt 03 implements the shared API contract, request IDs, development Swagger, lazy Prisma/MySQL integration and an initial account/security migration for the next auth stage. The migration follows the small-migration rule in Prompt 03b: User, LearnerProfile, RefreshTokenSession and AuditLog plus CEFR enum. No CEFR data seed is necessary for an enum, and no DB is configured/applied in this environment.
+- Content/sense/media entities remain Prompt 05; learning/answer/progress entities remain Prompts 06–08; classroom/assignment/attendance entities remain Prompts 10–11, with their planned constraints documented in DATABASE.md. They are intentionally not claimed as created by the first migration.
+- The learning lifecycle question is now resolved in [ADR 0001](./decisions/0001-learning-session-lifecycle.md): session = topic run, activity attempt = one retry of one fixed activity, questions belong to attempts, answers remain raw history. This supersedes the earlier open question without prematurely implementing learning tables or endpoints.
+- Database execution on a safe disposable MySQL 8 target remains a prerequisite before releasing database-dependent features. Schema validation/generation and offline SQL comparison do not replace that gate.
+
+
+## Prompt 04 update — disposable MySQL verification gate
+
+The original numbered roadmap above is retained as an audit snapshot. The user's subsequent Prompt 04 inserts Local MySQL Migration Verification and DB-backed Test Foundation before authentication; the next requested feature prompt is now **Prompt 05 — Authentication and Identity API**. Later content/learning/classroom tasks follow authentication according to the original dependency order, with their prompt numbers to be reconciled against subsequent user instructions.
+
+Delivered: pinned localhost-only MySQL 8.4.7 Compose template; guarded explicit `DATABASE_URL_TEST` migration deploy/status scripts; opt-in persistence/metadata/constraint/UTC tests with exact-ID cleanup; offline safety tests; setup and recovery documentation in [LOCAL_DATABASE.md](./LOCAL_DATABASE.md). The existing migration and API/health/product source are preserved. No packages, seed accounts or CI database services were added.
+
+**Blocked execution:** Docker CLI 29.1.3/Compose v5.0.0-desktop.1 exist, but Docker Engine is stopped/unreachable. No process-level DB URL is configured. Final inventory found an existing XAMPP `mysqld` listener on 3306, which was not accepted as a safe disposable database. An API-local `.env` was also found; it was preserved, inspected by variable names only, and not accepted as a safe target. No container/service was started and no migration, metadata query or DB test ran. Before authentication, make the dedicated local target available, prove it empty/reserved, run generate → migrate deploy → status → DB tests → repeat deploy/status, then stop only the dedicated test service while retaining its volume. Offline validation cannot close this gate.
+
+## Prompt 05 update — Authentication and Identity API
+
+The user explicitly authorized local XAMPP MariaDB for the next task. Inspection found the existing URL already selected loopback:3306 / `vocastep_dev`; server metadata confirmed MariaDB 10.4.32 and an empty database. Prisma v7's documented MariaDB 10.0+ support and SQL review permitted deploy; both the initial migration and a forward rotation-family migration were applied without editing the initial artifact. DB status, integrity/UTC tests and real auth/concurrent-refresh tests passed. This resolves the local execution gate for MariaDB only; Oracle MySQL 8.4 execution remains NOT RUN.
+
+Delivered API: register/login/refresh/logout/me, STUDENT-only public registration/profile transaction, Argon2id, short-lived validated JWT, hashed opaque refresh cookies with family rotation/replay revocation, reusable access guard/current-user identity, active-account checks, configurable per-route/IP throttling, Origin/CSRF checks and credentialed explicit CORS. Swagger and safe envelopes/request IDs remain in use. Auth is opt-in with validated private secret configuration; health/startup remain independent of DB. No frontend auth or other product features were added. Details: [AUTH_API.md](./AUTH_API.md).
+
+Next feature task: **Prompt 06 — Content and CEFR API foundation** (reconcile its exact scope with the next user prompt). Keep frontend identity integration, teacher/resource policies, password-reset/email delivery and production database verification separate. Do not claim MariaDB development tests establish MySQL 8.4 or production deployment readiness.
+
+
+## Prompt 06 update - Content and CEFR API foundation
+
+Delivered: static ordered seven-band CEFR metadata, normalized Topic/Entry/Sense/TopicVocabulary/MediaAsset schema and forward content migration; public published-only topic list/detail/sense-preview endpoints with exact level filtering, bounded literal search/pagination, safe reviewed-media projection and Swagger envelopes. Server policy requires matching topic/sense levels; no duplicate CEFR enum/table was introduced.
+
+The migration was created, offline-checked and applied through the guarded workflow to MariaDB 10.4.32 / vocastep_dev. Existing auth migrations and private environment were preserved. DRAFT illustrative starter seed creates two A1/B1 topics/meanings of one headword; running twice created 2 then 0 topics. Tests preserve editor changes/associations and clean only their exact fixture records. There are no licensed production assets or published seed topics. Public empty catalogues are therefore expected until reviewed content is published.
+
+Next logical task: admin content authoring and publishing API, including ADMIN authorization, editorial validation, stable normalization/lexical identity decisions, same-level association checks on writes/level edits, reviewed image/audio requirements and audit records. This should precede learner content integration so genuine publishable content can be prepared. Frontend integration, learning engines/scoring/results, classroom features, object storage uploads and Oracle MySQL 8.4 runtime validation remain separate work.
+
+
+Prompt 06 verification record:
+
+| Command | Final result |
+| --- | --- |
+| `pnpm prisma:generate` | PASS, Prisma 7.10.1 |
+| `pnpm validate` | PASS: schema/migration SQL, format, lint, strict typecheck, 52 unit tests, 92 HTTP/safety tests and both production builds |
+| `pnpm db:migrate:xampp`, `pnpm db:status:xampp` | PASS: new forward migration applied to guarded MariaDB target; repeated deployment/status also passed with DRAFT seed present |
+| `pnpm db:test:xampp` | PASS: 11 tests including 7 existing persistence/auth regressions and 4 content tests; repeat after seed also passed |
+| `pnpm db:seed:xampp` twice | PASS: 2 then 0 new topics; no seed publication/users/media |
+| `pnpm --filter @vocastep/api exec ts-node --project tsconfig.db.json test/runtime-smoke.ts` | PASS after build-layout fix: real built API, database-independent production catalogue/health, auth configuration and real auth round trip; exact fixture cleanup |
+| `git diff --check`, status and ignore inspection | PASS; all repository files remain untracked on master, so tracked diff alone cannot prove untracked-file scope. No staging/commit/push. Private env and generated outputs remain ignored. |
+
+Initial checks exposed formatting/SQL comparison differences and a concurrent Prisma generation race; these were corrected and rerun sequentially. Runtime smoke additionally caught the new seed script changing TypeScript's inferred build root: production build now explicitly includes only src, preserving dist/main.js and excluding operational scripts/tests. The final smoke/validation results above supersede those failed intermediate attempts. No dependencies, lockfile, real environment values, auth migrations, frontend source, CI or deployment configuration were changed. Oracle MySQL 8.4 remains NOT RUN; no production compatibility claim is made.
+
+
+## Prompt 07 update - Admin content management and publishing API
+
+Implemented 23 ADMIN-only topic, association, entry/sense and media-review routes, reusing active database role checks/JWT/Origin guards and the existing envelope/request ID/Swagger contracts. No promotion/bootstrap endpoint, seeded admin, frontend, storage upload or learning engine was introduced. The publication service enforces at least five distinct same-level senses with approved image/audio, required metadata and safe optional covers. Published topics/dependencies require explicit unpublish before editing or revoking assets. All mutations and sanitized AuditLog events share Serializable transactions with bounded retries; failed mutation/audit writes roll back together.
+
+New forward migration `20261018030000_editorial_review` adds entry ContentStatus and media reviewer/time/rejection reason plus reviewer relation/index; three historical migrations remain unchanged. It was consistency-checked offline and applied with guarded deploy/status to loopback:3306 / vocastep_dev, MariaDB 10.4.32. Original DRAFT seed remains private and is not republished. Oracle MySQL 8.4 runtime validation is still NOT RUN. The exact endpoint/DTO/lifecycle/security contract is in ADMIN_CONTENT_API.md.
+
+Next logical task: learner frontend authentication and CEFR/topic/preview integration using the documented UI tokens and loading/empty/error/success states, before adding the learning session/first activity. Actual reviewed/licensed media must be supplied by an authorized editor before real topics can be published. Admin frontend, binary object storage uploads, classroom features and learning/scoring remain separate tasks.
+
+
+Prompt 07 verification and scope record:
+
+| Exact command/check | Final outcome |
+| --- | --- |
+| `pnpm prisma:generate` | PASS, pinned Prisma 7.10.1; generated client remains ignored |
+| `pnpm prisma:validate`, `pnpm prisma:check-migration` | PASS offline; original CHECK and all four migration artifacts match the schema |
+| `pnpm validate` | PASS: formatting/lint/strict typecheck, 85 unit tests, 191 HTTP/safety tests and both web/API production builds |
+| `pnpm db:migrate:xampp`, `pnpm db:status:xampp` | PASS on guarded loopback:3306/vocastep_dev; new migration applied, repeat deploy/status passed |
+| `pnpm db:test:xampp` | PASS: 21 DB-backed tests (11 prior persistence/auth/content regressions plus 10 admin lifecycle/security/audit/concurrency tests) |
+| `pnpm db:seed:xampp` | PASS, 0 new topics; existing illustrative drafts preserved |
+| `pnpm --filter @vocastep/api exec ts-node --project tsconfig.db.json test/runtime-smoke.ts` | PASS on built API: health/static CEFR without DB, disabled auth, real auth round trip, anonymous admin 401/STUDENT 403/ADMIN draft creation 201, hidden draft 404, incomplete publication 400, Swagger; child processes and exact fixture records cleaned |
+| `git diff --check`, untracked-file whitespace/SQL review, SHA-256 scope comparison | PASS; no stage/commit/push; private env, package manifests, lockfile, CI, frontend source and three previous migration files are byte-unchanged |
+| Final guarded DB inspection | Four complete migration names; 2 DRAFT topics, 1 entry, 2 senses, 0 media/users/audits after cleanup |
+| Oracle MySQL 8.4 runtime | NOT RUN; MariaDB 10.4.32 results do not establish MySQL or production compatibility |
+
+Intermediate checks caught a Swagger reflected forward-reference initialization error and empty-action DTO rejection under forbidUnknownValues. Both were fixed and the full suites rerun; no test coverage was removed. Migration SQL remains additive, and no dependencies, real secrets, accounts or deployment settings were created. The repository remains entirely untracked on master, so the saved pre-work hash inventory was used in addition to tracked diff checks to establish scope.
+
+Files changed/new: `apps/api/src/admin/*` (controller/DTO/guard/module/repository/service/Swagger/publication policy/tests/trusted errors); schema plus forward editorial-review migration/checker; app module registration; auth guard exports and scoped empty-auth-body handling; trusted conflict error projection; public preview exclusion for archived entries; admin HTTP/DB fixtures and tests; DB history/metadata checks and runtime smoke; README and relevant database/API/backend/auth/learning/local-testing documentation plus ADMIN_CONTENT_API.md. No existing web implementation was changed.

@@ -1,0 +1,5 @@
+// Node's native runner avoids Prisma/native-driver cross-realm errors in Jest VM.
+import './persistence.db-spec';
+import './auth.db-spec';
+import './content.db-spec';
+import './admin.db-spec';

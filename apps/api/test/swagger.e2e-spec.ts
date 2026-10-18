@@ -1,0 +1,113 @@
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import type { OpenAPIObject } from '@nestjs/swagger';
+import request from 'supertest';
+import type { App } from 'supertest/types';
+import { AppModule } from '../src/app.module';
+import { configureApp } from '../src/config/configure-app';
+import { configureSwagger } from '../src/config/swagger';
+import { validateEnvironment } from '../src/config/environment';
+import type { Environment } from '../src/config/environment';
+
+async function createApp(config: Environment): Promise<INestApplication<App>> {
+  const module = await Test.createTestingModule({
+    imports: [AppModule],
+  }).compile();
+  const app = module.createNestApplication<INestApplication<App>>();
+  configureApp(app, config);
+  configureSwagger(app, config);
+  await app.init();
+  return app;
+}
+
+describe('Swagger availability and schemas', () => {
+  it('serves health, envelope schemas and request ID documentation in development/test', async () => {
+    const app = await createApp(validateEnvironment({ NODE_ENV: 'test' }));
+    try {
+      const response = await request(app.getHttpServer())
+        .get('/api/docs-json')
+        .expect(200);
+      const document = response.body as OpenAPIObject;
+      expect(document.info.title).toBe('VocaStep API');
+      expect(document.info.version).toBe('1.0.0');
+      expect(
+        Object.keys(document.paths)
+          .filter((path) => !path.startsWith('/api/v1/admin/'))
+          .sort(),
+      ).toEqual([
+        '/api/v1/auth/login',
+        '/api/v1/auth/logout',
+        '/api/v1/auth/me',
+        '/api/v1/auth/refresh',
+        '/api/v1/auth/register',
+        '/api/v1/cefr-levels',
+        '/api/v1/health',
+        '/api/v1/topics',
+        '/api/v1/topics/{slug}',
+        '/api/v1/topics/{slug}/vocabulary-preview',
+      ]);
+      expect(document.paths['/api/v1/auth/me'].get?.security).toEqual([
+        { accessToken: [] },
+      ]);
+      expect(document.paths['/api/v1/auth/refresh'].post?.security).toEqual([
+        { refreshCookie: [] },
+      ]);
+      expect(document.components?.schemas).toHaveProperty('RegisterDto');
+      for (const path of [
+        '/api/v1/cefr-levels',
+        '/api/v1/topics',
+        '/api/v1/topics/{slug}',
+        '/api/v1/topics/{slug}/vocabulary-preview',
+      ]) {
+        const operation = document.paths[path].get;
+        expect(operation?.security ?? []).toEqual([]);
+        expect(operation?.responses['200']).toHaveProperty(
+          'headers.X-Request-ID',
+        );
+        expect(operation?.responses['200']).toHaveProperty(
+          'content.application/json.schema.properties.data',
+        );
+      }
+      expect(document.components?.schemas).toHaveProperty('CefrLevelDto');
+      expect(document.components?.schemas).toHaveProperty(
+        'VocabularyPreviewDto',
+      );
+      expect(document.components?.schemas).toHaveProperty('PaginationMetaDto');
+      expect(
+        document.paths['/api/v1/auth/login'].post?.responses['200'],
+      ).toHaveProperty('headers.Set-Cookie');
+      expect(document.paths['/api/v1/health'].get?.parameters).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: 'X-Request-ID', in: 'header' }),
+        ]),
+      );
+      expect(document.components?.schemas).toHaveProperty('SuccessEnvelopeDto');
+      expect(document.components?.schemas).toHaveProperty('ErrorEnvelopeDto');
+      expect(document.components?.schemas).toHaveProperty('HealthDataDto');
+      expect(
+        document.paths['/api/v1/health'].get?.responses['200'],
+      ).toHaveProperty('headers.X-Request-ID');
+      const ui = await request(app.getHttpServer())
+        .get('/api/docs')
+        .expect(200);
+      expect(ui.text).toContain('VocaStep API documentation');
+      expect(ui.headers['x-request-id']).toBeDefined();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it.each([
+    { NODE_ENV: 'production', WEB_ORIGIN: 'https://web.example.invalid' },
+    { NODE_ENV: 'test', SWAGGER_ENABLED: 'false' },
+  ])('does not expose UI or JSON with config %j', async (config) => {
+    const app = await createApp(validateEnvironment(config));
+    try {
+      await request(app.getHttpServer()).get('/api/docs').expect(404);
+      await request(app.getHttpServer()).get('/api/docs-json').expect(404);
+      await request(app.getHttpServer()).get('/api/v1/health').expect(200);
+    } finally {
+      await app.close();
+    }
+  });
+});

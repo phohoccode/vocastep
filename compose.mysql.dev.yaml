@@ -1,0 +1,25 @@
+name: vocastep-db-dev
+
+services:
+  mysql-test:
+    image: mysql:8.4.7
+    environment:
+      MYSQL_DATABASE: vocastep_local_test
+      MYSQL_USER: vocastep_test
+      MYSQL_PASSWORD: ${VOCASTEP_MYSQL_PASSWORD:?Set a unique local test password}
+      MYSQL_ROOT_PASSWORD: ${VOCASTEP_MYSQL_ROOT_PASSWORD:?Set a separate local root password}
+      TZ: UTC
+    command: ['--default-time-zone=+00:00']
+    ports:
+      - '127.0.0.1:3307:3306'
+    volumes:
+      - mysql-test-data:/var/lib/mysql
+    healthcheck:
+      test: ['CMD', 'mysqladmin', 'ping', '--host=127.0.0.1', '--silent']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
+
+volumes:
+  mysql-test-data:

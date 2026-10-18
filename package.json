@@ -1,0 +1,38 @@
+{
+  "name": "vocastep",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@10.34.5",
+  "engines": {
+    "node": ">=22.13.1 <23",
+    "pnpm": "10.34.5"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @vocastep/web --filter @vocastep/api dev",
+    "dev:web": "pnpm --filter @vocastep/web dev",
+    "dev:api": "pnpm --filter @vocastep/api dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm --filter @vocastep/api test && pnpm --filter @vocastep/api test:e2e",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "validate": "pnpm prisma:validate && pnpm prisma:check-migration && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "prisma:validate": "pnpm --filter @vocastep/api prisma:validate",
+    "prisma:generate": "pnpm --filter @vocastep/api prisma:generate",
+    "prisma:status": "pnpm --filter @vocastep/api prisma:status",
+    "prisma:check-migration": "pnpm --filter @vocastep/api prisma:check-migration",
+    "db:start": "docker compose --env-file .env.mysql.local -f compose.mysql.dev.yaml up -d --wait --wait-timeout 120 mysql-test",
+    "db:stop": "docker compose --env-file .env.mysql.local -f compose.mysql.dev.yaml stop mysql-test",
+    "db:migrate": "pnpm --filter @vocastep/api db:migrate",
+    "db:status": "pnpm --filter @vocastep/api db:status",
+    "db:test": "pnpm --filter @vocastep/api db:test",
+    "db:migrate:xampp": "pnpm --filter @vocastep/api db:migrate --xampp",
+    "db:status:xampp": "pnpm --filter @vocastep/api db:status --xampp",
+    "db:test:xampp": "pnpm --filter @vocastep/api db:test --xampp",
+    "db:seed:xampp": "pnpm --filter @vocastep/api db:seed"
+  },
+  "devDependencies": {
+    "prettier": "^3.6.2"
+  }
+}
