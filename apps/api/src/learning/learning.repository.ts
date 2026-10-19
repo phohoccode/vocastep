@@ -2,6 +2,7 @@ import { ConflictException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import type { Prisma } from '../generated/prisma/client';
 import { editorialTopicInclude } from '../admin/publication.service';
+import { requireAssignmentAccess } from '../assignments/assignment.policy';
 
 const sessionInclude = {
   attempts: {
@@ -34,6 +35,9 @@ export type LearningStore = {
 
 export class LearningUnitOfWork {
   constructor(private readonly tx: Prisma.TransactionClient) {}
+  assignmentAccess(userId: string, assignmentId: string, write: boolean) {
+    return requireAssignmentAccess(this.tx, userId, assignmentId, write);
+  }
   topic(slug: string) {
     return this.tx.topic.findFirst({
       where: { slug, status: 'PUBLISHED', publishedAt: { lte: new Date() } },

@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import {
   BookOpen,
   ChevronDown,
+  ClipboardList,
   FileText,
   FolderOpen,
   GraduationCap,
@@ -95,11 +96,13 @@ export function AppNavigation({
       : effectiveRole === 'TEACHER'
         ? [
             { href: '/teacher/classrooms', label: 'Lớp học', icon: Users },
+            { href: '/teacher/assignments', label: 'Bài tập', icon: ClipboardList },
             { href: '/topics', label: 'Chủ đề', icon: BookOpen },
             { href: '/levels', label: 'Trình độ', icon: GraduationCap },
           ]
         : [
             { href: '/dashboard', label: 'Tổng quan', icon: LayoutDashboard },
+            { href: '/assignments', label: 'Bài tập', icon: ClipboardList },
             { href: '/classrooms', label: 'Lớp học', icon: Users },
             { href: '/levels', label: 'Trình độ', icon: GraduationCap },
             { href: '/topics', label: 'Chủ đề', icon: BookOpen },
@@ -107,7 +110,8 @@ export function AppNavigation({
 
   const renderLinks = (mobile: boolean) =>
     links.map(({ href, label, icon: Icon }) => {
-      const isActive = path === href;
+      const isActive =
+        path === href || (href !== '/' && path.startsWith(`${href}/`));
       const link = (
         <Link
           href={href}

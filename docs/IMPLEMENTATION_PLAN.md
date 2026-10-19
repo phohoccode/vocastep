@@ -1330,3 +1330,224 @@ Repository: `E:\Project\VocaStep`.
 
 - No backend files (`apps/api/**`), Prisma schemas, migrations, SQL, database records, `.env` files, or deployment/CI configurations were touched.
 - No Git staging (`git add`), commits, or pushes were performed.
+
+
+## Prompt 28A - Assignments API
+
+Delivery date: 2026-10-19. Repository: `E:\Project\VocaStep`, branch `main`.
+Scope: backend/API, additive persistence, authorization, tests and documentation.
+The starting Git worktree was clean; existing Classroom and Learning modules are
+preserved. Exact frontend handoff: [ASSIGNMENTS_API.md](./ASSIGNMENTS_API.md).
+
+### Delivered behavior and lifecycle
+
+- Ten canonical routes under `/api/v1`: teacher assignment list/create/detail/patch,
+  publish/archive/results, and learner assignment list/detail/start. The exact
+  methods, URLs, DTOs, projections and error codes are in the handoff contract and
+  typed Swagger schemas. Existing public topic visibility is unchanged.
+- TEACHER ownership is checked in repository predicates on every management route;
+  STUDENT sees only their current grants and own progress. ADMIN is denied both
+  route groups, matching classroom role policy. Existing auth, trusted Origin,
+  strict DTO whitelist, envelopes, request IDs and no-store responses are reused.
+- ADR [0002](./decisions/0002-assignment-lifecycle-retries-and-results.md) was written
+  before schema edits: DRAFT -> PUBLISHED -> ARCHIVED; only drafts can be edited,
+  including targets. Publish checks all owned active class/direct targets and the
+  existing published-topic, matching-CEFR and reviewed-media quality gate atomically.
+- Classroom membership is live. Class removal/archive revokes its grant, including
+  all generic Learning session/attempt routes. An explicit direct grant remains
+  independent. Learner lists and teacher recipient results deduplicate overlapping
+  grants; learner projections exclude target lists and other learners' data.
+- Assigned start/resume uses LearningService in the same transaction, with a separate
+  learner/assignment active key. Ordinary start returns an active/latest terminal
+  run; explicit `retry:true` requests another full run within maxRuns (1-5, default
+  1). Abandoned runs consume budget. Concurrent starts/retries resume one active run.
+  Completed assigned activities cannot be retried individually; self-study is unchanged.
+- At/after dueAt, assigned start/resume and linked Learning writes return 409.
+  Entitled saved-result reads remain allowed; archive/revocation returns 404.
+- Completion requires persisted COMPLETED state/timestamp, five completed activities
+  and a completed attempt for each type. Score derives from frozen Learning totals
+  and first completed attempts, without a duplicate score/submission store. Teacher
+  results return recipient identity/displayName and aggregate progress, never session,
+  attempt or question identifiers, raw answers or answer keys.
+- Target changes, publish/archive, audit and start use short Serializable transactions
+  with at most three P2002/P2034 executions. Archive/removal preserves learning history.
+
+### Persistence and safe verification target
+
+Migration `20261019030000_assignments` adds `Assignment`,
+`AssignmentClassroomTarget`, `AssignmentStudentTarget`, `AssignmentStatus`, and
+nullable `LearningSession.assignmentId` with its relation/history index. Composite
+primary keys prevent duplicate targets; seven new foreign keys use RESTRICT/CASCADE.
+Existing sessions remain self-study/NULL. Seven historical SQL migrations plus the
+migration lock file were compared byte-for-byte with HEAD and are unchanged.
+
+All eight migrations were applied only to newly created isolated loopback database
+`vocastep_learning_engine_test_28a4ba7d51c0`, positively verified as MariaDB 10.4.32.
+Shared `vocastep_dev` was not migrated or written by this task. Existing guarded
+fixture workflows used disposable synthetic identities/content/learning records,
+then removed their exact fixture IDs; no permanent account or product seed was added.
+Final DB guard and the handoff recheck confirm eight migration checksums/history and
+all 19 application tables empty. The empty isolated schema remains available.
+
+### Verification results
+
+These are actual execution results carried forward from this implementation, not
+claims that every command was rerun during the final documentation review. Backend
+checks below used process-only `MEDIA_STORAGE_PROVIDER=disabled` where applicable:
+the existing development HTTP media gateway is intentionally invalid in test mode.
+No environment file was changed.
+
+| Check / command | Actual result |
+| --- | --- |
+| Focused assignment unit selection | PASS 13/13. Repository doubles and persisted-metric fixtures, not native database evidence. |
+| Focused assignment HTTP + Swagger selection | PASS 60/60. Offline service/auth doubles, not real-browser evidence. |
+| `pnpm prisma:validate` | PASS. |
+| `pnpm prisma:generate` | PASS. |
+| `pnpm prisma:check-migration` | PASS, all eight reviewed artifacts match schema offline. |
+| `pnpm --filter @vocastep/api lint` | PASS. |
+| `pnpm --filter @vocastep/api typecheck` | PASS. |
+| `pnpm --filter @vocastep/api exec tsc --noEmit --project tsconfig.db.json` | PASS. |
+| `pnpm --filter @vocastep/api test` | PASS 241/241, 23 suites. |
+| `pnpm --filter @vocastep/api test:e2e` | PASS 454/454, 14 suites; HTTP/safety tests, not browser E2E. |
+| `pnpm --filter @vocastep/api build` | PASS. |
+| `pnpm exec prettier --check apps/api` | PASS. |
+| `pnpm validate` | FAIL at root format check on 12 pre-existing frontend files, after Prisma/schema/migration checks passed. Later root stages were not reached; backend stages were run separately as recorded above. |
+| `pnpm db:learning-test:create` | PASS on the unique isolated target named above. |
+| `pnpm db:migrate:learning-test` | PASS, all eight migrations deployed only on that isolated target. |
+| Initial `pnpm db:test:learning-test` | 34/35: all three assignment scenarios passed; an existing Learning schema assertion still expected seven FKs instead of eight. |
+| Final `pnpm db:test:learning-test` | PASS 35/35, zero skipped/failures, after updating that metadata assertion and adding nullable assignment column/index checks. |
+| `pnpm db:status:learning-test` | PASS; verified MariaDB 10.4.32 identity, checksum/history and empty application tables, including handoff recheck. |
+| `pnpm --filter @vocastep/api exec tsc --noEmit` | PASS in handoff diagnostic check; no code change followed. |
+| `git diff --check` and untracked-file whitespace inspection | PASS, including the final check after appending this record. |
+
+DB create/migrate/test/status commands set only their process confirmation variables:
+`VOCASTEP_LEARNING_TEST_DATABASE=vocastep_learning_engine_test_28a4ba7d51c0` and
+`VOCASTEP_LEARNING_TEST_CONFIRMED` to the same exact name, with storage disabled.
+The native assignment scenarios exercise actual HTTP/auth/Prisma: owner isolation,
+atomic targets/publication/audit rollback, duplicate constraints, grant deduplication,
+class/direct revocation across generic Learning routes, concurrent starts/retries,
+self-study isolation, persisted five-activity 0% then 100% runs, retry budgets/deadlines,
+safe teacher projections and fresh-client persistence. No browser replaces DB evidence.
+
+Root format-check blockers (unchanged frontend files):
+
+- `apps/web/src/app/(learner)/classrooms/page.tsx`
+- `apps/web/src/features/classrooms/join-classroom-dialog.tsx`
+- `apps/web/src/features/classrooms/student-classroom-detail-page.tsx`
+- `apps/web/src/features/classrooms/student-classrooms-page.tsx`
+- `apps/web/src/features/teacher/create-classroom-dialog.tsx`
+- `apps/web/src/features/teacher/edit-classroom-dialog.tsx`
+- `apps/web/src/features/teacher/join-code-panel.tsx`
+- `apps/web/src/features/teacher/roster-panel.tsx`
+- `apps/web/src/features/teacher/teacher-classroom-detail-page.tsx`
+- `apps/web/src/features/teacher/teacher-classrooms-page.tsx`
+- `apps/web/test/classroom-core.spec.ts`
+- `apps/web/test/classroom-journey.spec.ts`
+
+### Runtime diagnostic boundary
+
+During handoff, web login returned 200 while API port 3001 initially refused
+connections. Metadata-only media diagnostics passed without storage requests.
+After the owner opened the server, `GET http://localhost:3001/api/v1/health` returned
+200 with `Access-Control-Allow-Origin: http://localhost:3000` and
+`Access-Control-Allow-Credentials: true`. A real browser at that web origin fetched
+health with credentials and received `success:true,data.status:ok`.
+This proves that health request's browser CORS only. It does not prove Admin
+upload/private preview, authenticated assignment integration or development schema
+migration readiness. No service was started/restarted by this handoff review.
+
+### Changed file inventory
+
+New files:
+
+- `apps/api/prisma/migrations/20261019030000_assignments/migration.sql`
+- `apps/api/src/assignments/assignment.controller.ts`
+- `apps/api/src/assignments/assignment.dto.ts`
+- `apps/api/src/assignments/assignment.module.ts`
+- `apps/api/src/assignments/assignment.policy.ts`
+- `apps/api/src/assignments/assignment.progress.spec.ts`
+- `apps/api/src/assignments/assignment.progress.ts`
+- `apps/api/src/assignments/assignment.repository.ts`
+- `apps/api/src/assignments/assignment.service.spec.ts`
+- `apps/api/src/assignments/assignment.service.ts`
+- `apps/api/src/assignments/assignment.swagger.ts`
+- `apps/api/test/assignment.db-spec.ts`
+- `apps/api/test/assignment.e2e-spec.ts`
+- `docs/ASSIGNMENTS_API.md`
+- `docs/decisions/0002-assignment-lifecycle-retries-and-results.md`
+
+Modified files:
+
+- `README.md`
+- `apps/api/prisma/schema.prisma`
+- `apps/api/scripts/check-migration.cjs`
+- `apps/api/src/app.module.ts`
+- `apps/api/src/learning/learning.module.ts`
+- `apps/api/src/learning/learning.repository.ts`
+- `apps/api/src/learning/learning.service.ts`
+- `apps/api/test/learning-db-tools.ts`
+- `apps/api/test/learning-schema.db-spec.ts`
+- `apps/api/test/persistence.db-spec.ts`
+- `apps/api/test/run-db.ts`
+- `apps/api/test/support/admin-fixture.ts`
+- `apps/api/test/support/database-schema.ts`
+- `apps/api/test/support/memory-learning.repository.ts`
+- `apps/api/test/swagger.e2e-spec.ts`
+- `docs/DATABASE.md`
+- `docs/LEARNING_API.md`
+- `docs/IMPLEMENTATION_PLAN.md` (this appended delivery record).
+
+No files were deleted. Generated Prisma artifacts are ignored, not a tracked change.
+
+### Remaining gates and scope protection
+
+Backend contract, authorization, migration strategy and API/DB tests are complete.
+The full workspace validation gate remains blocked by the listed existing frontend
+formatting issues; correcting them requires a separate frontend-scoped task.
+Oracle MySQL 8.4 runtime verification and authenticated assignment browser integration
+were NOT RUN. Development rollout of the additive migration remains a separate,
+data-preserving operation; the running API health endpoint does not prove that the
+shared development database has the new tables/column. Frontend assignment UI,
+attendance, advanced reporting/export and notifications remain outside this task.
+
+No frontend, real `.env`, credential, dependency/lockfile, historical migration, CI,
+deployment or Cloudflare/R2 configuration was changed. No permanent seed content or
+results were added. No stage, commit, push, remote change, reset, db push, drop or
+truncate was performed. Existing user data and shared development records were preserved.
+
+## Prompt 28B update — Teacher Assignment UI & Learner Assigned Work
+
+Delivered the frontend user experience and client integration for assignments under Prompt 28B, adhering strictly to [`docs/ASSIGNMENTS_API.md`](./ASSIGNMENTS_API.md), [`docs/decisions/0002-assignment-lifecycle-retries-and-results.md`](./decisions/0002-assignment-lifecycle-retries-and-results.md), and the Friendly EdTech + Modern SaaS Dashboard design system.
+
+### Components & Routes Implemented
+
+1. **Teacher Assignment Management**:
+   - `/teacher/assignments` → `TeacherAssignmentsPage`: Status filter tabs (`ALL`, `DRAFT`, `PUBLISHED`, `ARCHIVED`), active classroom filter dropdown, debounced title search, responsive assignment cards displaying status, CEFR level, topic, due date, target counts, and criteria (`maxRuns`, `passPercent`).
+   - `/teacher/assignments/[id]` → `TeacherAssignmentDetailPage`: Complete configuration overview, edit draft dialog, publish confirmation modal with immutability warnings, archive confirmation modal, and student results table/cards displaying progress state (`AVAILABLE`, `IN_PROGRESS`, `COMPLETED`), runs used, score percentage, pass/fail status, and completion timestamp.
+   - `CreateAssignmentDialog` & `EditAssignmentDialog`: Accessible Radix dialogs validating future due dates, max runs (1–5), pass percent (0–100), dynamic topic selection by CEFR level, target classrooms, and direct student targets.
+2. **Learner Assigned Work**:
+   - `/assignments` → `LearnerAssignmentsPage`: Assigned work list filterable by "Tất cả", "Cần làm" (`AVAILABLE` / `IN_PROGRESS`), and "Đã hoàn thành" (`COMPLETED`), tracking attempt counts, best score percentage, pass status, and deadline. Start/Continue/Retry actions invoke `api.startAssignment`.
+   - `/assignments/[id]` → `LearnerAssignmentDetailPage`: Detailed assignment requirements, topic metadata, and attempt history with start/retry CTA.
+3. **Session Runner Integration**:
+   - Starting/resuming work invokes `POST /api/v1/learner/assignments/:id/start` (with `{ retry: true }` when retrying an allowed completed run) and redirects to `/learning/[sessionId]` to execute the standard 5-activity runner.
+4. **App Navigation & Role Enforcement**:
+   - Updated `apps/web/src/components/app-navigation.tsx` with role-aware `ClipboardList` "Bài tập" links: `/teacher/assignments` for `TEACHER` and `/assignments` for `STUDENT`.
+   - Updated `apps/web/src/lib/role-routing.ts` to enforce `/assignments` exclusively for `STUDENT`.
+
+### Verification Record
+
+| Check | Result |
+| --- | --- |
+| `pnpm --filter @vocastep/web lint` | PASS: 0 errors, 0 warnings (`--max-warnings=0`) |
+| `pnpm --filter @vocastep/web typecheck` | PASS: `next typegen && tsc --noEmit` zero errors |
+| `pnpm --filter @vocastep/web test` | PASS: 70/70 core unit tests pass (including 11 new tests in `assignment-core.spec.ts`) |
+| `playwright test test/assignment-journey.spec.ts --project=browser` | PASS: 5/5 browser journey tests pass (list, creation dialog, publish/archive lifecycle, learner assigned work list, start redirect) |
+| `pnpm --filter @vocastep/web build` | PASS: Next.js Turbopack production build succeeds with all 19 application routes |
+| `git diff --check` | PASS: No whitespace errors or conflict markers |
+
+### Scope Protection & Compliance
+
+- **Zero Storage Rule**: No access tokens, refresh tokens, credentials, or assignment data stored in persistent browser storage (`localStorage`, `sessionStorage`, `document.cookie`, `indexedDB`).
+- **No Mock Leakage**: Mock fixtures are strictly isolated in test files (`assignment-core.spec.ts`, `assignment-journey.spec.ts`) and never imported into production application bundles.
+- **Backend Protection**: No changes to backend code (`apps/api/**`), Prisma schemas, migrations, SQL scripts, `.env` files, or production secrets.
+- **Git State**: No staging (`git add`), commits, or pushes were performed.

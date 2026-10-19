@@ -21,6 +21,13 @@ import type {
   CreateClassroomInput,
   UpdateClassroomInput,
   ClassroomStatus,
+  TeacherAssignmentView,
+  TeacherAssignmentResultItem,
+  LearnerAssignmentView,
+  CreateAssignmentInput,
+  UpdateAssignmentInput,
+  TeacherAssignmentQuery,
+  LearningSession,
 } from './types';
 import {
   arrayOf,
@@ -53,6 +60,11 @@ import {
   isStudentClassroomMembership,
   isJoinCodeRotateResponse,
 } from './classroom-contracts';
+import {
+  isTeacherAssignmentView,
+  isTeacherAssignmentResultItem,
+  isLearnerAssignmentView,
+} from './assignment-contracts';
 
 const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3001/api/v1'
@@ -509,6 +521,128 @@ export const api = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code: code.trim().toLowerCase() }),
+      },
+      token,
+    );
+  },
+
+  // Teacher Assignments
+  teacherAssignments(token: string, query: TeacherAssignmentQuery = {}) {
+    const params = new URLSearchParams();
+    if (query.page) params.set('page', String(query.page));
+    if (query.limit) params.set('limit', String(query.limit));
+    if (query.status) params.set('status', query.status);
+    if (query.classroomId) params.set('classroomId', query.classroomId);
+    if (query.topicId) params.set('topicId', query.topicId);
+    if (query.search?.trim()) params.set('search', query.search.trim());
+
+    const qs = params.toString();
+    return request<TeacherAssignmentView[]>(
+      `/teacher/assignments${qs ? `?${qs}` : ''}`,
+      arrayOf(isTeacherAssignmentView),
+      {},
+      token,
+    );
+  },
+  createAssignment(token: string, input: CreateAssignmentInput) {
+    return request<TeacherAssignmentView>(
+      '/teacher/assignments',
+      isTeacherAssignmentView,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      },
+      token,
+    );
+  },
+  teacherAssignmentDetail(token: string, assignmentId: string) {
+    return request<TeacherAssignmentView>(
+      `/teacher/assignments/${encodeURIComponent(assignmentId)}`,
+      isTeacherAssignmentView,
+      {},
+      token,
+    );
+  },
+  updateAssignment(
+    token: string,
+    assignmentId: string,
+    input: UpdateAssignmentInput,
+  ) {
+    return request<TeacherAssignmentView>(
+      `/teacher/assignments/${encodeURIComponent(assignmentId)}`,
+      isTeacherAssignmentView,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      },
+      token,
+    );
+  },
+  publishAssignment(token: string, assignmentId: string) {
+    return request<TeacherAssignmentView>(
+      `/teacher/assignments/${encodeURIComponent(assignmentId)}/publish`,
+      isTeacherAssignmentView,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      },
+      token,
+    );
+  },
+  archiveAssignment(token: string, assignmentId: string) {
+    return request<TeacherAssignmentView>(
+      `/teacher/assignments/${encodeURIComponent(assignmentId)}/archive`,
+      isTeacherAssignmentView,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      },
+      token,
+    );
+  },
+  teacherAssignmentResults(
+    token: string,
+    assignmentId: string,
+    page = 1,
+    limit = 20,
+  ) {
+    return request<TeacherAssignmentResultItem[]>(
+      `/teacher/assignments/${encodeURIComponent(assignmentId)}/results?page=${page}&limit=${limit}`,
+      arrayOf(isTeacherAssignmentResultItem),
+      {},
+      token,
+    );
+  },
+
+  // Learner Assignments
+  learnerAssignments(token: string, page = 1, limit = 20) {
+    return request<LearnerAssignmentView[]>(
+      `/learner/assignments?page=${page}&limit=${limit}`,
+      arrayOf(isLearnerAssignmentView),
+      {},
+      token,
+    );
+  },
+  learnerAssignmentDetail(token: string, assignmentId: string) {
+    return request<LearnerAssignmentView>(
+      `/learner/assignments/${encodeURIComponent(assignmentId)}`,
+      isLearnerAssignmentView,
+      {},
+      token,
+    );
+  },
+  startAssignment(token: string, assignmentId: string, retry = false) {
+    return request<LearningSession>(
+      `/learner/assignments/${encodeURIComponent(assignmentId)}/start`,
+      isLearningSession,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(retry ? { retry: true } : {}),
       },
       token,
     );

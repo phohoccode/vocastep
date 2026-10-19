@@ -202,3 +202,46 @@ The Teacher and Classroom experience implements the frontend interface for the b
 - **101/101 Browser E2E Tests** (`pnpm --filter @vocastep/web test:e2e`) PASS in ~57s, including 13 dedicated mocked browser tests in `classroom-journey.spec.ts`.
 - **Zero Lint or Typecheck Errors**: `pnpm --filter @vocastep/web lint` and `pnpm --filter @vocastep/web typecheck` pass with zero warnings/errors.
 - **Production Build**: `pnpm --filter @vocastep/web build` succeeds without issues.
+
+## 12. Teacher & Learner Assignment UI (Prompt 28B)
+
+The assignment interface establishes teacher-directed vocabulary learning and learner assigned work flows, integrated strictly against [`docs/ASSIGNMENTS_API.md`](./ASSIGNMENTS_API.md) and [`docs/decisions/0002-assignment-lifecycle-retries-and-results.md`](./decisions/0002-assignment-lifecycle-retries-and-results.md).
+
+### Route Architecture & Shells
+
+- **Teacher Assignment List** (`/teacher/assignments`):
+  - Filterable by status (`Tất cả`, `Bản nháp`, `Đã giao`, `Đã lưu trữ`) with accessible `role="tablist"` and `role="tab"`.
+  - Secondary classroom filter populated from active teacher classrooms.
+  - Debounced search filtering by assignment title.
+  - Responsive card grid displaying CEFR badge, topic title, due date, target count, rules summary (`maxRuns`, `passPercent`), and status badges (`DRAFT` amber, `PUBLISHED` emerald, `ARCHIVED` muted, plus red `Hết hạn` tag when overdue).
+  - Accessible "Tạo bài tập mới" dialog for draft creation with real topic and classroom roster dependencies.
+- **Teacher Assignment Detail & Results** (`/teacher/assignments/[id]`):
+  - Configuration cards detailing topic, target CEFR level, future deadline, passing rules, target classrooms, and direct student recipients.
+  - Edit draft dialog (`EditAssignmentDialog`) allowing draft refinement before publication.
+  - Confirmation modals for lifecycle transitions: "Giao bài tập" (`POST /publish`) explaining immutability consequences, and "Lưu trữ" (`POST /archive`).
+  - Student results roster fetching `GET /teacher/assignments/:id/results` with progress state indicators (`AVAILABLE`, `IN_PROGRESS`, `COMPLETED`), runs used, best score percentage, pass/fail status (`ĐẠT` / `CHƯA ĐẠT`), and completion timestamps. Desktop table and mobile card alternative views.
+- **Learner Assigned Work List** (`/assignments`):
+  - Dedicated student entry point in navigation (`ClipboardList` icon).
+  - Status tabs: "Tất cả", "Cần làm" (`AVAILABLE` / `IN_PROGRESS`), and "Đã hoàn thành" (`COMPLETED`).
+  - Cards tracking attempt runs (`runsStarted / maxRuns`), score percentage, pass status, and deadline.
+  - Direct action buttons: "Bắt đầu làm bài", "Tiếp tục bài làm", "Làm lại bài (Còn lượt)", or "Xem chi tiết kết quả".
+- **Learner Assignment Detail** (`/assignments/[id]`):
+  - Overview of assignment instructions, target topic, deadline, pass requirement, and personal attempt history.
+  - Start/Retry primary CTA invoking `api.startAssignment`.
+
+### Learning Session Runner Integration
+
+- Starting or continuing work calls `POST /api/v1/learner/assignments/:id/start` (with optional `{ retry: true }`).
+- Upon success, receives the canonical `LearningSession` view and navigates immediately to `/learning/${session.id}`.
+- Reuses the existing 5-activity sequence runner (`AUDIO_TO_WORD` → `WORD_TO_IMAGE` → `AUDIO_TO_IMAGE` → `FILL_IN` → `DICTATION`) without creating unlinked free-study sessions.
+
+### Security, Storage & Quality Guarantees
+
+- **No Unauthorized Client State**: Never fabricates scores, attempt metrics, or publication states client-side. The backend remains the sole authority.
+- **Zero Browser Storage Usage**: Strictly complies with repo security rules; no token or sensitive assignment data in browser storage (`localStorage`, `sessionStorage`, `document.cookie`, `indexedDB`).
+- **Role-Aware Path Enforcement**: `/assignments` is restricted to `STUDENT`; `/teacher/assignments` is restricted to `TEACHER`. `ADMIN` accounts retain Content Studio and cannot access student/teacher assignment workspaces.
+- **Verification Suite**:
+  - **70/70 Core Unit Tests** (`assignment-core.spec.ts`) validating contract type guards, API client serialization, and role-based destination resolution.
+  - **5/5 Browser Journey Tests** (`assignment-journey.spec.ts`) validating teacher list, draft creation dialog, publish/archive lifecycle, learner assigned work list, and start assignment redirect.
+  - **Zero Lint / Typecheck Warnings**: Both `eslint --max-warnings=0` and `tsc --noEmit` pass cleanly.
+  - **Production Build**: Turbopack Next.js build succeeds with all 19 app routes rendered.

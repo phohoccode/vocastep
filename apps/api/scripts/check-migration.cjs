@@ -65,11 +65,48 @@ const isLearning = (s) =>
   learningTables.has(s.match(/^(?:CREATE|ALTER) TABLE `([^`]+)`/)?.[1]);
 const isClassroom = (s) =>
   /^(?:CREATE|ALTER) TABLE `Classroom(?:Membership)?`/.test(s);
+const isAssignment = (s) =>
+  /^(?:CREATE|ALTER) TABLE `Assignment(?:ClassroomTarget|StudentTarget)?`/.test(
+    s,
+  );
+const assignmentColumn = '    `assignmentId` VARCHAR(30) NULL,\n';
+const assignmentIndex =
+  '    INDEX `LearningSession_assignmentId_userId_startedAt_id_idx`(`assignmentId`, `userId`, `startedAt`, `id`),\n';
+const assignmentFk =
+  'ALTER TABLE `LearningSession` ADD CONSTRAINT `LearningSession_assignmentId_fkey` FOREIGN KEY (`assignmentId`) REFERENCES `Assignment`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE';
 const canonical = (sql) =>
   statements(sql)
     .map((s) => s.replace(/\s+/g, ' '))
     .sort()
     .join('\n');
+const assignmentMigration = readFileSync(
+  path.join(root, 'prisma/migrations/20261019030000_assignments/migration.sql'),
+  'utf8',
+);
+const assignmentExpected =
+  statements(result.stdout).filter(isAssignment).join(';') +
+  ';' +
+  'ALTER TABLE `LearningSession` ADD COLUMN `assignmentId` VARCHAR(30) NULL;' +
+  'CREATE INDEX `LearningSession_assignmentId_userId_startedAt_id_idx` ON `LearningSession`(`assignmentId`, `userId`, `startedAt`, `id`);' +
+  assignmentFk +
+  ';';
+if (
+  canonical(assignmentMigration) !== canonical(assignmentExpected) ||
+  !result.stdout.includes(assignmentColumn) ||
+  !result.stdout.includes(assignmentIndex) ||
+  !statements(result.stdout).includes(assignmentFk)
+) {
+  console.error('Assignment migration drift.');
+  process.exit(1);
+}
+const previousLearning = statements(result.stdout)
+  .filter(isLearning)
+  .filter((s) => s !== assignmentFk)
+  .map((s) =>
+    s.startsWith('CREATE TABLE `LearningSession`')
+      ? s.replace(assignmentColumn, '').replace(assignmentIndex, '')
+      : s,
+  );
 const classroomMigration = readFileSync(
   path.join(
     root,
@@ -179,6 +216,7 @@ const originalSql =
         !isContent(s) &&
         !isLearning(s) &&
         !isClassroom(s) &&
+        !isAssignment(s) &&
         !/^(?:CREATE|ALTER) TABLE `MediaUploadIntent`/.test(s),
     )
     .join(';\n\n') + ';';
@@ -243,10 +281,7 @@ if (
   canonical(review) !== canonical(expectedReview) ||
   canonical(learning) !==
     canonical(
-      statements(result.stdout).filter(isLearning).join(';') +
-        ';' +
-        learningCheck +
-        responseCheck,
+      previousLearning.join(';') + ';' + learningCheck + responseCheck,
     ) ||
   forward !== expectedForward ||
   !lock.includes('provider = "mysql"')
@@ -257,5 +292,5 @@ if (
   process.exit(1);
 }
 console.log(
-  'PASS: all seven reviewed migrations and expression CHECKs match the schema (offline).',
+  'PASS: all eight reviewed migrations and expression CHECKs match the schema (offline).',
 );

@@ -8,3 +8,4 @@ import './learning-schema.db-spec';
 import './media.db-spec';
 import './learner.db-spec';
 import './classroom.db-spec';
+import './assignment.db-spec';

@@ -144,3 +144,15 @@ Admin Media Studio supports configured S3-compatible image/audio uploads, privat
 ## UI stack (Prompt 16)
 
 The existing Next.js web app uses Tailwind CSS 4 with project-owned shadcn/ui source configured by `apps/web/components.json` and the explicit Radix preset. Shared controls live in `apps/web/src/components/ui/`; `@/lib/utils` provides `cn`. Lucide React is the functional icon family used across landing, auth, learner, Learning and Admin routes. Add only feature-justified components with `pnpm dlx shadcn@latest add <component> -c apps/web`; do not scaffold another app or copy the full catalog.
+
+## Assignments API (Prompt 28A)
+
+The backend now supports teacher-owned draft/publish/archive assignments, owned
+classroom/direct student targets, learner start/resume and server-derived results.
+See [ASSIGNMENTS_API.md](./docs/ASSIGNMENTS_API.md) and
+[ADR 0002](./docs/decisions/0002-assignment-lifecycle-retries-and-results.md) for the
+frontend handoff and lifecycle. This adds no frontend or production rollout.
+The new migration was verified only on its isolated MariaDB test database;
+shared dev requires a separate data-preserving migration rollout. Root validation
+currently stops on pre-existing frontend format issues; backend validation and
+real DB evidence are recorded in the implementation plan.

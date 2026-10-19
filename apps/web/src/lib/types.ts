@@ -337,3 +337,118 @@ export interface UpdateClassroomInput {
   description?: string | null;
   targetCefrLevel?: CefrCode | null;
 }
+
+export type AssignmentStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
+export type AssignmentProgressState = 'AVAILABLE' | 'IN_PROGRESS' | 'COMPLETED';
+
+export interface AssignmentProgressDto {
+  state: AssignmentProgressState;
+  isOverdue: boolean;
+  runsStarted: number;
+  completedRuns: number;
+  mayStart: boolean;
+  mayRetry: boolean;
+  bestScore: number | null;
+  maxScore: number | null;
+  percent: number | null;
+  passed: boolean | null;
+  completedAt: string | null;
+}
+
+export interface TeacherAssignmentView {
+  id: string;
+  teacherId: string;
+  topicId: string;
+  title: string;
+  instructions: string | null;
+  targetCefrLevel: CefrCode;
+  dueAt: string | null;
+  maxRuns: number;
+  passPercent: number | null;
+  status: AssignmentStatus;
+  publishedAt: string | null;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  topic: {
+    id: string;
+    slug: string;
+    title: string;
+    cefrLevel: CefrCode;
+  };
+  classroomTargets: {
+    classroomId: string;
+    classroom: {
+      id: string;
+      name: string;
+      status: ClassroomStatus;
+    };
+  }[];
+  studentTargets: {
+    studentId: string;
+    student: {
+      id: string;
+      displayName: string;
+    };
+  }[];
+}
+
+export interface TeacherAssignmentResultItem {
+  student: {
+    id: string;
+    displayName: string;
+  };
+  progress: AssignmentProgressDto;
+}
+
+export interface LearnerAssignmentView {
+  id: string;
+  title: string;
+  instructions: string | null;
+  topic: {
+    id: string;
+    slug: string;
+    title: string;
+    cefrLevel: CefrCode;
+  };
+  targetCefrLevel: CefrCode;
+  dueAt: string | null;
+  maxRuns: number;
+  passPercent: number | null;
+  publishedAt: string;
+  progress: AssignmentProgressDto;
+  latestSessionId: string | null;
+}
+
+export interface CreateAssignmentInput {
+  title: string;
+  instructions?: string | null;
+  topicId: string;
+  targetCefrLevel: CefrCode;
+  dueAt?: string | null;
+  maxRuns?: number;
+  passPercent?: number | null;
+  classroomIds?: string[];
+  studentIds?: string[];
+}
+
+export interface UpdateAssignmentInput {
+  title?: string;
+  instructions?: string | null;
+  topicId?: string;
+  targetCefrLevel?: CefrCode;
+  dueAt?: string | null;
+  maxRuns?: number;
+  passPercent?: number | null;
+  classroomIds?: string[];
+  studentIds?: string[];
+}
+
+export interface TeacherAssignmentQuery {
+  page?: number;
+  limit?: number;
+  status?: AssignmentStatus;
+  classroomId?: string;
+  topicId?: string;
+  search?: string;
+}

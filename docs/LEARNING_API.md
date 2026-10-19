@@ -94,3 +94,17 @@ Migration `20261019000000_learning_engine` adds four tables with UTC DATETIME(3)
 The migration was created/reviewed and matches the current schema offline, preserving all four historical artifacts. Live guard verification confirmed MariaDB10.4.32 and the intended `vocastep_dev`, but found two existing users. Deploy was refused by the unchanged empty-auth-record guard. Status/test also failed their prerequisites; no learning migration/fixtures were applied, and no account was deleted. Historical21 passing DB tests are previous-task evidence, not a result of this task. Four new native-runner DB scenarios are implemented but NOT RUN; concurrency, JSON/constraint enforcement and SQL compatibility still need actual execution on an appropriately safe target. Oracle MySQL8.4 runtime verification is also NOT RUN.
 
 Use the existing documented guard workflow in [LOCAL_DATABASE.md](./LOCAL_DATABASE.md): generate → guarded deploy → status → DB tests. Do not delete the existing users or weaken guards just to run tests. Resolve database ownership/target preparation privately first; no reset, DROP, db push, broad cleanup or default credential is part of this feature. The native suite cleans learning history only for its exact fixture user IDs before cleaning its own content.
+
+## Assignment-linked runs (Prompt 28A)
+
+[ASSIGNMENTS_API.md](./ASSIGNMENTS_API.md) is the canonical create/start contract for
+assigned work. Generic self-study create does not accept assignmentId. Assignment
+start calls the existing LearningService in the assignment transaction and persists
+a nullable assignmentId with a separate learner/assignment active key. All existing
+Learning session/attempt routes retain their canonical paths and scoring/sequence
+rules. Every linked read/write rechecks current assignment entitlement; revoked or
+archived work returns 404, while due-date-expired writes return 409. Authorized
+reads of saved results remain available after due date. Assignment activities may
+not retry once completed: full-run retries use explicit retry:true and maxRuns on
+assignment start. Self-study retries are unchanged. A revoked assignment's history
+remains persisted; an old session/attempt URL never grants access.

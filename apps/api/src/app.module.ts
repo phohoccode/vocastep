@@ -13,6 +13,7 @@ import { LearningModule } from './learning/learning.module';
 import { MediaModule } from './media/media.module';
 import { LearnerModule } from './learner/learner.module';
 import { ClassroomModule } from './classrooms/classroom.module';
+import { AssignmentModule } from './assignments/assignment.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { ClassroomModule } from './classrooms/classroom.module';
     MediaModule,
     LearnerModule,
     ClassroomModule,
+    AssignmentModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: ApiExceptionFilter },

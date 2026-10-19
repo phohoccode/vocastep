@@ -3,7 +3,7 @@ import { it } from 'node:test';
 import { verifiedTestDatabaseService } from './support/database-client';
 import { databaseFailure } from './support/local-database';
 
-void it('inspects live Learning schema enums, nullability, millisecond precision, indexes, JSON checks and all seven FK rules', async () => {
+void it('inspects live Learning schema enums, nullability, millisecond precision, indexes, JSON checks and all eight FK rules', async () => {
   const service = await verifiedTestDatabaseService();
   try {
     const client = service.client;
@@ -49,7 +49,10 @@ void it('inspects live Learning schema enums, nullability, millisecond precision
       "enum('IN_PROGRESS','COMPLETED','ABANDONED')",
     );
     for (const [table, names] of [
-      ['LearningSession', ['activeKey', 'completedAt', 'totalScore']],
+      [
+        'LearningSession',
+        ['activeKey', 'completedAt', 'totalScore', 'assignmentId'],
+      ],
       [
         'LearningActivityAttempt',
         [
@@ -105,6 +108,7 @@ void it('inspects live Learning schema enums, nullability, millisecond precision
       ['LearningSession', 'userId,status,updatedAt'],
       ['LearningSession', 'topicId,status'],
       ['LearningSession', 'userId,topicId,status'],
+      ['LearningSession', 'assignmentId,userId,startedAt,id'],
       ['LearningActivityAttempt', 'sessionId,activityType,status'],
       ['LearningActivityAttempt', 'sessionId,sequenceOrder,status'],
       ['LearningQuestion', 'activityAttemptId,ordinal'],
@@ -126,7 +130,7 @@ void it('inspects live Learning schema enums, nullability, millisecond precision
     const learningRelations = relations.filter((r) =>
       learningTables.includes(r.tableName.toLowerCase()),
     );
-    assert.equal(learningRelations.length, 7);
+    assert.equal(learningRelations.length, 8);
     assert(
       learningRelations.every(
         (r) => r.deletion === 'RESTRICT' && r.updateRule === 'CASCADE',

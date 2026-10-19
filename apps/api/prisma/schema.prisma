@@ -10,23 +10,25 @@ datasource db {
 }
 
 model User {
-  id                   String                @id @default(cuid()) @db.VarChar(30)
+  id                   String                    @id @default(cuid()) @db.VarChar(30)
   /// Always trim and lowercase before writing. MySQL uniqueness also ignores case.
-  email                String                @unique @db.VarChar(254)
-  passwordHash         String                @db.VarChar(255)
-  displayName          String                @db.VarChar(100)
-  role                 Role                  @default(STUDENT)
-  status               UserStatus            @default(ACTIVE)
-  createdAt            DateTime              @default(now()) @db.DateTime(3)
-  updatedAt            DateTime              @updatedAt @db.DateTime(3)
+  email                String                    @unique @db.VarChar(254)
+  passwordHash         String                    @db.VarChar(255)
+  displayName          String                    @db.VarChar(100)
+  role                 Role                      @default(STUDENT)
+  status               UserStatus                @default(ACTIVE)
+  createdAt            DateTime                  @default(now()) @db.DateTime(3)
+  updatedAt            DateTime                  @updatedAt @db.DateTime(3)
   learnerProfile       LearnerProfile?
   refreshSessions      RefreshTokenSession[]
   auditLogs            AuditLog[]
-  mediaReviews         MediaAsset[]          @relation("MediaReviewer")
+  mediaReviews         MediaAsset[]              @relation("MediaReviewer")
   learningSessions     LearningSession[]
   mediaUploads         MediaUploadIntent[]
   classrooms           Classroom[]
   classroomMemberships ClassroomMembership[]
+  assignments          Assignment[]              @relation("AssignmentTeacher")
+  assignmentTargets    AssignmentStudentTarget[]
 
   @@index([role, status])
 }
@@ -48,21 +50,22 @@ enum ClassroomMembershipStatus {
 }
 
 model Classroom {
-  id                String                @id @default(cuid()) @db.VarChar(30)
-  teacherId         String                @db.VarChar(30)
-  name              String                @db.VarChar(160)
-  description       String?               @db.VarChar(1000)
+  id                String                      @id @default(cuid()) @db.VarChar(30)
+  teacherId         String                      @db.VarChar(30)
+  name              String                      @db.VarChar(160)
+  description       String?                     @db.VarChar(1000)
   targetCefrLevel   CefrLevel?
-  status            ClassroomStatus       @default(ACTIVE)
-  archivedAt        DateTime?             @db.DateTime(3)
-  joinCodeHash      String?               @unique @db.Char(64)
-  joinCodeEnabled   Boolean               @default(false)
-  joinCodeExpiresAt DateTime?             @db.DateTime(3)
-  joinCodeRotatedAt DateTime?             @db.DateTime(3)
-  createdAt         DateTime              @default(now()) @db.DateTime(3)
-  updatedAt         DateTime              @updatedAt @db.DateTime(3)
-  teacher           User                  @relation(fields: [teacherId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  status            ClassroomStatus             @default(ACTIVE)
+  archivedAt        DateTime?                   @db.DateTime(3)
+  joinCodeHash      String?                     @unique @db.Char(64)
+  joinCodeEnabled   Boolean                     @default(false)
+  joinCodeExpiresAt DateTime?                   @db.DateTime(3)
+  joinCodeRotatedAt DateTime?                   @db.DateTime(3)
+  createdAt         DateTime                    @default(now()) @db.DateTime(3)
+  updatedAt         DateTime                    @updatedAt @db.DateTime(3)
+  teacher           User                        @relation(fields: [teacherId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   memberships       ClassroomMembership[]
+  assignmentTargets AssignmentClassroomTarget[]
 
   @@index([teacherId, status, createdAt, id])
 }
@@ -199,6 +202,7 @@ model Topic {
   coverMedia       MediaAsset?       @relation("TopicCover", fields: [coverMediaId], references: [id], onDelete: SetNull, onUpdate: Cascade)
   vocabulary       TopicVocabulary[]
   learningSessions LearningSession[]
+  assignments      Assignment[]
 
   @@index([cefrLevel, status, displayOrder])
   @@index([status, title, id])
@@ -312,6 +316,7 @@ model LearningSession {
   id                  String                    @id @default(cuid()) @db.VarChar(30)
   userId              String                    @db.VarChar(30)
   topicId             String                    @db.VarChar(30)
+  assignmentId        String?                   @db.VarChar(30)
   targetCefrLevel     CefrLevel
   status              LearningSessionStatus     @default(ACTIVE)
   activeKey           String?                   @unique @db.VarChar(80)
@@ -326,10 +331,66 @@ model LearningSession {
   user                User                      @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   topic               Topic                     @relation(fields: [topicId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   attempts            LearningActivityAttempt[]
+  assignment          Assignment?               @relation(fields: [assignmentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
 
   @@index([userId, status, updatedAt])
   @@index([topicId, status])
   @@index([userId, topicId, status])
+  @@index([assignmentId, userId, startedAt, id])
+}
+
+enum AssignmentStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model Assignment {
+  id               String                      @id @default(cuid()) @db.VarChar(30)
+  teacherId        String                      @db.VarChar(30)
+  topicId          String                      @db.VarChar(30)
+  title            String                      @db.VarChar(160)
+  instructions     String?                     @db.VarChar(2000)
+  targetCefrLevel  CefrLevel
+  dueAt            DateTime?                   @db.DateTime(3)
+  maxRuns          Int                         @default(1)
+  passPercent      Int?
+  status           AssignmentStatus            @default(DRAFT)
+  publishedAt      DateTime?                   @db.DateTime(3)
+  archivedAt       DateTime?                   @db.DateTime(3)
+  createdAt        DateTime                    @default(now()) @db.DateTime(3)
+  updatedAt        DateTime                    @updatedAt @db.DateTime(3)
+  teacher          User                        @relation("AssignmentTeacher", fields: [teacherId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  topic            Topic                       @relation(fields: [topicId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  classroomTargets AssignmentClassroomTarget[]
+  studentTargets   AssignmentStudentTarget[]
+  sessions         LearningSession[]
+
+  @@index([teacherId, status, createdAt, id])
+  @@index([topicId, status])
+  @@index([status, dueAt, id])
+}
+
+model AssignmentClassroomTarget {
+  assignmentId String     @db.VarChar(30)
+  classroomId  String     @db.VarChar(30)
+  createdAt    DateTime   @default(now()) @db.DateTime(3)
+  assignment   Assignment @relation(fields: [assignmentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  classroom    Classroom  @relation(fields: [classroomId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@id([assignmentId, classroomId])
+  @@index([classroomId, assignmentId])
+}
+
+model AssignmentStudentTarget {
+  assignmentId String     @db.VarChar(30)
+  studentId    String     @db.VarChar(30)
+  createdAt    DateTime   @default(now()) @db.DateTime(3)
+  assignment   Assignment @relation(fields: [assignmentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  student      User       @relation(fields: [studentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@id([assignmentId, studentId])
+  @@index([studentId, assignmentId])
 }
 
 model LearningActivityAttempt {

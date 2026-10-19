@@ -174,3 +174,25 @@ passed 32/32, including actual Classroom HTTP/auth/Prisma tenant/code/concurrenc
 and audit rollback tests. Post-run guard verified all 16 application tables empty.
 No shared `vocastep_dev` migration or writes occurred; Oracle MySQL 8.4 remains
 NOT RUN. See [CLASSROOM_API.md](./CLASSROOM_API.md) for lifecycle and projection.
+
+## Assignments foundation (Prompt 28A)
+
+Forward migration `20261019030000_assignments` adds Assignment,
+AssignmentClassroomTarget and AssignmentStudentTarget, plus nullable
+LearningSession.assignmentId and `(assignmentId,userId,startedAt,id)` index. Seven
+new foreign keys use RESTRICT/CASCADE; target composite primary keys prevent
+duplicates. Existing sessions stay NULL/self-study; no historical score is copied
+or rewritten. Existing User/CefrLevel, UTC DATETIME(3), MySQL provider and Prisma
+version are reused. All seven historical SQL artifacts are unchanged. Targets can
+only be replaced while DRAFT, before any assigned Learning session is permitted.
+
+Assignment progress derives from authoritative Learning run/attempt metrics, with
+no separate submission/score table. Completion, live class/direct entitlement,
+full-run retry limits and due dates are defined in
+[ADR 0002](./decisions/0002-assignment-lifecycle-retries-and-results.md) and
+[ASSIGNMENTS_API.md](./ASSIGNMENTS_API.md). Archive/removal never deletes history.
+
+All eight migrations were deployed only on new isolated MariaDB 10.4.32 database
+`vocastep_learning_engine_test_28a4ba7d51c0`. DB suite final PASS 35/35; post-run
+status/checksum/emptiness gate PASS for all 19 application tables. Shared
+vocastep_dev was not migrated or mutated. Oracle MySQL 8.4 remains NOT RUN.

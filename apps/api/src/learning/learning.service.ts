@@ -63,6 +63,16 @@ export class LearningService {
     return snapshot;
   }
 
+  private async assignmentAccess(
+    unit: LearningStore,
+    session: { assignmentId?: string | null },
+    userId: string,
+    write: boolean,
+  ) {
+    if (session.assignmentId)
+      await unit.assignmentAccess(userId, session.assignmentId, write);
+  }
+
   private sessionView(session: SessionRecord) {
     const snapshot = readSnapshot(session.contentSnapshot);
     const completed = new Set(
@@ -98,6 +108,8 @@ export class LearningService {
           completed: completed.has(activityType),
           available:
             session.status !== 'ABANDONED' &&
+            (!session.assignmentId ||
+              (session.status === 'ACTIVE' && !completed.has(activityType))) &&
             (!inProgress || inProgress.activityType === activityType) &&
             ACTIVITY_ORDER.slice(0, index).every((type) => completed.has(type)),
           inProgressAttemptId: active?.id ?? null,
@@ -182,38 +194,63 @@ export class LearningService {
   }
 
   create(userId: string, input: CreateLearningSessionDto) {
-    return this.repository.transaction(async (unit) => {
-      const topic = needed(await unit.topic(input.topicSlug));
-      if (input.targetLevel && input.targetLevel !== topic.cefrLevel)
-        throw new BadRequestException();
-      const snapshot = this.snapshot(topic);
-      const activeKey = `${userId}:${topic.id}`;
-      const existing = await unit.activeSession(activeKey);
-      if (existing) {
-        await this.currentContent(unit, existing);
-        return this.sessionView(existing);
-      }
-      return this.sessionView(
-        await unit.createSession({
-          userId,
-          topicId: topic.id,
-          targetCefrLevel: topic.cefrLevel,
-          activeKey,
-          contentSnapshot: json(snapshot),
-        }),
-      );
-    });
+    return this.repository.transaction((unit) =>
+      this.createInStore(userId, input, unit),
+    );
+  }
+
+  /** AssignmentService owns the surrounding Serializable transaction and retry budget. */
+  async createInStore(
+    userId: string,
+    input: CreateLearningSessionDto,
+    unit: LearningStore,
+    assignmentId?: string,
+  ) {
+    const topic = needed(await unit.topic(input.topicSlug));
+    if (input.targetLevel && input.targetLevel !== topic.cefrLevel)
+      throw new BadRequestException();
+    const snapshot = this.snapshot(topic);
+    const activeKey = assignmentId
+      ? `assignment:${userId}:${assignmentId}`
+      : `${userId}:${topic.id}`;
+    const existing = await unit.activeSession(activeKey);
+    if (existing) {
+      await this.currentContent(unit, existing);
+      return this.sessionView(existing);
+    }
+    return this.sessionView(
+      await unit.createSession({
+        userId,
+        topicId: topic.id,
+        ...(assignmentId ? { assignmentId } : {}),
+        targetCefrLevel: topic.cefrLevel,
+        activeKey,
+        contentSnapshot: json(snapshot),
+      }),
+    );
+  }
+
+  async sessionInStore(userId: string, id: string, unit: LearningStore) {
+    const session = needed(await unit.session(id, userId));
+    await this.assignmentAccess(unit, session, userId, false);
+    if (session.status === 'ACTIVE') await this.currentContent(unit, session);
+    return this.sessionView(session);
   }
 
   session(userId: string, id: string) {
-    return this.repository.transaction(async (unit) =>
-      this.sessionView(needed(await unit.session(id, userId))),
-    );
+    return this.repository.transaction(async (unit) => {
+      const session = needed(await unit.session(id, userId));
+      await this.assignmentAccess(unit, session, userId, false);
+      return this.sessionView(session);
+    });
   }
 
   start(userId: string, sessionId: string, activityType: LearningActivityType) {
     return this.repository.transaction(async (unit) => {
       const session = needed(await unit.session(sessionId, userId));
+      await this.assignmentAccess(unit, session, userId, true);
+      if (session.assignmentId && session.status === 'COMPLETED')
+        throw new ConflictException();
       if (session.status === 'ABANDONED') throw new ConflictException();
       const snapshot = await this.currentContent(unit, session);
       const order = ACTIVITY_ORDER.indexOf(activityType);
@@ -223,6 +260,8 @@ export class LearningService {
           .filter((attempt) => attempt.status === 'COMPLETED')
           .map((attempt) => attempt.activityType),
       );
+      if (session.assignmentId && completed.has(activityType))
+        throw new ConflictException();
       if (!ACTIVITY_ORDER.slice(0, order).every((type) => completed.has(type)))
         throw new ConflictException();
       const inProgress = session.attempts.find(
@@ -268,6 +307,7 @@ export class LearningService {
   attempt(userId: string, id: string) {
     return this.repository.transaction(async (unit) => {
       const attempt = needed(await unit.attempt(id, userId));
+      await this.assignmentAccess(unit, attempt.session, userId, false);
       if (attempt.status === 'IN_PROGRESS')
         await this.currentContent(unit, attempt.session);
       return this.attemptView(attempt);
@@ -277,6 +317,7 @@ export class LearningService {
   answers(userId: string, id: string, inputs: AnswerInputDto[]) {
     return this.repository.transaction(async (unit) => {
       const attempt = needed(await unit.attempt(id, userId));
+      await this.assignmentAccess(unit, attempt.session, userId, true);
       if (
         attempt.status !== 'IN_PROGRESS' ||
         attempt.session.status === 'ABANDONED'
@@ -363,6 +404,7 @@ export class LearningService {
   submit(userId: string, id: string) {
     return this.repository.transaction(async (unit) => {
       const attempt = needed(await unit.attempt(id, userId));
+      await this.assignmentAccess(unit, attempt.session, userId, true);
       if (attempt.status === 'COMPLETED') return this.attemptView(attempt);
       if (
         attempt.status !== 'IN_PROGRESS' ||
@@ -418,6 +460,7 @@ export class LearningService {
   abandon(userId: string, id: string) {
     return this.repository.transaction(async (unit) => {
       const session = needed(await unit.session(id, userId));
+      await this.assignmentAccess(unit, session, userId, true);
       await unit.abandonAttempts(session.id);
       if (session.status === 'ACTIVE')
         await unit.updateSession(id, {

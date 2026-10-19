@@ -70,6 +70,10 @@ export class MemoryLearningRepository implements Pick<
       this.answers,
     ] as const);
     const unit: LearningStore = {
+      assignmentAccess: () =>
+        Promise.reject(
+          new Error('Assignment access requires an explicit test adapter.'),
+        ),
       topic: (slug) =>
         Promise.resolve(
           this.topic.slug === slug &&

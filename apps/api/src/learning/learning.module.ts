@@ -16,5 +16,6 @@ import { LearnerGuard } from './learner.guard';
     LearnerGuard,
     PublicationService,
   ],
+  exports: [LearningService],
 })
 export class LearningModule {}
