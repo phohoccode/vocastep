@@ -235,36 +235,52 @@ export function MediaUpload({ onUploaded }: { onUploaded: () => void }) {
                         label: 'Nguồn',
                         max: 255,
                         required: true,
+                        placeholder:
+                          'VD: Unsplash, Cambridge Dictionary, Tự sản xuất...',
+                        helperText: 'Nguồn cung cấp hình ảnh hoặc âm thanh.',
                       },
                       {
                         name: 'attribution',
                         label: 'Ghi công',
                         max: 500,
                         required: true,
+                        placeholder: 'VD: Photo by John Doe on Unsplash...',
+                        helperText:
+                          'Tên tác giả hoặc tổ chức giữ bản quyền theo giấy phép.',
                       },
                       {
                         name: 'license',
                         label: 'Giấy phép / quyền sử dụng',
                         max: 120,
                         required: true,
+                        placeholder: 'VD: CC0, CC-BY 4.0, Editorial License...',
+                        helperText:
+                          'Căn cứ pháp lý cho phép sử dụng trong nền tảng học tập.',
                       },
                       {
                         name: 'altText',
                         label: 'Mô tả ảnh',
                         max: 255,
                         required: file?.type.startsWith('image/'),
+                        placeholder: 'VD: Quả táo đỏ tươi trên nền trắng...',
+                        helperText:
+                          'Mô tả chi tiết nội dung bức ảnh cho người khiếm thị.',
                       },
                       {
                         name: 'locale',
                         label: 'Ngôn ngữ audio',
                         max: 20,
                         required: file?.type.startsWith('audio/'),
+                        placeholder: 'VD: en-US, en-GB...',
+                        helperText: 'Mã ngôn ngữ và vùng phát âm.',
                       },
                       {
                         name: 'accent',
                         label: 'Giọng đọc audio',
                         max: 60,
                         required: file?.type.startsWith('audio/'),
+                        placeholder: 'VD: American, British...',
+                        helperText: 'Mô tả đặc trưng ngữ điệu / giọng đọc.',
                       },
                     ] as const
                   ).map((field) => (
@@ -281,8 +297,16 @@ export function MediaUpload({ onUploaded }: { onUploaded: () => void }) {
                         name={field.name}
                         required={field.required}
                         maxLength={field.max}
+                        placeholder={field.placeholder}
                         className={inputClass}
+                        aria-describedby={`${prefix}-${field.name}-desc`}
                       />
+                      <p
+                        id={`${prefix}-${field.name}-desc`}
+                        className="text-[11px] text-text-muted leading-tight"
+                      >
+                        {field.helperText}
+                      </p>
                     </div>
                   ))}
                 </div>

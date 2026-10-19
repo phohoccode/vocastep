@@ -9,7 +9,16 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { useCallback, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Filter, FolderPlus, ImagePlay, Pencil, ArrowLeft } from 'lucide-react';
+import {
+  Filter,
+  FolderPlus,
+  ImagePlay,
+  Pencil,
+  ArrowLeft,
+  CheckCircle2,
+  CircleAlert,
+} from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/components/auth-provider';
 import {
   EmptyState,
@@ -43,6 +52,7 @@ import {
 } from './admin-controls';
 import { MediaUpload } from './media-upload';
 import { uploadApi } from '@/lib/media-upload';
+import { evaluatePublicationReadiness } from './admin-errors';
 
 function useAdmin() {
   const { session } = useAuth();
@@ -242,6 +252,88 @@ function Topics() {
   );
 }
 
+function TopicPublicationChecklist({ topic }: { topic: AdminTopic }) {
+  const readiness = evaluatePublicationReadiness(topic);
+
+  return (
+    <Card className="space-y-4 rounded-2xl border border-border/80 bg-surface/95 p-6 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/40 pb-3">
+        <div className="flex items-center gap-2.5">
+          <span className="flex size-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <CheckCircle2 className="size-4" aria-hidden />
+          </span>
+          <div>
+            <h3 className="text-base font-bold text-foreground">
+              Điều kiện xuất bản chủ đề
+            </h3>
+            <p className="text-xs text-text-muted">
+              Kiểm tra trước chất lượng nội dung và media để sẵn sàng xuất bản
+            </p>
+          </div>
+        </div>
+        <Badge
+          variant={readiness.isReady ? 'default' : 'secondary'}
+          className={
+            readiness.isReady
+              ? 'bg-emerald-500/15 text-emerald-700 border-emerald-300 font-semibold text-xs'
+              : 'bg-amber-500/15 text-amber-800 border-amber-300 font-semibold text-xs'
+          }
+        >
+          {readiness.isReady
+            ? 'Đủ điều kiện xuất bản'
+            : `Chưa đủ điều kiện (${readiness.passedCount}/${readiness.totalCount} mục đạt)`}
+        </Badge>
+      </div>
+
+      <div className="grid gap-2.5 sm:grid-cols-2">
+        {readiness.items.map((item) => (
+          <div
+            key={item.id}
+            className={`flex items-start gap-3 rounded-xl border p-3 text-xs leading-relaxed transition-colors ${
+              item.passed
+                ? 'border-emerald-200/80 bg-emerald-50/40'
+                : 'border-amber-200/80 bg-amber-50/40'
+            }`}
+          >
+            {item.passed ? (
+              <CheckCircle2
+                aria-hidden
+                className="mt-0.5 size-4 shrink-0 text-emerald-600"
+              />
+            ) : (
+              <CircleAlert
+                aria-hidden
+                className="mt-0.5 size-4 shrink-0 text-amber-700"
+              />
+            )}
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-1.5">
+                <span className="font-semibold text-foreground">
+                  {item.label}
+                </span>
+                <span
+                  className={`font-mono text-[11px] font-bold ${
+                    item.passed ? 'text-emerald-700' : 'text-amber-800'
+                  }`}
+                >
+                  {item.currentValue}
+                </span>
+              </div>
+              <p className="text-text-muted">{item.hint}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <p className="text-[11px] text-text-muted">
+        Lưu ý: Bảng kiểm tra trên giúp phát hiện sớm các thiếu sót. Khi nhấn
+        &quot;Xuất bản chủ đề&quot;, máy chủ sẽ thực hiện kiểm tra giao dịch độc
+        lập.
+      </p>
+    </Card>
+  );
+}
+
 function TopicEditor({ id }: { id: string }) {
   const call = useAdmin();
   const router = useRouter();
@@ -306,70 +398,78 @@ function TopicEditor({ id }: { id: string }) {
           {feedback}
         </p>
       )}
-      <AdminError error={error} />
+      <AdminError error={error} context={{ topic }} />
 
       {(id === 'new' || topic) && (
         <>
           {topic && (
-            <Card className="space-y-4 rounded-2xl border border-border/80 bg-surface/90 p-6 shadow-xs">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/40 pb-3">
-                <div className="flex items-center gap-3">
-                  <StatusBadge status={topic.status} />
-                  <span className="font-mono text-xs text-text-muted">
-                    ID: {topic.id}
-                  </span>
+            <>
+              <TopicPublicationChecklist topic={topic} />
+
+              <Card className="space-y-4 rounded-2xl border border-border/80 bg-surface/90 p-6 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/40 pb-3">
+                  <div className="flex items-center gap-3">
+                    <StatusBadge status={topic.status} />
+                    <span className="font-mono text-xs text-text-muted">
+                      ID: {topic.id}
+                    </span>
+                  </div>
                 </div>
-              </div>
 
-              <p className="text-xs text-text-muted leading-relaxed">
-                Gỡ xuất bản trước khi sửa chủ đề, liên kết hoặc thứ tự. Nội dung
-                đã lưu trữ không thể sửa qua API hiện tại.
-              </p>
+                <p className="text-xs text-text-muted leading-relaxed">
+                  Gỡ xuất bản trước khi sửa chủ đề, liên kết hoặc thứ tự. Nội
+                  dung đã lưu trữ không thể sửa qua API hiện tại.
+                </p>
 
-              <div className="flex flex-wrap gap-2.5 pt-1">
-                <ConfirmAction
-                  label="Xuất bản chủ đề"
-                  disabled={busy || topic.status !== 'DRAFT'}
-                  description="Chủ đề sẽ hiển thị cho học viên. Máy chủ sẽ kiểm tra ít nhất 5 nghĩa đúng CEFR, ảnh/audio đã duyệt và metadata đầy đủ. Đây không phải kiểm tra độ phù hợp cho mọi hoạt động Learning."
-                  onConfirm={() =>
-                    action(() =>
-                      call((token) =>
-                        adminApi.topicAction(token, id, 'publish'),
-                      ),
-                    )
-                  }
-                />
-                <ConfirmAction
-                  label="Gỡ xuất bản"
-                  disabled={busy || topic.status !== 'PUBLISHED'}
-                  description="Chuyển chủ đề về DRAFT, ẩn khỏi danh mục học viên và cho phép biên tập. Lịch sử được giữ lại."
-                  onConfirm={() =>
-                    action(() =>
-                      call((token) =>
-                        adminApi.topicAction(token, id, 'unpublish'),
-                      ),
-                    )
-                  }
-                />
-                <ConfirmAction
-                  label="Lưu trữ chủ đề"
-                  disabled={busy || topic.status !== 'DRAFT'}
-                  description="Lưu trữ chủ đề bản nháp. Không xóa nghĩa hoặc lịch sử; API không có thao tác khôi phục chủ đề lưu trữ."
-                  onConfirm={() =>
-                    action(() =>
-                      call((token) =>
-                        adminApi.topicAction(token, id, 'archive'),
-                      ),
-                    )
-                  }
-                />
-              </div>
-            </Card>
+                <div className="flex flex-wrap gap-2.5 pt-1">
+                  <ConfirmAction
+                    label="Xuất bản chủ đề"
+                    disabled={busy || topic.status !== 'DRAFT'}
+                    context={{ topic }}
+                    description="Chủ đề sẽ hiển thị cho học viên. Máy chủ sẽ kiểm tra ít nhất 5 nghĩa đúng CEFR, ảnh/audio đã duyệt và metadata đầy đủ. Đây không phải kiểm tra độ phù hợp cho mọi hoạt động Learning."
+                    onConfirm={() =>
+                      action(() =>
+                        call((token) =>
+                          adminApi.topicAction(token, id, 'publish'),
+                        ),
+                      )
+                    }
+                  />
+                  <ConfirmAction
+                    label="Gỡ xuất bản"
+                    disabled={busy || topic.status !== 'PUBLISHED'}
+                    context={{ topic }}
+                    description="Chuyển chủ đề về DRAFT, ẩn khỏi danh mục học viên và cho phép biên tập. Lịch sử được giữ lại."
+                    onConfirm={() =>
+                      action(() =>
+                        call((token) =>
+                          adminApi.topicAction(token, id, 'unpublish'),
+                        ),
+                      )
+                    }
+                  />
+                  <ConfirmAction
+                    label="Lưu trữ chủ đề"
+                    disabled={busy || topic.status !== 'DRAFT'}
+                    context={{ topic }}
+                    description="Lưu trữ chủ đề bản nháp. Không xóa nghĩa hoặc lịch sử; API không có thao tác khôi phục chủ đề lưu trữ."
+                    onConfirm={() =>
+                      action(() =>
+                        call((token) =>
+                          adminApi.topicAction(token, id, 'archive'),
+                        ),
+                      )
+                    }
+                  />
+                </div>
+              </Card>
+            </>
           )}
 
           <EditorForm
             key={topic ? `${id}-${topic.updatedAt}` : 'new'}
             title="Thông tin chủ đề"
+            context={{ topic }}
             fields={
               topic
                 ? [
@@ -379,6 +479,9 @@ function TopicEditor({ id }: { id: string }) {
                       label: 'ID media ảnh bìa (trống để bỏ liên kết)',
                       kind: 'id',
                       nullable: true,
+                      placeholder: 'VD: media-cover-1',
+                      helperText:
+                        'Mã định danh media ảnh bìa đã được duyệt (APPROVED).',
                     },
                   ]
                 : topicFields
@@ -425,6 +528,11 @@ function TopicVocabulary({
 }) {
   const call = useAdmin();
   const disabled = busy || topic.status !== 'DRAFT';
+  const nextOrder =
+    (topic.vocabulary?.reduce(
+      (max, item) => Math.max(max, item.displayOrder),
+      0,
+    ) ?? 0) + 1;
 
   return (
     <section className="space-y-6 border-t border-border/60 pt-6">
@@ -449,21 +557,34 @@ function TopicVocabulary({
 
       <EditorForm
         title="Liên kết nghĩa có sẵn"
+        context={{ topic }}
         fields={[
           {
             name: 'vocabularySenseId',
             label: 'ID nghĩa cần liên kết',
             required: true,
             kind: 'id',
+            placeholder: 'VD: sense-1',
+            helperText:
+              'Nhập ID của nghĩa (lấy từ danh mục Từ & nghĩa bên dưới hoặc qua tìm kiếm).',
           },
           {
             name: 'displayOrder',
             label: 'Thứ tự mới',
             required: true,
             kind: 'order',
+            placeholder: String(nextOrder),
+            helperText: `Đã tự động điền thứ tự tiếp theo (${nextOrder}). Số nguyên duy nhất từ 0–100000.`,
           },
-          { name: 'note', label: 'Ghi chú liên kết', max: 255 },
+          {
+            name: 'note',
+            label: 'Ghi chú liên kết',
+            max: 255,
+            placeholder: 'Ghi chú nội bộ cho liên kết này (tùy chọn)...',
+            helperText: 'Ghi chú tùy chọn cho liên kết nghĩa trong chủ đề này.',
+          },
         ]}
+        initial={{ displayOrder: nextOrder }}
         disabled={disabled}
         onSave={(input) =>
           action(() => call((token) => adminApi.attach(token, topic.id, input)))
@@ -746,7 +867,7 @@ function EntryEditor({ id }: { id: string }) {
       />
 
       <ResourceState {...result} retry={result.retry} />
-      <AdminError error={error} />
+      <AdminError error={error} context={{ entry: result.data }} />
 
       <p className="text-xs text-text-muted leading-relaxed">
         Gỡ xuất bản tất cả chủ đề đang dùng nội dung trước khi sửa hoặc lưu trữ.
@@ -776,6 +897,9 @@ function EntryForms({
   action: (operation: () => Promise<unknown>) => Promise<void>;
 }) {
   const call = useAdmin();
+  const defaultCefr = entry.senses?.length
+    ? entry.senses[0].cefrLevel
+    : undefined;
 
   return (
     <div className="space-y-6">
@@ -791,6 +915,7 @@ function EntryForms({
 
         <EditorForm
           title="Thông tin từ"
+          context={{ entry }}
           fields={[
             ...entryFields,
             {
@@ -798,6 +923,9 @@ function EntryForms({
               label: 'ID audio phát âm (trống để bỏ liên kết)',
               kind: 'id',
               nullable: true,
+              placeholder: 'VD: media-audio-1',
+              helperText:
+                'ID của tệp âm thanh phát âm đã được duyệt (APPROVED). Để trống để bỏ liên kết.',
             },
           ]}
           initial={{ ...entry }}
@@ -814,6 +942,7 @@ function EntryForms({
             label="Lưu trữ từ"
             description="Lưu trữ từ và giữ nghĩa/lịch sử. Chủ đề phụ thuộc phải được gỡ xuất bản trước."
             disabled={busy || entry.status === 'ARCHIVED'}
+            context={{ entry }}
             onConfirm={() =>
               action(() =>
                 call((token) => adminApi.archiveEntry(token, entry.id)),
@@ -826,7 +955,9 @@ function EntryForms({
       <div className="space-y-6 border-t border-border/60 pt-6">
         <EditorForm
           title="Thêm nghĩa mới"
+          context={{ entry }}
           fields={senseFields}
+          initial={defaultCefr ? { cefrLevel: defaultCefr } : {}}
           disabled={busy || entry.status === 'ARCHIVED'}
           onSave={(input) =>
             action(() =>
@@ -888,6 +1019,9 @@ function SenseForm({
               label: 'ID ảnh (trống để bỏ liên kết)',
               kind: 'id',
               nullable: true,
+              placeholder: 'VD: media-image-1',
+              helperText:
+                'ID của tệp hình ảnh minh họa đã được duyệt (APPROVED). Để trống để bỏ liên kết.',
             },
           ]}
           initial={{ ...sense }}

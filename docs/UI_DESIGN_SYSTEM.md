@@ -189,3 +189,24 @@ Always verify real layouts at narrow mobile widths, tablet widths and desktop. A
 - Correctness and progress are understandable without relying on color or animation alone.
 - The content hierarchy makes the primary action obvious.
 - Relevant tests, linting and type checks pass where configured.
+
+## 13. Admin & Content Studio UX Guidelines (Prompt 34)
+
+Content Studio admin workflows prioritize editorial clarity, safe automation, actionable errors, and pre-submission rule visibility over decorative flourishes:
+
+1. **5-Level Error Hierarchy:** All error presentations follow a structured sequence in natural Vietnamese:
+   - Level 1: Clear, humane Title (e.g. `Chủ đề chưa thể xuất bản`).
+   - Level 2: Plain-language summary of what is preventing the operation.
+   - Level 3: Bulleted breakdown of affected items, resolving actual headwords/meanings where available.
+   - Level 4: Numbered next steps pointing content editors to actionable remedies.
+   - Level 5: Secondary technical details (error codes, support request IDs) kept subdued for debugging without overwhelming the primary message.
+2. **Pre-Submission Publication Readiness:** Topic publication criteria (basic metadata, 5 distinct senses, CEFR level alignment, approved image assets, approved audio assets) must be computed and visible via live checklist widgets before the user attempts submission.
+3. **Safe Predictable Automation:**
+   - URL slugs are derived mathematically from titles without Vietnamese diacritics; manual edits are respected and never silently overwritten.
+   - Sequence orders increment automatically to reduce manual counting.
+   - Target CEFR levels are inherited from context.
+   - No educational content, IPA, copyright licenses, or approval states are ever fabricated.
+4. **Accessible Inline Validation & Focus Management:**
+   - Field errors link to form inputs accessibly via `aria-invalid` and `aria-describedby`.
+   - On submission failure, focus moves smoothly to the first invalid field.
+   - Form input states are strictly preserved on failure; forms are never wiped.

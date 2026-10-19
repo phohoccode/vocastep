@@ -31,11 +31,15 @@ import {
   Undo2,
   XCircle,
   AlertTriangle,
+  Sparkles,
+  RefreshCw,
 } from 'lucide-react';
 import { ApiClientError } from '@/lib/api-client';
 import type { AdminInput } from '@/lib/admin-api';
+import type { AdminTopic, AdminEntry } from '@/lib/admin-types';
 import { CEFR_CODES } from '@/lib/types';
 import { inputClass, primaryButton, secondaryButton } from '@/components/ui';
+import { translateAdminError, generateSlug } from './admin-errors';
 
 export interface Field {
   name: string;
@@ -44,62 +48,191 @@ export interface Field {
   max?: number;
   kind?: 'text' | 'textarea' | 'order' | 'id' | 'url' | 'level' | 'type';
   nullable?: boolean;
+  helperText?: string;
+  placeholder?: string;
 }
+
 export const topicFields: Field[] = [
-  { name: 'title', label: 'Tên chủ đề', required: true, max: 160 },
-  { name: 'slug', label: 'Slug', required: true, max: 120 },
+  {
+    name: 'title',
+    label: 'Tên chủ đề',
+    required: true,
+    max: 160,
+    placeholder: 'VD: Gia đình & Mái ấm, Everyday Objects...',
+    helperText: 'Tên chủ đề ngắn gọn, rõ ràng, thân thiện với học viên.',
+  },
+  {
+    name: 'slug',
+    label: 'Slug',
+    required: true,
+    max: 120,
+    placeholder: 'VD: gia-dinh-mai-am, everyday-objects',
+    helperText:
+      'Định danh URL (chữ thường không dấu, số, gạch nối). Tự động tạo từ tên.',
+  },
   {
     name: 'description',
     label: 'Mô tả',
     kind: 'textarea',
     required: true,
     max: 500,
+    placeholder: 'Mô tả nội dung và mục tiêu từ vựng của chủ đề...',
+    helperText:
+      'Mô tả hiển thị cho học viên trước khi bắt đầu bài học (tối đa 500 ký tự).',
   },
-  { name: 'cefrLevel', label: 'CEFR mục tiêu', kind: 'level', required: true },
-  { name: 'displayOrder', label: 'Thứ tự hiển thị', kind: 'order' },
+  {
+    name: 'cefrLevel',
+    label: 'CEFR mục tiêu',
+    kind: 'level',
+    required: true,
+    helperText:
+      'Cấp độ CEFR của chủ đề. Mọi nghĩa liên kết phải cùng cấp độ này.',
+  },
+  {
+    name: 'displayOrder',
+    label: 'Thứ tự hiển thị',
+    kind: 'order',
+    placeholder: 'VD: 1, 2, 3...',
+    helperText: 'Số nguyên (0–100000) xác định vị trí sắp xếp trong danh mục.',
+  },
 ];
+
 export const entryFields: Field[] = [
-  { name: 'headword', label: 'Từ / cụm từ', required: true, max: 255 },
-  { name: 'ipa', label: 'IPA', max: 120 },
+  {
+    name: 'headword',
+    label: 'Từ / cụm từ',
+    required: true,
+    max: 255,
+    placeholder: 'VD: apple, get along with, library...',
+    helperText: 'Từ hoặc cụm từ tiếng Anh nguyên thể.',
+  },
+  {
+    name: 'ipa',
+    label: 'IPA',
+    max: 120,
+    placeholder: 'VD: /ˈæp.əl/',
+    helperText: 'Ký âm phiên âm quốc tế chuẩn (tùy chọn).',
+  },
 ];
+
 export const senseFields: Field[] = [
-  { name: 'meaningVi', label: 'Nghĩa tiếng Việt', required: true, max: 255 },
-  { name: 'cefrLevel', label: 'CEFR của nghĩa', kind: 'level', required: true },
+  {
+    name: 'meaningVi',
+    label: 'Nghĩa tiếng Việt',
+    required: true,
+    max: 255,
+    placeholder: 'VD: quả táo, thư viện...',
+    helperText: 'Giải nghĩa tiếng Việt ngắn gọn, đúng ngữ cảnh.',
+  },
+  {
+    name: 'cefrLevel',
+    label: 'CEFR của nghĩa',
+    kind: 'level',
+    required: true,
+    helperText: 'Cấp độ khó của nghĩa từ vựng này theo thang đo CEFR.',
+  },
   {
     name: 'definitionEn',
     label: 'Định nghĩa tiếng Anh',
     max: 500,
     kind: 'textarea',
+    placeholder:
+      'A round fruit with firm, white flesh and a green, red, or yellow skin...',
+    helperText: 'Định nghĩa ngắn gọn bằng tiếng Anh (tùy chọn).',
   },
-  { name: 'partOfSpeech', label: 'Từ loại', max: 60 },
+  {
+    name: 'partOfSpeech',
+    label: 'Từ loại',
+    max: 60,
+    placeholder: 'noun, verb, adjective...',
+    helperText: 'Từ loại tương ứng với nghĩa này.',
+  },
   {
     name: 'exampleSentence',
     label: 'Ví dụ tiếng Anh',
     max: 500,
     kind: 'textarea',
+    placeholder: 'She ate a ripe red apple for breakfast.',
+    helperText: 'Câu ví dụ tiếng Anh minh họa ngữ cảnh sử dụng.',
   },
   {
     name: 'exampleTranslationVi',
     label: 'Dịch ví dụ tiếng Việt',
     max: 500,
     kind: 'textarea',
+    placeholder: 'Cô ấy ăn một quả táo đỏ chín vào bữa sáng.',
+    helperText: 'Bản dịch tiếng Việt của câu ví dụ.',
   },
 ];
+
 export const mediaFields: Field[] = [
-  { name: 'publicUrl', label: 'URL HTTPS công khai', kind: 'url', max: 2048 },
-  { name: 'storageKey', label: 'Storage key', max: 512 },
-  { name: 'mimeType', label: 'MIME type', max: 120 },
-  { name: 'altText', label: 'Mô tả ảnh (alt text)', max: 255 },
-  { name: 'locale', label: 'Locale của audio', max: 20 },
-  { name: 'accent', label: 'Giọng đọc', max: 60 },
-  { name: 'source', label: 'Nguồn nội dung', max: 255 },
+  {
+    name: 'publicUrl',
+    label: 'URL HTTPS công khai',
+    kind: 'url',
+    max: 2048,
+    placeholder: 'https://...',
+    helperText:
+      'Đường dẫn HTTPS an toàn tới tệp media (không chứa query hay token).',
+  },
+  {
+    name: 'storageKey',
+    label: 'Storage key',
+    max: 512,
+    placeholder: 'vocastep-media/...',
+    helperText: 'Khóa định danh nội bộ trong bucket S3 riêng tư.',
+  },
+  {
+    name: 'mimeType',
+    label: 'MIME type',
+    max: 120,
+    placeholder: 'image/jpeg, audio/mpeg...',
+    helperText: 'Kiểu MIME của tệp (ví dụ: image/png hoặc audio/mpeg).',
+  },
+  {
+    name: 'altText',
+    label: 'Mô tả ảnh (alt text)',
+    max: 255,
+    placeholder: 'Mô tả nội dung hình ảnh...',
+    helperText:
+      'Bắt buộc với ảnh: mô tả nội dung trực quan cho trợ năng học tập.',
+  },
+  {
+    name: 'locale',
+    label: 'Locale của audio',
+    max: 20,
+    placeholder: 'en-US, en-GB...',
+    helperText: 'Mã ngôn ngữ và vùng phát âm (ví dụ: en-US, en-GB).',
+  },
+  {
+    name: 'accent',
+    label: 'Giọng đọc',
+    max: 60,
+    placeholder: 'American, British...',
+    helperText: 'Mô tả đặc trưng ngữ điệu / giọng đọc.',
+  },
+  {
+    name: 'source',
+    label: 'Nguồn nội dung',
+    max: 255,
+    placeholder: 'Unsplash, Tự sản xuất...',
+    helperText: 'Nguồn cung cấp hình ảnh hoặc âm thanh.',
+  },
   {
     name: 'attribution',
     label: 'Thông tin ghi công',
     max: 500,
     kind: 'textarea',
+    placeholder: 'Photo by John Doe on Unsplash...',
+    helperText: 'Ghi nhận quyền tác giả theo điều khoản giấy phép.',
   },
-  { name: 'license', label: 'Giấy phép / quyền sử dụng', max: 120 },
+  {
+    name: 'license',
+    label: 'Giấy phép / quyền sử dụng',
+    max: 120,
+    placeholder: 'CC0, CC-BY 4.0, Editorial License...',
+    helperText: 'Căn cứ pháp lý cho phép sử dụng trong nền tảng học tập.',
+  },
 ];
 
 export function safeMediaUrl(value: string | null | undefined): string | null {
@@ -140,64 +273,95 @@ export function StatusBadge({ status }: { status: string }) {
   );
 }
 
-export function AdminError({ error }: { error: unknown }) {
+export function AdminError({
+  error,
+  context,
+}: {
+  error: unknown;
+  context?: { topic?: AdminTopic | null; entry?: AdminEntry | null };
+}) {
   if (!error) return null;
-  const known = error instanceof ApiClientError;
-  const status = known ? error.status : 0;
-  const message =
-    status === 403
-      ? '403 — Không có quyền thực hiện. Quyền được kiểm tra tại máy chủ.'
-      : status === 404
-        ? '404 — Nội dung không tồn tại hoặc đã thay đổi.'
-        : status === 503
-          ? 'API hoặc xác thực chưa khả dụng. Không có thay đổi nào được xác nhận.'
-          : status === 409
-            ? 'Xung đột nội dung. Có thể cần gỡ xuất bản các chủ đề liên quan trước khi sửa. Hãy tải lại để đối chiếu.'
-            : status === 401
-              ? 'Phiên đăng nhập không còn hợp lệ.'
-              : status === 0
-                ? 'Không thể kết nối. Kết quả thao tác chưa được xác nhận; tải lại trước khi thử lại.'
-                : 'Không thể hoàn tất yêu cầu. Kiểm tra các trường và trạng thái nội dung.';
+  const formatted = translateAdminError(error, context);
+
   return (
     <Alert
       variant="destructive"
-      className="space-y-2 rounded-xl border border-error/20 bg-error/5 p-4 text-error shadow-2xs"
+      role="alert"
+      className="space-y-3 rounded-2xl border border-error/25 bg-error/5 p-5 text-foreground shadow-2xs"
     >
-      <div className="flex items-start gap-2.5">
+      <div className="flex items-start gap-3">
         <CircleAlert
           aria-hidden
-          className="mt-0.5 size-4 shrink-0 text-error"
+          className="mt-0.5 size-5 shrink-0 text-error"
         />
-        <div className="space-y-1 text-sm leading-relaxed">
-          <p className="font-semibold text-error">{message}</p>
-          {known && (
-            <p className="text-xs text-text-muted">Mã lỗi: {error.code}</p>
-          )}
-          {known &&
-            [400, 409, 422].includes(status) &&
-            error.details.length > 0 && (
-              <ul className="list-inside list-disc text-xs text-error space-y-0.5 pt-1">
-                {error.details.map((item, i) => (
-                  <li key={i}>
-                    <strong>{item.field}</strong>:{' '}
-                    {item.messages.join(' ') || item.codes.join(', ')}
-                    {item.messages.length > 0 && item.codes.length > 0 && (
-                      <span className="text-text-muted">
-                        {' '}
-                        ({item.codes.join(', ')})
-                      </span>
-                    )}
-                  </li>
+        <div className="min-w-0 flex-1 space-y-2">
+          <div>
+            <h3 className="text-base font-bold text-error">
+              {formatted.title}
+            </h3>
+            <p className="text-sm text-foreground/90 mt-0.5 leading-relaxed">
+              {formatted.summary}
+            </p>
+          </div>
+
+          {formatted.reasons.length > 0 && (
+            <div className="space-y-1.5 rounded-xl border border-error/15 bg-error/5 p-3.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-error">
+                Chi tiết cần khắc phục:
+              </p>
+              <ul className="list-inside list-disc space-y-1 text-xs text-foreground/90 leading-relaxed">
+                {formatted.reasons.map((reason, i) => (
+                  <li key={i}>{reason}</li>
                 ))}
               </ul>
-            )}
-          {known &&
-            error.requestId &&
-            /^[A-Za-z0-9._:-]{1,100}$/.test(error.requestId) && (
-              <p className="break-all font-mono text-[11px] text-text-muted">
-                Mã hỗ trợ: {error.requestId}
+            </div>
+          )}
+
+          {formatted.nextActions.length > 0 && (
+            <div className="space-y-1.5 rounded-xl border border-primary/20 bg-primary/5 p-3.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-primary">
+                Việc cần làm tiếp theo:
               </p>
-            )}
+              <ol className="list-inside list-decimal space-y-1 text-xs text-foreground/90 leading-relaxed">
+                {formatted.nextActions.map((action, i) => (
+                  <li key={i}>{action}</li>
+                ))}
+              </ol>
+            </div>
+          )}
+
+          {/* Technical & Support Reference block preserving machine codes for tests & support */}
+          {formatted.technicalDetails && (
+            <div className="pt-1 text-xs text-text-muted">
+              {formatted.technicalDetails.code && (
+                <p className="font-mono text-[11px]">
+                  Mã lỗi: {formatted.technicalDetails.code}
+                </p>
+              )}
+              {formatted.technicalDetails.details &&
+                formatted.technicalDetails.details.length > 0 && (
+                  <ul className="list-inside list-disc pt-1 font-mono text-[11px] space-y-0.5 opacity-80">
+                    {formatted.technicalDetails.details.map((item, i) => (
+                      <li key={i}>
+                        <strong>{item.field}</strong>:{' '}
+                        {item.messages.join(' ') || item.codes.join(', ')}
+                        {item.codes.length > 0 && (
+                          <span> ({item.codes.join(', ')})</span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              {formatted.technicalDetails.requestId &&
+                /^[A-Za-z0-9._:-]{1,100}$/.test(
+                  formatted.technicalDetails.requestId,
+                ) && (
+                  <p className="break-all font-mono text-[11px] pt-1">
+                    Mã hỗ trợ: {formatted.technicalDetails.requestId}
+                  </p>
+                )}
+            </div>
+          )}
         </div>
       </div>
     </Alert>
@@ -210,12 +374,14 @@ export function ConfirmAction({
   onConfirm,
   disabled = false,
   reason = false,
+  context,
 }: {
   label: string;
   description: string;
   onConfirm: (reason: string) => Promise<void>;
   disabled?: boolean;
   reason?: boolean;
+  context?: { topic?: AdminTopic | null; entry?: AdminEntry | null };
 }) {
   const [open, setOpen] = useState(false);
   const Icon = label.startsWith('Xuất bản')
@@ -265,7 +431,7 @@ export function ConfirmAction({
         <DialogDescription className="text-sm text-text-muted leading-relaxed">
           {description}
         </DialogDescription>
-        <AdminError error={error} />
+        <AdminError error={error} context={context} />
         <form
           onSubmit={async (event) => {
             event.preventDefault();
@@ -293,6 +459,7 @@ export function ConfirmAction({
                 maxLength={500}
                 className={inputClass}
                 disabled={busy}
+                placeholder="Nhập lý do cụ thể để biên tập viên nắm được căn cứ từ chối..."
               />
             </Label>
           )}
@@ -322,6 +489,7 @@ export function EditorForm({
   onSave,
   disabled = false,
   submitLabel = 'Lưu bản nháp',
+  context,
 }: {
   title: string;
   fields: Field[];
@@ -329,6 +497,7 @@ export function EditorForm({
   onSave: (input: AdminInput) => Promise<void>;
   disabled?: boolean;
   submitLabel?: string;
+  context?: { topic?: AdminTopic | null; entry?: AdminEntry | null };
 }) {
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(
@@ -340,6 +509,12 @@ export function EditorForm({
       ]),
     ),
   );
+  const [autoSlug, setAutoSlug] = useState<boolean>(() => {
+    const hasSlugField = fields.some((f) => f.name === 'slug');
+    const hasExistingSlug = !!initial['slug'];
+    return hasSlugField && !hasExistingSlug;
+  });
+
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -374,6 +549,18 @@ export function EditorForm({
     };
   }, [dirty]);
 
+  // Focus first invalid field when an error occurs
+  function focusFirstError(fieldName?: string) {
+    if (!fieldName) return;
+    setTimeout(() => {
+      const el = document.getElementById(`${prefix}-${fieldName}`);
+      if (el) {
+        el.focus();
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 50);
+  }
+
   return (
     <>
       <Card asChild>
@@ -390,6 +577,7 @@ export function EditorForm({
               codes: string[];
               messages: string[];
             }[] = [];
+
             for (const field of fields) {
               const value = values[field.name]?.trim() ?? '';
               let message = '';
@@ -429,6 +617,7 @@ export function EditorForm({
                 (!/^\d+$/.test(value) || Number(value) > 100000)
               )
                 message = 'Nhập số nguyên từ 0 đến 100000.';
+
               if (message)
                 issues.push({
                   field: field.name,
@@ -444,6 +633,7 @@ export function EditorForm({
               )
                 input[field.name] = value;
             }
+
             if (issues.length) {
               setError(
                 new ApiClientError(
@@ -453,8 +643,10 @@ export function EditorForm({
                   issues,
                 ),
               );
+              focusFirstError(issues[0]?.field);
               return;
             }
+
             setBusy(true);
             setError(null);
             setSaved(false);
@@ -464,6 +656,9 @@ export function EditorForm({
               setSaved(true);
             } catch (e) {
               setError(e);
+              if (e instanceof ApiClientError && e.details.length > 0) {
+                focusFirstError(e.details[0]?.field);
+              }
             } finally {
               setBusy(false);
             }
@@ -490,38 +685,89 @@ export function EditorForm({
                 error instanceof ApiClientError
                   ? error.details.filter((item) => item.field === field.name)
                   : [];
+              const isInvalid = errorDetails.length > 0;
+
               const props = {
                 id: `${prefix}-${field.name}`,
                 name: field.name,
                 value: values[field.name] ?? '',
                 disabled: disabled || busy,
                 required: field.required,
-                'aria-invalid': errorDetails.length
-                  ? (true as const)
-                  : undefined,
-                'aria-describedby': errorDetails.length
+                'aria-invalid': isInvalid ? (true as const) : undefined,
+                'aria-describedby': isInvalid
                   ? `${prefix}-${field.name}-error`
-                  : undefined,
+                  : field.helperText
+                    ? `${prefix}-${field.name}-desc`
+                    : undefined,
                 className: inputClass,
                 onChange: (
                   event: React.ChangeEvent<
                     HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
                   >,
                 ) => {
-                  setValues({ ...values, [field.name]: event.target.value });
+                  const newVal = event.target.value;
+                  const nextValues = { ...values, [field.name]: newVal };
+
+                  // Smart Slug Automation: when title changes and autoSlug is active
+                  if (field.name === 'title' && autoSlug) {
+                    const hasSlugField = fields.some((f) => f.name === 'slug');
+                    if (hasSlugField) {
+                      nextValues.slug = generateSlug(newVal);
+                    }
+                  }
+
+                  // If user manually edits slug, disable automatic overwriting
+                  if (field.name === 'slug') {
+                    setAutoSlug(false);
+                  }
+
+                  setValues(nextValues);
                   setDirty(true);
                   setSaved(false);
                 },
               };
+
               return (
                 <div key={field.name} className="min-w-0 space-y-1.5">
-                  <Label
-                    className="block text-sm font-semibold text-foreground"
-                    htmlFor={props.id}
-                  >
-                    {field.label}
-                    {field.required ? ' *' : ''}
-                  </Label>
+                  <div className="flex items-center justify-between gap-2">
+                    <Label
+                      className="block text-sm font-semibold text-foreground"
+                      htmlFor={props.id}
+                    >
+                      {field.label}
+                      {field.required ? ' *' : ''}
+                    </Label>
+
+                    {/* Slug automation indicator / control */}
+                    {field.name === 'slug' && (
+                      <div className="flex items-center gap-1.5">
+                        {autoSlug ? (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                            <Sparkles className="size-3" aria-hidden />
+                            Tự động từ tên
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            aria-label="Tự động tạo slug"
+                            onClick={() => {
+                              setAutoSlug(true);
+                              setValues((v) => ({
+                                ...v,
+                                slug: generateSlug(v.title ?? ''),
+                              }));
+                              setDirty(true);
+                            }}
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline cursor-pointer"
+                          >
+                            <RefreshCw className="size-3" aria-hidden />
+                            <span>Tạo lại từ tên</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
                   {field.kind === 'level' || field.kind === 'type' ? (
                     <NativeSelect {...props}>
                       <option value="">Chọn…</option>
@@ -533,7 +779,12 @@ export function EditorForm({
                       ))}
                     </NativeSelect>
                   ) : field.kind === 'textarea' ? (
-                    <Textarea {...props} maxLength={field.max} rows={3} />
+                    <Textarea
+                      {...props}
+                      maxLength={field.max}
+                      rows={3}
+                      placeholder={field.placeholder}
+                    />
                   ) : (
                     <Input
                       {...props}
@@ -541,14 +792,30 @@ export function EditorForm({
                       min={field.kind === 'order' ? 0 : undefined}
                       max={field.kind === 'order' ? 100000 : undefined}
                       maxLength={field.max}
+                      placeholder={field.placeholder}
                     />
                   )}
-                  {errorDetails.length > 0 && (
+
+                  {field.helperText && !isInvalid && (
+                    <p
+                      id={`${props.id}-desc`}
+                      className="text-xs text-text-muted leading-normal"
+                    >
+                      {field.helperText}
+                    </p>
+                  )}
+
+                  {isInvalid && (
                     <p
                       id={`${props.id}-error`}
-                      className="text-xs font-semibold text-error"
+                      className="flex items-center gap-1 text-xs font-semibold text-error"
                     >
-                      {errorDetails.flatMap((item) => item.messages).join(' ')}
+                      <CircleAlert aria-hidden className="size-3 shrink-0" />
+                      <span>
+                        {errorDetails
+                          .flatMap((item) => item.messages)
+                          .join(' ')}
+                      </span>
                     </p>
                   )}
                 </div>
@@ -556,7 +823,7 @@ export function EditorForm({
             })}
           </div>
 
-          <AdminError error={error} />
+          <AdminError error={error} context={context} />
 
           {saved && (
             <p

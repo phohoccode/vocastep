@@ -342,3 +342,38 @@ The Teacher Reports interface implements read-only analytics and progress tracki
   - Responsive layouts and zero horizontal page overflow across 375px, 768px, and 1280px viewports.
 - **Zero Lint or Typecheck Errors**: `eslint --max-warnings=0` and `next typegen && tsc --noEmit` pass with 0 errors.
 - **Production Build**: `pnpm --filter @vocastep/web build` succeeds with 23 routes compiled.
+
+## 15. Admin Content Studio UX Usability & Smart Forms (Prompt 34)
+
+The Admin Content Studio interface provides an editorial environment for topic, vocabulary, and media curation that does not require internal system knowledge:
+
+### Architecture & Error Translation
+- **Typed Error Translator** (`apps/web/src/features/admin/admin-errors.ts`):
+  - Converts raw NestJS validation envelopes (`minimumFiveSenses`, `mediaRequired`, `unpublishRequired`, etc.) into natural Vietnamese explanations with the 5-level UX hierarchy.
+  - Resolves vocabulary headwords and meaning translations for affected indices (e.g., `Từ vựng "Apple" (quả táo) chưa có hình ảnh minh họa đã được duyệt (APPROVED)`).
+  - Keeps machine error codes, field paths, and support request IDs accessible in a secondary debug area without polluting user copy.
+  - Correctly categorizes 401, 403, 404, 409, 503, and network failures without misleading CORS/WEB_ORIGIN diagnostics.
+
+### Smart Forms & Pre-Submission Validation
+- **Topic Publication Readiness Checklist** (`TopicPublicationChecklist` in `admin-studio.tsx`):
+  - Displays live quality gates directly on topic pages before publication attempts:
+    - Basic topic information (title, slug, description, CEFR).
+    - Minimum 5 vocabulary senses count.
+    - CEFR alignment across all associated senses.
+    - 100% approved image assets on linked senses.
+    - 100% approved pronunciation audio assets on parent entries.
+- **Smart Slug Automation**:
+  - Automatically derives clean lowercase ASCII slugs from Vietnamese titles via `generateSlug()`.
+  - Preserves user custom slug edits; provides a dedicated `Tự động tạo slug` button to re-sync when desired.
+- **Accessible Focus Management**:
+  - Client and server validation errors mark invalid controls with `aria-invalid="true"` and `aria-describedby`.
+  - Submitting invalid inputs moves keyboard focus and smoothly scrolls to the first invalid field.
+  - Form drafts are never wiped after failed operations.
+
+### Verification Suite
+- **105/105 Core Unit Tests** (`admin-ux-core.spec.ts`) verifying slug generation, publication readiness checklist computation, and actionable error translations.
+- **44/44 Playwright Browser Tests** covering:
+  - `admin-ux-journey.spec.ts` (7/7): Live checklist, slug automation, actionable error translation, focus management, 375px/768px/1280px responsive reflow.
+  - `admin-workflows.spec.ts` (18/18): Topic/entry/media lifecycles, association reordering, 401/403/404 error recovery.
+  - `admin-journey.spec.ts` (8/8): Catalogue overview, filters, CRUD routes.
+  - `media-upload-journey.spec.ts` (11/11): Direct S3 uploads, preview, finalize, and review.

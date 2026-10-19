@@ -2146,3 +2146,38 @@ Frontend scope: `@vocastep/web` (Next.js 15, React 19, Tailwind CSS, shadcn/ui, 
 - `docs/IMPLEMENTATION_PLAN.md` (appended this summary).
 
 No backend source, Prisma schemas, database migrations, database rows, `.env` files, secrets, or deployment configurations were modified. No `git add`, `git commit`, or `git push` was executed.
+
+## Prompt 34 update — Admin UX Usability, Smart Forms & Actionable Validation
+
+Date: 2026-10-20, Asia/Saigon. Evaluator & Implementation Owner: Gemini. Repository: `E:\Project\VocaStep`.
+Scope: Frontend-only overhaul of Content Studio Admin forms, error translation, validation helpers, and verification.
+
+### Core Achievements
+1. **5-Level Vietnamese Error Hierarchy**:
+   - Replaced machine envelopes (`VALIDATION_ERROR`, raw JSON code arrays, `minimumFiveSenses`, `mediaRequired`) with a centralized typed translator `translateAdminError(error, context)` in `apps/web/src/features/admin/admin-errors.ts`.
+   - Structures feedback into: 1. Title, 2. Plain-language summary, 3. Specific bulleted reasons resolving actual vocabulary headwords and Vietnamese meanings, 4. Actionable numbered next steps, 5. Secondary technical/request ID block.
+   - Accurately distinguishes 401 session expiration, 403 authorization failures, 404 missing content, 409 content/unpublish conflicts, 503 storage unavailability, and network timeouts without showing misleading `WEB_ORIGIN` diagnostics.
+2. **Pre-Submission Publication Readiness Checklist**:
+   - Implemented `TopicPublicationChecklist` in `admin-studio.tsx` evaluating topic state against authoritative publishing criteria prior to submit.
+   - Checks: basic information, 5 minimum vocabulary senses, CEFR alignment across all linked senses, 100% approved image assets, 100% approved pronunciation audio assets.
+   - Live badge ("Đủ điều kiện xuất bản" / "Chưa đủ điều kiện (X/5 mục đạt)") and actionable hints for each unmet requirement.
+3. **Smart Forms & Safe Predictable Automation**:
+   - `generateSlug(text)`: Converts Vietnamese titles with diacritics and punctuation into clean lowercase ASCII slugs.
+   - Automatically pre-fills topic slug on creation; pauses auto-sync immediately if user customizes the slug manually, and provides a 1-click `Tự động tạo slug` button to re-sync.
+   - Auto-increments sequence orders (`displayOrder`) for topic vocabulary associations.
+   - Pre-fills CEFR level when adding new senses within topic context.
+   - Preserves all entered form inputs upon failure; forms are never cleared.
+   - Accessible validation focus management: moves focus and scrolls to the first invalid field, applying `aria-invalid` and `aria-describedby`.
+   - Never fabricates vocabulary, IPA, definitions, translations, copyright licenses, or approval states.
+4. **Field Helpers & Input Placeholders**:
+   - Enhanced `topicFields`, `entryFields`, `senseFields`, and `mediaFields` with helpful explanations and realistic examples (e.g., `locale` as `en-US`, `accent` as `American`, `license` as `CC-BY 4.0`).
+
+### Verification & Test Record
+- `pnpm --filter @vocastep/web lint`: PASS (0 warnings, 0 errors).
+- `pnpm --filter @vocastep/web typecheck`: PASS (0 errors).
+- `pnpm --filter @vocastep/web test`: PASS (105/105 core unit tests pass, including new `admin-ux-core.spec.ts`).
+- `pnpm --filter @vocastep/web exec playwright test test/admin-journey.spec.ts test/admin-workflows.spec.ts test/media-upload-journey.spec.ts test/admin-ux-journey.spec.ts --project=browser`: PASS (44/44 browser journey tests pass).
+- Responsive verified at 375px, 768px, 1280px with 0 horizontal page overflow.
+- `git diff --check`: PASS (0 whitespace errors).
+
+Full audit details, route inventories, and error mapping references are documented in `docs/ADMIN_UX_AUDIT.md`. No backend source, Prisma schemas, database migrations, database rows, `.env` files, secrets, or deployment configurations were modified.
