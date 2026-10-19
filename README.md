@@ -6,24 +6,25 @@ VocaStep là nền tảng học từ vựng tiếng Anh theo cấp độ CEFR, d
 
 ## Tài liệu
 
-| File                                                         | Nội dung                                                                 |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------ |
-| [`AGENTS.md`](./AGENTS.md)                                   | Quy tắc dành cho Codex/AI coding agents khi làm việc trong repo          |
-| [`docs/TECH_STACK.md`](./docs/TECH_STACK.md)                 | Công nghệ được chọn và lý do                                             |
-| [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md)             | Kiến trúc hệ thống, luồng dữ liệu và cấu trúc thư mục                    |
-| [`docs/FRONTEND.md`](./docs/FRONTEND.md)                     | Quy ước frontend Next.js                                                 |
-| [`docs/UI_DESIGN_SYSTEM.md`](./docs/UI_DESIGN_SYSTEM.md)     | Phong cách UI, design tokens, bố cục, responsive và trạng thái tương tác |
-| [`docs/BACKEND.md`](./docs/BACKEND.md)                       | Quy ước backend NestJS                                                   |
-| [`docs/DATABASE.md`](./docs/DATABASE.md)                     | Mô hình dữ liệu và quan hệ chính                                         |
-| [`docs/LEARNING_ENGINE.md`](./docs/LEARNING_ENGINE.md)       | CEFR, đề xuất nội dung và 5 dạng bài                                     |
-| [`docs/AUTH_SECURITY.md`](./docs/AUTH_SECURITY.md)           | Xác thực, phân quyền, bảo mật và quyền riêng tư                          |
-| [`docs/API_CONVENTIONS.md`](./docs/API_CONVENTIONS.md)       | Quy ước REST API và ví dụ payload                                        |
-| [`docs/TESTING_DEPLOYMENT.md`](./docs/TESTING_DEPLOYMENT.md) | Kiểm thử, biến môi trường và triển khai                                  |
-| [`docs/ROADMAP.md`](./docs/ROADMAP.md)                       | Thứ tự triển khai các giai đoạn                                          |
+| File                                                         | Nội dung                                                                   |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| [`AGENTS.md`](./AGENTS.md)                                   | Quy tắc dành cho Codex/AI coding agents khi làm việc trong repo            |
+| [`docs/TECH_STACK.md`](./docs/TECH_STACK.md)                 | Công nghệ được chọn và lý do                                               |
+| [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md)             | Kiến trúc hệ thống, luồng dữ liệu và cấu trúc thư mục                      |
+| [`docs/FRONTEND.md`](./docs/FRONTEND.md)                     | Quy ước frontend Next.js                                                   |
+| [`docs/UI_DESIGN_SYSTEM.md`](./docs/UI_DESIGN_SYSTEM.md)     | Phong cách UI, design tokens, bố cục, responsive và trạng thái tương tác   |
+| [`docs/UI_RESOURCES.md`](./docs/UI_RESOURCES.md)             | Nguồn UI được duyệt, vai trò, trạng thái cài đặt và quy tắc component/icon |
+| [`docs/BACKEND.md`](./docs/BACKEND.md)                       | Quy ước backend NestJS                                                     |
+| [`docs/DATABASE.md`](./docs/DATABASE.md)                     | Mô hình dữ liệu và quan hệ chính                                           |
+| [`docs/LEARNING_ENGINE.md`](./docs/LEARNING_ENGINE.md)       | CEFR, đề xuất nội dung và 5 dạng bài                                       |
+| [`docs/AUTH_SECURITY.md`](./docs/AUTH_SECURITY.md)           | Xác thực, phân quyền, bảo mật và quyền riêng tư                            |
+| [`docs/API_CONVENTIONS.md`](./docs/API_CONVENTIONS.md)       | Quy ước REST API và ví dụ payload                                          |
+| [`docs/TESTING_DEPLOYMENT.md`](./docs/TESTING_DEPLOYMENT.md) | Kiểm thử, biến môi trường và triển khai                                    |
+| [`docs/ROADMAP.md`](./docs/ROADMAP.md)                       | Thứ tự triển khai các giai đoạn                                            |
 
 ## Công nghệ đề xuất
 
-- **Frontend:** Next.js App Router, React, TypeScript, Tailwind CSS, shadcn/ui.
+- **Frontend:** Next.js App Router, React, TypeScript, Tailwind CSS; shadcn/ui, Radix UI và Lucide React là các nguồn UI được duyệt cho tác vụ triển khai phù hợp, chưa được tích hợp trực tiếp vào web. Xem [UI_RESOURCES.md](./docs/UI_RESOURCES.md) để phân biệt tài nguyên đã cài và dự kiến.
 - **Backend:** NestJS, TypeScript, REST API.
 - **Database:** MySQL và Prisma ORM.
 - **Tương tác kéo thả:** dnd-kit; cung cấp thao tác thay thế bằng chạm/click cho thiết bị di động và khả năng truy cập.

@@ -17,7 +17,7 @@ export default defineConfig({
     { name: 'core', testMatch: /core\.spec\.ts/ },
     {
       name: 'browser',
-      testMatch: /journey\.spec\.ts/,
+      testMatch: /(?:journey|admin-workflows)\.spec\.ts/,
       use: { browserName: 'chromium' },
     },
   ],

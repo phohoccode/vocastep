@@ -10,6 +10,8 @@ VocaStep uses a **Friendly EdTech + Modern SaaS Dashboard + Card-based Learning 
 
 Do not copy a reference site's exact layout or branding. Build a consistent VocaStep identity.
 
+[UI_RESOURCES.md](./UI_RESOURCES.md) is the canonical companion policy for approved resources, installation status, component selection, icons and dependency governance. This document remains the authority for VocaStep's visual system.
+
 ## 2. Design principles
 
 1. **One primary action per view.** Make the next step obvious, such as “Continue learning”, “Start activity” or “Submit answer”.
@@ -146,9 +148,8 @@ Always verify real layouts at narrow mobile widths, tablet widths and desktop. A
 ## 11. Implementation rules
 
 - Define tokens in a central stylesheet (for example, CSS custom properties in `globals.css`) and map them to Tailwind/shadcn theme tokens as appropriate.
-- Reuse a small set of primitives: `Button`, `Card`, `Badge`, `Progress`, `AudioPlayer`, `ActivityShell`, `EmptyState`, `ErrorState` and `PageHeader`.
-- Use shadcn/ui where it saves time, but customize tokens and variants so pages look like one product.
-- Do not add a second component library just to get one widget.
+- Build a small reusable set of controls and states (buttons, cards, badges, progress, audio, activity shells, empty/error states and page headings). These are design roles, not a claim that components with those names already exist; see the current inventory in [UI_RESOURCES.md](./UI_RESOURCES.md).
+- Use the component selection and dependency rules in [UI_RESOURCES.md](./UI_RESOURCES.md); customize adopted component tokens and variants so pages look like one product.
 - Avoid arbitrary hex values and ad hoc radii/shadows in individual components when a design token exists.
 - Before building a new page, inspect existing components and extend them where suitable.
 - When completing a UI task, check responsive layout, keyboard interaction, loading/error/empty states and text contrast.

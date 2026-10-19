@@ -19,7 +19,7 @@ This file applies to Codex and other coding agents working in this repository.
 
 ## Before changing code
 
-1. Read `README.md`, `docs/UI_DESIGN_SYSTEM.md`, and the other relevant files in `docs/`.
+1. Read `README.md`, [docs/UI_DESIGN_SYSTEM.md](./docs/UI_DESIGN_SYSTEM.md), [docs/UI_RESOURCES.md](./docs/UI_RESOURCES.md), and the other relevant files in `docs/`.
 2. Inspect the existing source code and `package.json` before choosing packages or changing architecture.
 3. Prefer small, reviewable changes. Do not rewrite working modules without a concrete reason.
 4. If the repository's current implementation conflicts with these documents, describe the mismatch and make a minimal, safe change. Update the relevant documentation when a design decision changes.
@@ -38,6 +38,7 @@ This file applies to Codex and other coding agents working in this repository.
 - Do not place uploaded user media on ephemeral production disk; use configured object storage.
 - Keep audio/image alt text and accessible keyboard/touch alternatives for drag-and-drop activities.
 - Follow `docs/UI_DESIGN_SYSTEM.md` for color, typography, spacing, cards, responsive layouts, component states and motion. Reuse design tokens; do not introduce arbitrary visual styles without a reason.
+- Follow [docs/UI_RESOURCES.md](./docs/UI_RESOURCES.md) as the canonical policy for approved UI resources, component reuse, Lucide icons and dependency governance. Approval does not mean a resource is installed; verify manifests/source before use.
 - Use UTC timestamps in storage; convert to the user's timezone in the UI.
 - Do not log passwords, tokens, full authentication cookies, or unnecessary student data.
 

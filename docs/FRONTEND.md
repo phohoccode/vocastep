@@ -4,10 +4,10 @@
 
 - Next.js App Router, React and TypeScript.
 - Tailwind CSS for styling.
-- shadcn/ui for common components where useful; retain a coherent design system rather than combining many UI libraries.
-- React Hook Form + Zod for non-trivial forms.
+- Follow [UI_RESOURCES.md](./UI_RESOURCES.md) for the canonical approved-resource list, verified installation status and component/icon selection policy. Tailwind handles styling; shadcn/ui supplies project-owned component source, Radix supplies interaction primitives where needed, and Lucide React is the approved future icon default. Optional UI resources are not currently adopted as web dependencies/components; reuse the existing project helpers first.
+- React Hook Form + Zod are selected options for future non-trivial forms; the current forms use native FormData and typed validation.
 - A typed API client around `fetch`. Add TanStack Query for client-side server-state caching and mutations when it materially simplifies the screen.
-- dnd-kit for matching activities, while keeping touch, keyboard and click alternatives.
+- dnd-kit remains an option for future matching interactions that need it; current activities use native dragging with touch, keyboard and click alternatives (see section 10).
 
 ## 2. Visual design requirements
 
@@ -153,3 +153,12 @@ Completed reviews show server-provided headwords/meanings, first/final correctne
 Coverage includes all five activities and exact answer DTOs, receipt/submit secrecy, duplicate-write prevention, reload/resume, retry and history navigation, initial-score preservation, missing/mismatched CEFR, creation errors, 400/401/403/404/409/422/500/503/offline states, stale attempt recovery, failed writes and lost receipts. Keyboard matching at 768px, native touch at 375px, desktop dragging/audio replay/focus-visible/reduced-motion at 1280px and no horizontal overflow in every activity are checked. Screenshots `test-results/learning-{375,768,1280}.png` were visually inspected; they contain only fixtures and are ignored by Git. This is a basic accessibility check, not a screen-reader certification or exhaustive assistive-technology audit.
 
 Final Prompt 12 verification: **29/29 browser tests**, **27/27 web core tests** (16 existing + 11 Learning), full `pnpm validate` and web/API production builds PASS. After browser tests, validation restores the ordinary production bundle without the process-only test API URL. No install, dependency change, backend contract change, real auth enablement, DB workflow or deployment was required. Real published content/media and production-domain cookie/CORS behavior still need a separately authorized integration check; MySQL 8.4 remains unverified as documented in Prompt 10.
+
+
+## Admin Content Studio (Prompt 15)
+
+The route group `/admin/content` is a client-interactive Content Studio built on the existing `AuthSession` and typed `fetch` client. It is available in navigation only for an API-verified `ADMIN`; anonymous visitors are redirected to `/login?next=...`, and STUDENT/TEACHER users see a 403 state. This is UX protection only; NestJS `AdminGuard` and the existing trusted-Origin rules remain authoritative.
+
+The Studio uses the documented Admin API contract for topic list/create/edit/publish/unpublish/archive, exact sense association/order/detach, entry/sense editing/archive and media metadata/review. It does not implement binary upload or claim that a URL is licensed. Preview accepts only HTTPS URLs without credentials/query/fragment, shows image/audio fallback states, and approval/rejection always requires an explicit human dialog. Mutations refetch server state; publication readiness, dependency conflicts and validation details remain server-authoritative.
+
+Forms retain drafts after failed writes, warn before dirty navigation, expose field-level errors and preserve keyboard focus through native dialogs. Browser coverage verifies 375px, 768px and 1280px layouts, keyboard/dialog behavior, loading/empty/network/401/403/404/409/503 states, no automatic media approval, and all supported client routes. Tests use synthetic browser responses because no safe ADMIN credential or published production content is available; no database rows are created by them.

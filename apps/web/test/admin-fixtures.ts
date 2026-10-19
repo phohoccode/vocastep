@@ -1,0 +1,328 @@
+import type { Page, Route } from '@playwright/test';
+import type {
+  AdminEntry,
+  AdminMedia,
+  AdminSense,
+  AdminTopic,
+} from '../src/lib/admin-types';
+
+// Synthetic browser-only editorial fixtures. These never reach a real API/DB.
+const time = '2026-01-01T00:00:00.000Z';
+export const identity = (role: 'ADMIN' | 'STUDENT' | 'TEACHER') => ({
+  id: `${role.toLowerCase()}-1`,
+  email: `${role.toLowerCase()}@example.test`,
+  displayName: role === 'ADMIN' ? 'Editor' : 'Learner',
+  role,
+  learnerProfile: role === 'ADMIN' ? null : { selectedCefrLevel: null },
+});
+export const envelope = (data: unknown, meta?: unknown) => ({
+  success: true,
+  message: 'Browser fixture response',
+  data,
+  ...(meta ? { meta } : {}),
+});
+export const failure = (status: number, details: unknown[] = []) => ({
+  success: false,
+  message: 'Safe API failure',
+  error: {
+    code:
+      status === 400
+        ? 'VALIDATION_ERROR'
+        : status === 409
+          ? 'CONFLICT'
+          : 'HTTP_ERROR',
+    details,
+  },
+  requestId: 'admin-browser-fixture',
+});
+export function topicFixture(): AdminTopic {
+  return {
+    id: 'topic-1',
+    slug: 'editor-topic',
+    title: 'Editor topic',
+    description: 'Browser fixture description.',
+    cefrLevel: 'A1',
+    status: 'DRAFT',
+    displayOrder: 0,
+    publishedAt: null,
+    coverMediaId: null,
+    vocabulary: [],
+    vocabularyCount: 0,
+    createdAt: time,
+    updatedAt: time,
+  };
+}
+export function mediaFixture(type: 'IMAGE' | 'AUDIO' = 'IMAGE'): AdminMedia {
+  return {
+    id: type === 'IMAGE' ? 'media-1' : 'audio-1',
+    type,
+    status: 'DRAFT',
+    publicUrl: `https://media.example.test/${type === 'IMAGE' ? 'image.webp' : 'audio.mp3'}`,
+    storageKey: null,
+    mimeType: type === 'IMAGE' ? 'image/webp' : 'audio/mpeg',
+    altText: type === 'IMAGE' ? 'Browser fixture image' : null,
+    locale: type === 'AUDIO' ? 'en-GB' : null,
+    accent: type === 'AUDIO' ? 'British English' : null,
+    source: 'Editor source',
+    attribution: 'Editor attribution',
+    license: 'Editor licence',
+    reviewedById: null,
+    reviewedAt: null,
+    rejectionReason: null,
+    createdAt: time,
+    updatedAt: time,
+  };
+}
+export function senseFixture(): AdminSense {
+  return {
+    id: 'sense-1',
+    entryId: 'entry-1',
+    meaningVi: 'Nghĩa kiểm thử',
+    cefrLevel: 'A1',
+    status: 'DRAFT',
+    definitionEn: null,
+    partOfSpeech: null,
+    exampleSentence: null,
+    exampleTranslationVi: null,
+    imageMediaId: null,
+    createdAt: time,
+    updatedAt: time,
+  };
+}
+export function entryFixture(): AdminEntry {
+  return {
+    id: 'entry-1',
+    headword: 'fixture',
+    normalizedHeadword: 'fixture',
+    status: 'DRAFT',
+    ipa: null,
+    pronunciationAudioId: null,
+    senses: [senseFixture()],
+    createdAt: time,
+    updatedAt: time,
+  };
+}
+export async function auth(page: Page, role: 'ADMIN' | 'STUDENT' | 'TEACHER') {
+  await page.route('**/api/v1/auth/refresh', (route) =>
+    route.fulfill({
+      json: envelope({
+        user: identity(role),
+        accessToken: `browser-test-${role}`,
+        tokenType: 'Bearer',
+        expiresIn: 900,
+      }),
+    }),
+  );
+  await page.route('**/api/v1/auth/me', (route) =>
+    route.fulfill({ json: envelope(identity(role)) }),
+  );
+}
+export type Mutation = {
+  method: string;
+  path: string;
+  body: Record<string, unknown> | null;
+};
+export async function mockAdmin(page: Page) {
+  const state = {
+    topic: topicFixture(),
+    entry: entryFixture(),
+    media: [mediaFixture()],
+    calls: [] as Mutation[],
+    reads: [] as string[],
+    unexpected: [] as string[],
+    publishError: false,
+  };
+  let revision = 0;
+  const stamp = () =>
+    new Date(Date.parse(time) + ++revision * 1000).toISOString();
+  const reply = (route: Route, data: unknown, status = 200) =>
+    route.fulfill({ status, json: envelope(data) });
+  const paged = (route: Route, records: unknown[]) =>
+    route.fulfill({
+      json: envelope(records, {
+        page: 1,
+        limit: 20,
+        total: records.length,
+        totalPages: records.length ? 1 : 0,
+      }),
+    });
+  await page.route('**/api/v1/admin/**', async (route) => {
+    const req = route.request(),
+      method = req.method();
+    const url = new URL(req.url()),
+      path = url.pathname.replace('/api/v1/admin', '');
+    if (method === 'GET') {
+      state.reads.push(path + url.search);
+      if (path === '/topics') return paged(route, [state.topic]);
+      if (path === '/topics/topic-1') return reply(route, state.topic);
+      if (path === '/vocabulary-entries')
+        return paged(route, [
+          {
+            ...state.entry,
+            senses: state.entry.senses?.map((s) => ({
+              id: s.id,
+              meaningVi: s.meaningVi,
+              cefrLevel: s.cefrLevel,
+              status: s.status,
+            })),
+          },
+        ]);
+      if (path === '/vocabulary-entries/entry-1')
+        return reply(route, state.entry);
+      if (path === '/media-assets') return paged(route, state.media);
+    } else {
+      const body = req.postData()
+        ? (req.postDataJSON() as Record<string, unknown>)
+        : null;
+      state.calls.push({ method, path, body });
+      if (method === 'POST' && path === '/topics') {
+        Object.assign(state.topic, body, { updatedAt: stamp() });
+        const created = { ...state.topic };
+        delete created.vocabulary;
+        delete created.vocabularyCount;
+        return reply(route, created, 201);
+      }
+      if (method === 'PATCH' && path === '/topics/topic-1') {
+        Object.assign(state.topic, body, { updatedAt: stamp() });
+        return reply(route, state.topic);
+      }
+      if (
+        method === 'POST' &&
+        /^\/topics\/topic-1\/(publish|unpublish|archive)$/.test(path)
+      ) {
+        if (path.endsWith('/publish') && state.publishError)
+          return route.fulfill({
+            status: 400,
+            json: failure(400, [
+              {
+                field: 'vocabulary',
+                codes: ['minimumFiveSenses'],
+                messages: [
+                  'Attach at least five distinct vocabulary senses before publishing.',
+                ],
+              },
+            ]),
+          });
+        state.topic.status = path.endsWith('/unpublish')
+          ? 'DRAFT'
+          : path.endsWith('/archive')
+            ? 'ARCHIVED'
+            : 'PUBLISHED';
+        state.topic.publishedAt =
+          state.topic.status === 'PUBLISHED' ? stamp() : null;
+        state.topic.updatedAt = stamp();
+        return reply(route, state.topic);
+      }
+      if (method === 'POST' && path === '/topics/topic-1/vocabulary') {
+        const sense = state.entry.senses?.find(
+          (s) => s.id === body?.vocabularySenseId,
+        );
+        if (sense) {
+          const entry = { ...state.entry };
+          delete entry.senses;
+          const link = {
+            topicId: 'topic-1',
+            vocabularySenseId: sense.id,
+            displayOrder: Number(body?.displayOrder),
+            note: String(body?.note ?? ''),
+            vocabularySense: { ...sense, entry },
+          };
+          state.topic.vocabulary!.push(link);
+          state.topic.updatedAt = stamp();
+          return reply(route, link, 201);
+        }
+      }
+      if (path === '/topics/topic-1/vocabulary/sense-1') {
+        if (method === 'PATCH') {
+          const link = state.topic.vocabulary!.find(
+            (l) => l.vocabularySenseId === 'sense-1',
+          );
+          Object.assign(link!, body);
+          state.topic.updatedAt = stamp();
+          return reply(route, link);
+        }
+        if (method === 'DELETE') {
+          state.topic.vocabulary = [];
+          state.topic.updatedAt = stamp();
+          return route.fulfill({ status: 204 });
+        }
+      }
+      if (method === 'POST' && path === '/vocabulary-entries') {
+        Object.assign(state.entry, body, {
+          normalizedHeadword: String(body?.headword).toLowerCase(),
+          updatedAt: stamp(),
+        });
+        const created = { ...state.entry };
+        delete created.senses;
+        return reply(route, created, 201);
+      }
+      if (method === 'PATCH' && path === '/vocabulary-entries/entry-1') {
+        Object.assign(state.entry, body, { updatedAt: stamp() });
+        return reply(route, state.entry);
+      }
+      if (method === 'POST' && path === '/vocabulary-entries/entry-1/archive') {
+        state.entry.status = 'ARCHIVED';
+        state.entry.updatedAt = stamp();
+        return reply(route, state.entry);
+      }
+      if (method === 'POST' && path === '/vocabulary-entries/entry-1/senses') {
+        const sense = {
+          ...senseFixture(),
+          ...body,
+          id: 'sense-2',
+          updatedAt: stamp(),
+        };
+        state.entry.senses!.push(sense);
+        return reply(route, sense, 201);
+      }
+      if (path === '/vocabulary-senses/sense-1' && method === 'PATCH') {
+        const sense = state.entry.senses![0];
+        Object.assign(sense, body, { updatedAt: stamp() });
+        return reply(route, sense);
+      }
+      if (path === '/vocabulary-senses/sense-1/archive' && method === 'POST') {
+        const sense = state.entry.senses![0];
+        sense.status = 'ARCHIVED';
+        sense.updatedAt = stamp();
+        return reply(route, sense);
+      }
+      if (path === '/media-assets' && method === 'POST') {
+        const media = {
+          ...mediaFixture(body?.type === 'AUDIO' ? 'AUDIO' : 'IMAGE'),
+          ...body,
+          id: 'media-2',
+          updatedAt: stamp(),
+        };
+        state.media.push(media);
+        return reply(route, media, 201);
+      }
+      const match =
+        /^\/media-assets\/([a-z0-9-]+)(?:\/(approve|reject))?$/.exec(path);
+      const media = state.media.find((m) => m.id === match?.[1]);
+      if (media && match) {
+        if (method === 'PATCH' && !match[2]) {
+          Object.assign(media, body, {
+            status: 'DRAFT',
+            reviewedById: null,
+            reviewedAt: null,
+            rejectionReason: null,
+            updatedAt: stamp(),
+          });
+          return reply(route, media);
+        }
+        if (method === 'POST' && match[2]) {
+          media.status = match[2] === 'approve' ? 'APPROVED' : 'ARCHIVED';
+          media.reviewedById = 'admin-1';
+          media.reviewedAt = stamp();
+          media.rejectionReason =
+            match[2] === 'reject' ? String(body?.reason) : null;
+          media.updatedAt = stamp();
+          return reply(route, media);
+        }
+      }
+    }
+    state.unexpected.push(method + ' ' + path);
+    return route.fulfill({ status: 404, json: failure(404) });
+  });
+  return state;
+}

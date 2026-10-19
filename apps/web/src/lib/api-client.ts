@@ -119,7 +119,7 @@ async function parseJson(response: Response): Promise<unknown> {
   }
 }
 
-async function request<T>(
+export async function request<T>(
   path: string,
   guard: Guard<T>,
   options: RequestInit = {},

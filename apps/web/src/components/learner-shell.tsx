@@ -68,6 +68,14 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
             >
               {signingOut ? 'Đang đăng xuất…' : 'Đăng xuất'}
             </button>
+            {user.role === 'ADMIN' && (
+              <Link
+                href="/admin/content"
+                className="inline-flex min-h-11 items-center text-primary"
+              >
+                Content Studio
+              </Link>
+            )}
           </nav>
         )}
       </header>

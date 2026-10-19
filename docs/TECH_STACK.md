@@ -7,8 +7,9 @@
 | Frontend framework | Next.js App Router + React | Component-based UI, routing, layouts and good support for content pages |
 | Language | TypeScript | Shared language across frontend and backend; catches many mistakes before runtime |
 | Styling | Tailwind CSS | Fast, consistent responsive styling |
-| UI primitives | shadcn/ui + accessible Radix-based primitives where suitable | Reusable forms, dialogs, dropdowns, tabs and accessible interactions |
-| Drag-and-drop | dnd-kit React API | Used for the three matching activities; provide non-drag alternatives too |
+| UI components / behavior | Approved: project-owned shadcn/ui source + Radix primitives where suitable; not yet adopted in web | See [UI_RESOURCES.md](./UI_RESOURCES.md) for verified status and selection policy; reuse current project components first |
+| UI icons | Approved future default: Lucide React (`lucide-react`); not installed | Consistent product icons; naming, accessibility and usage policy in [UI_RESOURCES.md](./UI_RESOURCES.md) |
+| Drag-and-drop | dnd-kit React API if a future interaction needs it; current activities use native dragging | Preserve tap/click/keyboard alternatives; see implemented behavior in [FRONTEND.md](./FRONTEND.md) |
 | Forms | React Hook Form + Zod | Manage form state and reusable client-side validation |
 | API state | Native `fetch` wrapped in a typed API client; add TanStack Query where caching/revalidation is useful | Avoid unnecessary dependencies while supporting server-state needs |
 | Backend | NestJS REST API | Modular server structure, dependency injection, guards, validation and testing |
@@ -22,6 +23,8 @@
 | Package manager | pnpm workspaces for a monorepo | One repository with separate deployable frontend/backend apps |
 
 ## 2. Runtime and package versions
+
+The table records selected technologies, including optional future choices; it is not an installation inventory. [UI_RESOURCES.md](./UI_RESOURCES.md) is the canonical UI resource/reference/status document. Current forms use native FormData and typed validation; React Hook Form/Zod and dnd-kit have not been added to web.
 
 - Use an actively supported Node.js LTS release that satisfies the requirements of the selected Next.js, NestJS and Prisma versions.
 - Pin the chosen Node.js version in the repository (for example `.nvmrc` or a documented container image).

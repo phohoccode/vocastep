@@ -405,3 +405,71 @@ This inventory includes the retained Prompt 11 changes plus Prompt 12 completion
 | `docs/FRONTEND.md`, `docs/IMPLEMENTATION_PLAN.md` | Implemented behavior, verification boundaries and this completion record. |
 
 No mandatory frontend work remains blocked in this slice. Real editorial media/content and production-domain integration remain unverified, not fabricated. Next: separately authorize a smoke test against the intended privately configured API/published content, preserving existing users; classroom/teacher work remains a later feature scope. No backend, Prisma, migration, database, environment, secrets, dependency/lockfile, CI/deployment or Git index/history change was made. No stage/commit/push ran. Browser test servers were stopped by the runner, and normal validation restored the ordinary build.
+
+## Prompt 13 — Real API integration smoke test
+
+Completed the safe local integration portion on 2026-10-19. Read-only calls to the user-managed API validated health, credentialed CORS, all seven ordered CEFR levels, empty topic pagination, validation 400, anonymous 401 and missing-topic 404. The actual typed frontend API client passed 13 corresponding envelope, pagination and safe-error checks.
+
+The write-capable smoke runner launches a separate API child on loopback port 3111 with an in-memory generated auth secret and the independently verified `vocastep_learning_engine_test` MariaDB 10.4.32 target. It performs unique STUDENT registration, wrong-login rejection, login, `/auth/me`, refresh rotation/replay rejection, STUDENT-to-admin denial, logout and refresh revocation; a real Chromium page verifies credentialed CORS and HttpOnly refresh-cookie behavior. It cleans only the exact learner fixture and proves the isolated schema/migration checksum/empty-table guard afterward. No `vocastep_dev` write, draft publication, media approval or admin fixture was performed.
+
+### Prompt 13 verification
+
+| Command/check | Actual result |
+|---|---|
+| `pnpm --filter @vocastep/api exec ts-node --project tsconfig.db.json test/real-api-smoke.ts` with exact process-scoped confirmation | PASS: 7 read-only, 4 existing-draft concealment, 10 isolated auth/authorization, 5 Chromium cookie/CORS checks; cleanup/checksum/empty-schema PASS |
+| `node apps/web/test/real-api-read-smoke.cjs` | PASS: 13 checks through the actual frontend API client; no mocks or writes |
+| `pnpm --filter @vocastep/web test:e2e` | PASS: 29/29 Chromium tests after a narrow Playwright proxy response-materialization fix; Learning cases remain mocked/in-memory, not database-backed |
+| `pnpm validate` | PASS: Prisma/migration checks, formatting, lint, strict typecheck, 101 API unit, 256 API HTTP/safety, 27 web core tests and both builds |
+| Content readiness | BLOCKED: 0 PUBLISHED topics and 0 APPROVED media assets; no real five-activity Learning API or real browser E2E claim |
+| Oracle MySQL 8.4 / production-domain cookies | NOT RUN; MariaDB/local evidence does not establish those targets |
+
+The browser fix materializes status, headers and body before `route.fulfill`; two prior runs had the same disposed-response failure at that existing disabled-auth proxy test with 28/29 passing, and the complete rerun passed 29/29. See [REAL_API_SMOKE_TEST.md](./REAL_API_SMOKE_TEST.md) for the safe boundary, exact commands and blocker. No application feature, schema/migration, dependency/lockfile, `.env`, CI/deployment or shared user/content record changed; no stage/commit/push ran.
+
+## UI resource documentation milestone
+
+Added [UI_RESOURCES.md](./UI_RESOURCES.md) as the canonical guide for Tailwind CSS, project-owned shadcn/ui source, Radix UI primitives and the approved Lucide React icon default. The guide records verified installation status, official and Wappalyzer references, component-selection/accessibility rules, token and responsive-design alignment, and dependency governance. Current web adoption is Tailwind CSS plus project-authored/native controls; shadcn/ui, direct Radix UI and `lucide-react` remain approved but not installed/adopted. No package, component catalog or application source was changed.
+
+## Prompt 09 — current-worktree completion review
+
+The user's explicit selection of Prompt 09 takes precedence over the supplied Prompt 14 handoff. Reviewed the existing Learning module, seven routes, DTOs, STUDENT/ownership guards, persisted question generation, first-response scoring, append-only retries, transactions, schema and five migrations against the actual Prompt 09 attachment. The implementation is already present; no additional backend source or contract change was needed. Existing Prompt 13, UI-resource and unfinished Admin UI changes were preserved and are not declared complete by this review.
+
+Fresh verification on 2026-10-19: `pnpm validate` exited 0, covering Prisma schema validation, offline five-migration consistency, formatting, lint, strict typechecks, **101 API unit tests, 256 API HTTP/safety tests, 27 web core tests**, and both production builds. Learning HTTP tests use in-memory repositories; they are not live database tests. The error-path tests intentionally log sanitized failures and the suites pass.
+
+No DB command or browser suite was rerun in this review. The earlier isolated MariaDB **29/29** result remains historical evidence in [LEARNING_DATABASE_VERIFICATION.md](./LEARNING_DATABASE_VERIFICATION.md); Oracle MySQL 8.4 and a real learning journey with licensed, approved, published content remain unverified. The existing Learning contract and persistence verification satisfy the backend slice; this does not assert production/content readiness or completion of the pending Admin UI.
+
+The only edit made by this review is this record. No application source, package/lockfile, schema/migration, environment, secrets, database, CI/deployment or Git index/history was changed. Validation refreshed ignored generated/build artifacts. No install, stage, commit, push or user-data cleanup ran.
+
+
+## Prompt 15 ? Admin Content Studio completion and verification
+
+Inspected the existing Admin controller, DTOs, services, Swagger contract, auth/session lifecycle, UI helpers, current Admin UI and all uncommitted work before changes. The earlier handoff already contained the main `/admin/content` shell, topic editor, entry/sense editor, association controls and media review screen; this prompt completed verification and fixed only demonstrated UI gaps.
+
+Delivered scope:
+
+- API-backed ADMIN navigation and route gate with anonymous safe login redirect, verified `/auth/me` role handling, clear STUDENT/TEACHER 403 state and no role-management controls.
+- Exact clients for all 23 documented Admin operations, runtime response guards including entry-list sense summaries, pagination, field validation and safe error/request-ID display.
+- Topic list/filter/create/edit, server-confirmed publish/unpublish/archive, dependency-aware editing, exact sense linking/order/note editing and confirmed detach.
+- Entry and sense create/edit/archive with distinct spelling/sense fields; media metadata create/edit, safe HTTPS preview/fallback, explicit human approve/reject and attribution/licence display. Binary upload/Object Storage is not implemented because the API does not provide it.
+- Dirty-form navigation protection, refetch after mutation, dialog focus restoration/focus containment, reduced-motion/responsive checks and server-authoritative publication/review messaging. No content, media or approval was created outside browser mocks.
+
+Verification from the current worktree:
+
+| Command/check | Result |
+| --- | --- |
+| `pnpm --filter @vocastep/web lint` | PASS, zero errors/warnings |
+| `pnpm --filter @vocastep/web typecheck` | PASS |
+| `pnpm --filter @vocastep/web test` | PASS: 29 core tests, including 2 Admin client/guard tests |
+| `pnpm --filter @vocastep/web test:e2e` | PASS: 55/55 Chromium tests: 26 Admin/auth/error/responsive workflows plus all 29 existing learner/Learning journeys |
+| `pnpm validate` | PASS after final UI changes: Prisma/five-migration offline consistency, format, lint, typechecks, 101 API unit + 256 HTTP/safety + 29 web core tests, both production builds; ordinary build restored after browser verification |
+| `git diff --check` | PASS after final documentation update |
+| Live Admin API/database/browser | BLOCKED/NOT RUN: no authorized ADMIN credential was supplied; all Admin browser tests use synthetic intercepted responses. The earlier zero-published/approved-content smoke result is historical and was not re-queried |
+
+No backend/controller/DTO, Prisma schema/migration, database, `.env`, secret, dependency/lockfile, CI/deployment or Git history was changed. Existing unrelated Prompt 13 and earlier UI-resource changes were preserved. No stage, commit, push, reset, database cleanup, fake content, auto-approval or publication occurred. Remaining blocker: an authorized human editor must provide genuine content/media and an authorized ADMIN credential for a separately approved live smoke test.
+
+Unsupported API capabilities: no hard-delete of topics/entries/senses/media, bulk reorder/import, upload/storage provisioning, role management, topic unarchive or audit-log read endpoint. Association DELETE is supported and confirmed; manual order changes use distinct temporary positions. No new endpoint was invented. Vitest is not installed: current core/browser conventions are Playwright, as verified in the manifest.
+
+Demonstrated fixes: omit untouched null optional form fields instead of sending invalid empty URL strings; reject clearing an existing nonnullable URL; retain drafts/dialog errors after failed mutations; validate nested entry responses; show stable error/detail codes; contain Tab/Shift+Tab and restore focus on dialog dismissal; load audio metadata only after explicit preview; render UTC review timestamps in local time. The existing disabled-auth learner test now waits for its login 503 and uses a standalone request fixture, preventing response disposal during test teardown without changing auth behavior.
+
+Initial inherited browser suite: 33/35 passed, exposing ambiguous alert selectors and missing error-code visibility. Expanded runs exposed required-label selectors, dialog boundary focus and media preload behavior; targeted reruns fixed those causes. Final full run passed 55/55 with no retries. Three fixture screenshots were inspected at 375/768/1280; automated reflow checks cover all Admin editors, and dialog tests cover focus/escape/reduced motion. This is basic keyboard/visual QA, not exhaustive assistive-technology certification. Final protected-file SHA256 comparison covered 118 tracked API/config/migration and environment files with no changes; Git index stayed empty.
+
+Changed-file inventory for this completion slice: UI fixes in `admin-controls.tsx`, `admin-studio.tsx`, `admin-types.ts`; new test support/coverage in `admin-fixtures.ts`, `admin-core.spec.ts`, `admin-workflows.spec.ts`, expanded `admin-journey.spec.ts`, browser config and the existing `journey.spec.ts`; documentation in this plan and `FRONTEND.md`. The inherited Admin routes, shell, API client and learner navigation were reused. Earlier unrelated edits remain present.

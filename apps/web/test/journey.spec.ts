@@ -229,15 +229,27 @@ test('invalid login stays anonymous, inline validation and password toggle work'
 
 test('actual disabled-auth API returns configuration message and no refresh loop', async ({
   page,
+  request,
 }) => {
   let refreshes = 0;
   await page.route('**/api/v1/auth/**', async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname.endsWith('/refresh')) refreshes++;
-    const response = await route.fetch({
-      url: `http://localhost:3102${url.pathname}`,
+    const response = await request.fetch(
+      `http://localhost:3102${url.pathname}`,
+      {
+        method: route.request().method(),
+        headers: route.request().headers(),
+        data: route.request().postData() ?? undefined,
+      },
+    );
+    // The standalone request fixture survives page navigation. Browser-scoped
+    // route.fetch responses can be disposed while a redirect is in flight.
+    await route.fulfill({
+      status: response.status(),
+      headers: response.headers(),
+      body: await response.body(),
     });
-    await route.fulfill({ response });
   });
   await page.goto('/topics');
   await expect(
@@ -247,7 +259,11 @@ test('actual disabled-auth API returns configuration message and no refresh loop
   ).toBeVisible();
   await page.getByLabel('Email').fill('disabled@example.test');
   await page.getByLabel('Mật khẩu').fill('example input');
+  const failedLogin = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === '/api/v1/auth/login',
+  );
   await page.getByRole('button', { name: 'Đăng nhập' }).click();
+  expect((await failedLogin).status()).toBe(503);
   await expect(
     page
       .locator('[role="alert"]')

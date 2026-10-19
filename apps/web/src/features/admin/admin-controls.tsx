@@ -1,0 +1,494 @@
+'use client';
+
+import { useEffect, useId, useRef, useState } from 'react';
+import { ApiClientError } from '@/lib/api-client';
+import type { AdminInput } from '@/lib/admin-api';
+import { CEFR_CODES } from '@/lib/types';
+import {
+  cardClass,
+  inputClass,
+  primaryButton,
+  secondaryButton,
+} from '@/components/ui';
+
+export interface Field {
+  name: string;
+  label: string;
+  required?: boolean;
+  max?: number;
+  kind?: 'text' | 'textarea' | 'order' | 'id' | 'url' | 'level' | 'type';
+  nullable?: boolean;
+}
+export const topicFields: Field[] = [
+  { name: 'title', label: 'Tên chủ đề', required: true, max: 160 },
+  { name: 'slug', label: 'Slug', required: true, max: 120 },
+  {
+    name: 'description',
+    label: 'Mô tả',
+    kind: 'textarea',
+    required: true,
+    max: 500,
+  },
+  { name: 'cefrLevel', label: 'CEFR mục tiêu', kind: 'level', required: true },
+  { name: 'displayOrder', label: 'Thứ tự hiển thị', kind: 'order' },
+];
+export const entryFields: Field[] = [
+  { name: 'headword', label: 'Từ / cụm từ', required: true, max: 255 },
+  { name: 'ipa', label: 'IPA', max: 120 },
+];
+export const senseFields: Field[] = [
+  { name: 'meaningVi', label: 'Nghĩa tiếng Việt', required: true, max: 255 },
+  { name: 'cefrLevel', label: 'CEFR của nghĩa', kind: 'level', required: true },
+  {
+    name: 'definitionEn',
+    label: 'Định nghĩa tiếng Anh',
+    max: 500,
+    kind: 'textarea',
+  },
+  { name: 'partOfSpeech', label: 'Từ loại', max: 60 },
+  {
+    name: 'exampleSentence',
+    label: 'Ví dụ tiếng Anh',
+    max: 500,
+    kind: 'textarea',
+  },
+  {
+    name: 'exampleTranslationVi',
+    label: 'Dịch ví dụ tiếng Việt',
+    max: 500,
+    kind: 'textarea',
+  },
+];
+export const mediaFields: Field[] = [
+  { name: 'publicUrl', label: 'URL HTTPS công khai', kind: 'url', max: 2048 },
+  { name: 'storageKey', label: 'Storage key', max: 512 },
+  { name: 'mimeType', label: 'MIME type', max: 120 },
+  { name: 'altText', label: 'Mô tả ảnh (alt text)', max: 255 },
+  { name: 'locale', label: 'Locale của audio', max: 20 },
+  { name: 'accent', label: 'Giọng đọc', max: 60 },
+  { name: 'source', label: 'Nguồn nội dung', max: 255 },
+  {
+    name: 'attribution',
+    label: 'Thông tin ghi công',
+    max: 500,
+    kind: 'textarea',
+  },
+  { name: 'license', label: 'Giấy phép / quyền sử dụng', max: 120 },
+];
+
+export function safeMediaUrl(value: string | null | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (
+      url.protocol !== 'https:' ||
+      url.username ||
+      url.password ||
+      url.search ||
+      url.hash
+    )
+      return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+export function StatusBadge({ status }: { status: string }) {
+  const label: Record<string, string> = {
+    DRAFT: 'DRAFT · Bản nháp / chờ duyệt',
+    PUBLISHED: 'PUBLISHED · Đã xuất bản',
+    APPROVED: 'APPROVED · Đã duyệt',
+    ARCHIVED: 'ARCHIVED · Lưu trữ / từ chối',
+  };
+  return (
+    <span className="inline-flex rounded-control border border-border bg-primary-soft px-3 py-1 text-sm font-medium text-text">
+      {label[status] ?? status}
+    </span>
+  );
+}
+
+export function AdminError({ error }: { error: unknown }) {
+  if (!error) return null;
+  const known = error instanceof ApiClientError;
+  const status = known ? error.status : 0;
+  const message =
+    status === 403
+      ? '403 — Không có quyền thực hiện. Quyền được kiểm tra tại máy chủ.'
+      : status === 404
+        ? '404 — Nội dung không tồn tại hoặc đã thay đổi.'
+        : status === 503
+          ? 'API hoặc xác thực chưa khả dụng. Không có thay đổi nào được xác nhận.'
+          : status === 409
+            ? 'Xung đột nội dung. Có thể cần gỡ xuất bản các chủ đề liên quan trước khi sửa. Hãy tải lại để đối chiếu.'
+            : status === 401
+              ? 'Phiên đăng nhập không còn hợp lệ.'
+              : status === 0
+                ? 'Không thể kết nối. Kết quả thao tác chưa được xác nhận; tải lại trước khi thử lại.'
+                : 'Không thể hoàn tất yêu cầu. Kiểm tra các trường và trạng thái nội dung.';
+  return (
+    <div
+      role="alert"
+      className="space-y-2 rounded-control border border-error bg-surface p-4 text-error"
+    >
+      <p>{message}</p>
+      {known && <p className="text-sm">Mã lỗi: {error.code}</p>}
+      {known &&
+        [400, 409, 422].includes(status) &&
+        error.details.length > 0 && (
+          <ul className="list-inside list-disc break-words">
+            {error.details.map((item, i) => (
+              <li key={i}>
+                <strong>{item.field}</strong>:{' '}
+                {item.messages.join(' ') || item.codes.join(', ')}
+                {item.messages.length > 0 && item.codes.length > 0 && (
+                  <span className="text-sm"> ({item.codes.join(', ')})</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      {known &&
+        error.requestId &&
+        /^[A-Za-z0-9._:-]{1,100}$/.test(error.requestId) && (
+          <p className="break-all text-sm">Mã hỗ trợ: {error.requestId}</p>
+        )}
+    </div>
+  );
+}
+
+export function ConfirmAction({
+  label,
+  description,
+  onConfirm,
+  disabled = false,
+  reason = false,
+}: {
+  label: string;
+  description: string;
+  onConfirm: (reason: string) => Promise<void>;
+  disabled?: boolean;
+  reason?: boolean;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  return (
+    <>
+      <button
+        ref={trigger}
+        className={secondaryButton}
+        disabled={disabled || busy}
+        onClick={() => {
+          setError(null);
+          dialog.current?.showModal();
+        }}
+      >
+        {label}
+      </button>
+      <dialog
+        ref={dialog}
+        aria-labelledby={titleId}
+        onClose={() => trigger.current?.focus()}
+        onKeyDown={(event) => {
+          if (event.key !== 'Tab') return;
+          const controls = Array.from(
+            event.currentTarget.querySelectorAll<HTMLElement>(
+              'button:not(:disabled), textarea:not(:disabled), input:not(:disabled)',
+            ),
+          );
+          const first = controls[0],
+            last = controls.at(-1);
+          if (!first || !last) {
+            event.preventDefault();
+            return;
+          }
+          if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last.focus();
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first.focus();
+          }
+        }}
+        onCancel={(event) => {
+          if (busy) event.preventDefault();
+        }}
+        className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-panel border border-border bg-surface p-6 text-text shadow-sm backdrop:bg-text/40"
+      >
+        <h2 id={titleId} className="mb-3 text-xl font-semibold">
+          {label}
+        </h2>
+        <p className="mb-5 leading-relaxed">{description}</p>
+        <AdminError error={error} />
+        <form
+          onSubmit={async (event) => {
+            event.preventDefault();
+            if (busy) return;
+            const value = new FormData(event.currentTarget).get('reason');
+            setBusy(true);
+            setError(null);
+            try {
+              await onConfirm(typeof value === 'string' ? value.trim() : '');
+              dialog.current?.close();
+            } catch (e) {
+              setError(e);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {reason && (
+            <label className="my-4 block space-y-2">
+              Lý do từ chối / thu hồi
+              <textarea
+                name="reason"
+                required
+                maxLength={500}
+                className={inputClass}
+                disabled={busy}
+              />
+            </label>
+          )}
+          <div className="mt-5 flex flex-wrap gap-3">
+            <button
+              type="button"
+              className={secondaryButton}
+              disabled={busy}
+              onClick={() => dialog.current?.close()}
+            >
+              Hủy
+            </button>
+            <button className={primaryButton} disabled={busy}>
+              {busy ? 'Đang xác nhận…' : 'Xác nhận'}
+            </button>
+          </div>
+        </form>
+      </dialog>
+    </>
+  );
+}
+
+export function EditorForm({
+  title,
+  fields,
+  initial = {},
+  onSave,
+  disabled = false,
+  submitLabel = 'Lưu bản nháp',
+}: {
+  title: string;
+  fields: Field[];
+  initial?: Record<string, unknown>;
+  onSave: (input: AdminInput) => Promise<void>;
+  disabled?: boolean;
+  submitLabel?: string;
+}) {
+  const [values, setValues] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      fields.map((field) => [
+        field.name,
+        initial[field.name] === null || initial[field.name] === undefined
+          ? ''
+          : String(initial[field.name]),
+      ]),
+    ),
+  );
+  const [dirty, setDirty] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const prefix = useId();
+  useEffect(() => {
+    if (!dirty) return;
+    const before = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    const click = (event: MouseEvent) => {
+      const link =
+        event.target instanceof Element
+          ? event.target.closest('a[href]')
+          : null;
+      if (
+        link &&
+        !window.confirm('Có thay đổi chưa lưu. Bạn muốn rời trang?')
+      ) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    };
+    window.addEventListener('beforeunload', before);
+    document.addEventListener('click', click, true);
+    return () => {
+      window.removeEventListener('beforeunload', before);
+      document.removeEventListener('click', click, true);
+    };
+  }, [dirty]);
+  return (
+    <form
+      noValidate
+      className={`${cardClass} space-y-5`}
+      aria-label={title}
+      onSubmit={async (event) => {
+        event.preventDefault();
+        if (busy || disabled) return;
+        const input: AdminInput = {};
+        const issues: { field: string; codes: string[]; messages: string[] }[] =
+          [];
+        for (const field of fields) {
+          const value = values[field.name]?.trim() ?? '';
+          let message = '';
+          if (field.required && !value) message = 'Trường này là bắt buộc.';
+          else if (field.max && value.length > field.max)
+            message = `Tối đa ${field.max} ký tự.`;
+          else if (
+            value &&
+            field.name === 'slug' &&
+            !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value.toLowerCase())
+          )
+            message = 'Slug dùng chữ thường, số và dấu gạch nối đơn.';
+          else if (
+            value &&
+            field.kind === 'id' &&
+            !/^[A-Za-z0-9_-]{1,30}$/.test(value)
+          )
+            message = 'ID không hợp lệ (tối đa 30 ký tự).';
+          else if (value && field.kind === 'url' && !safeMediaUrl(value))
+            message =
+              'Dùng HTTPS không có thông tin đăng nhập, query hoặc fragment.';
+          else if (
+            !value &&
+            field.kind === 'url' &&
+            typeof initial[field.name] === 'string' &&
+            initial[field.name]
+          )
+            message = 'API yêu cầu URL HTTPS hợp lệ khi thay đổi URL đã có.';
+          else if (
+            field.kind === 'order' &&
+            value &&
+            (!/^\d+$/.test(value) || Number(value) > 100000)
+          )
+            message = 'Nhập số nguyên từ 0 đến 100000.';
+          if (message)
+            issues.push({
+              field: field.name,
+              codes: ['invalid'],
+              messages: [message],
+            });
+          else if (field.nullable) input[field.name] = value || null;
+          else if (field.kind === 'order') {
+            if (value) input[field.name] = Number(value);
+          } else if (
+            value ||
+            (typeof initial[field.name] === 'string' && initial[field.name])
+          )
+            input[field.name] = value;
+        }
+        if (issues.length) {
+          setError(
+            new ApiClientError(
+              400,
+              'VALIDATION_ERROR',
+              'Invalid fields',
+              issues,
+            ),
+          );
+          return;
+        }
+        setBusy(true);
+        setError(null);
+        setSaved(false);
+        try {
+          await onSave(input);
+          setDirty(false);
+          setSaved(true);
+        } catch (e) {
+          setError(e);
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <h2 className="text-xl font-semibold">{title}</h2>
+      <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+        {fields.map((field) => {
+          const errorDetails =
+            error instanceof ApiClientError
+              ? error.details.filter((item) => item.field === field.name)
+              : [];
+          const props = {
+            id: `${prefix}-${field.name}`,
+            name: field.name,
+            value: values[field.name] ?? '',
+            disabled: disabled || busy,
+            required: field.required,
+            'aria-invalid': errorDetails.length ? (true as const) : undefined,
+            'aria-describedby': errorDetails.length
+              ? `${prefix}-${field.name}-error`
+              : undefined,
+            className: inputClass,
+            onChange: (
+              event: React.ChangeEvent<
+                HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+              >,
+            ) => {
+              setValues({ ...values, [field.name]: event.target.value });
+              setDirty(true);
+              setSaved(false);
+            },
+          };
+          return (
+            <div key={field.name} className="min-w-0 space-y-2">
+              <label className="block font-medium" htmlFor={props.id}>
+                {field.label}
+                {field.required ? ' *' : ''}
+              </label>
+              {field.kind === 'level' || field.kind === 'type' ? (
+                <select {...props}>
+                  <option value="">Chọn…</option>
+                  {(field.kind === 'level'
+                    ? CEFR_CODES
+                    : ['IMAGE', 'AUDIO']
+                  ).map((value) => (
+                    <option key={value}>{value}</option>
+                  ))}
+                </select>
+              ) : field.kind === 'textarea' ? (
+                <textarea {...props} maxLength={field.max} rows={3} />
+              ) : (
+                <input
+                  {...props}
+                  type={field.kind === 'order' ? 'number' : 'text'}
+                  min={field.kind === 'order' ? 0 : undefined}
+                  max={field.kind === 'order' ? 100000 : undefined}
+                  maxLength={field.max}
+                />
+              )}
+              {errorDetails.length > 0 && (
+                <p id={`${props.id}-error`} className="text-sm text-error">
+                  {errorDetails.flatMap((item) => item.messages).join(' ')}
+                </p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <AdminError error={error} />
+      {saved && (
+        <p role="status" className="text-success">
+          Máy chủ đã xác nhận lưu.
+        </p>
+      )}
+      <button className={primaryButton} disabled={disabled || busy}>
+        {busy ? 'Đang lưu…' : submitLabel}
+      </button>
+      {dirty && (
+        <span className="ml-3 text-sm text-text-muted">
+          Có thay đổi chưa lưu
+        </span>
+      )}
+    </form>
+  );
+}
