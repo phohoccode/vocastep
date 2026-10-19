@@ -12,6 +12,7 @@ import { FakeStorageProvider } from './support/memory-media';
 import { AdminService } from '../src/admin/admin.service';
 import { AdminRepository } from '../src/admin/admin.repository';
 import { PublicationService } from '../src/admin/publication.service';
+import { approvedMedia } from '../src/content/content.service';
 
 void describe('media lifecycle: real guarded MariaDB, fake object storage', () => {
   void it('persists intents, serializes idempotent finalize/replay, requires review, protects pointers and cleans exact fixtures', async () => {
@@ -27,7 +28,8 @@ void describe('media lifecycle: real guarded MariaDB, fake object storage', () =
           email: `storage-${id}@example.test`,
           passwordHash: 'disabled-test-account',
           displayName: 'Isolated media fixture',
-          role: 'ADMIN' as const,
+          // Service persistence fixture only; ADMIN authorization is tested at HTTP guards.
+          role: 'STUDENT' as const,
         })),
       });
       const config = new ConfigService<Environment, true>(
@@ -49,6 +51,7 @@ void describe('media lifecycle: real guarded MariaDB, fake object storage', () =
       const admin = new AdminService(
         new AdminRepository(db),
         new PublicationService(),
+        media,
         config,
       );
       const data = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);
@@ -99,9 +102,30 @@ void describe('media lifecycle: real guarded MariaDB, fake object storage', () =
         1,
       );
       await assert.rejects(media.publicDownload(a.id));
+      assert.equal(approvedMedia(a, 'IMAGE'), null);
       await assert.rejects(
         admin.patchMedia(actor, a.id, { storageKey: 'other-project/file' }),
       );
+      const publishedBefore = await db.client.topic.count({
+        where: { status: 'PUBLISHED' },
+      });
+      const stored = storage.objects.get(intent.verifiedKey)!;
+      storage.objects.delete(intent.verifiedKey);
+      await assert.rejects(admin.approve(actor, a.id), {
+        code: 'UPLOAD_MISSING_OBJECT',
+      });
+      assert.equal(
+        (await db.client.mediaAsset.findUniqueOrThrow({ where: { id: a.id } }))
+          .status,
+        'DRAFT',
+      );
+      assert.equal(
+        await db.client.auditLog.count({
+          where: { targetId: a.id, action: 'content.media.approve' },
+        }),
+        0,
+      );
+      storage.objects.set(intent.verifiedKey, stored);
       const approved = await admin.approve(actor, a.id);
       assert.equal(approved.status, 'APPROVED');
       assert.equal(approved.reviewedById, actor);
@@ -110,6 +134,10 @@ void describe('media lifecycle: real guarded MariaDB, fake object storage', () =
         `https://api.example.invalid/api/v1/media-assets/${a.id}`,
       );
       assert.deepEqual((await media.publicDownload(a.id)).data, data);
+      assert.equal(
+        await db.client.topic.count({ where: { status: 'PUBLISHED' } }),
+        publishedBefore,
+      );
       const rejected = await admin.reject(
         actor,
         a.id,
@@ -117,6 +145,7 @@ void describe('media lifecycle: real guarded MariaDB, fake object storage', () =
       );
       assert.equal(rejected.status, 'ARCHIVED');
       assert.equal(rejected.publicUrl, null);
+      assert.equal(approvedMedia(rejected, 'IMAGE'), null);
       await assert.rejects(media.publicDownload(a.id));
       await assert.rejects(media.cancel(actor, t1.id));
       assert(storage.objects.has(intent.verifiedKey));
@@ -127,6 +156,41 @@ void describe('media lifecycle: real guarded MariaDB, fake object storage', () =
       ids.push(cancelled.id);
       await media.cancel(actor, cancelled.id);
       await assert.rejects(media.finalize(actor, cancelled.id));
+      const audioData = Buffer.from('RIFF0000WAVE');
+      const audio = await media.create(actor, {
+        ...input,
+        requestId: randomUUID(),
+        type: 'AUDIO',
+        filename: 'fixture.wav',
+        mimeType: 'audio/wav',
+        locale: 'en-GB',
+        accent: 'Synthetic voice',
+        byteSize: audioData.length,
+        sha256: createHash('sha256').update(audioData).digest('hex'),
+      });
+      ids.push(audio.id);
+      const audioIntent = await db.client.mediaUploadIntent.findUniqueOrThrow({
+        where: { id: audio.id },
+      });
+      assetIds.push(audioIntent.assetId);
+      storage.objects.set(audioIntent.pendingKey, {
+        data: audioData,
+        mime: 'audio/wav',
+      });
+      const audioAsset = await media.finalize(actor, audio.id);
+      assert.equal(audioAsset.status, 'DRAFT');
+      assert.equal(audioAsset.locale, 'en-GB');
+      assert.equal(audioAsset.accent, 'Synthetic voice');
+      assert.notEqual(audioAsset.storageKey, a.storageKey);
+      await assert.rejects(media.publicDownload(audioAsset.id));
+      assert.equal(
+        (await admin.approve(actor, audioAsset.id)).status,
+        'APPROVED',
+      );
+      assert.deepEqual(
+        (await media.publicDownload(audioAsset.id)).data,
+        audioData,
+      );
     } catch (error) {
       throw databaseFailure(error, 'media-storage');
     } finally {

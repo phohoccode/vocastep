@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { test } from './browser-test';
 import { auth, envelope, mediaFixture, mockAdmin } from './admin-fixtures';
+import type { AdminMedia } from '../src/lib/admin-types';
 
 const png = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=',
@@ -25,6 +26,8 @@ async function setup(
     failFinalize?: boolean;
     expired?: boolean;
     failPut?: boolean;
+    replayStatus?: 'APPROVED' | 'ARCHIVED';
+    finalizeGate?: Promise<void>;
   } = {},
 ) {
   await auth(page, 'ADMIN');
@@ -34,12 +37,13 @@ async function setup(
     finalizes = 0,
     cancels = 0;
   let declared: Record<string, unknown> = {};
-  const uploaded = () => ({
+  const uploaded = (): AdminMedia => ({
     ...mediaFixture(declared.type === 'AUDIO' ? 'AUDIO' : 'IMAGE'),
     id: 'uploaded-1',
     storageProvider: 's3',
     storageKey: `vocastep-media/verified/${'a'.repeat(64)}`,
     publicUrl: null,
+    status: options.replayStatus ?? 'DRAFT',
     mimeType: String(declared.mimeType),
     altText: 'Synthetic upload preview',
   });
@@ -60,7 +64,7 @@ async function setup(
       headers: { 'Access-Control-Allow-Origin': '*' },
     });
   });
-  await page.route('**/api/v1/admin/media-uploads/**', (route) => {
+  await page.route('**/api/v1/admin/media-uploads/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith('/limits'))
       return route.fulfill({
@@ -83,6 +87,7 @@ async function setup(
     }
     if (path.endsWith('/finalize')) {
       finalizes++;
+      await options.finalizeGate;
       if (options.failFinalize && finalizes === 1)
         return route.fulfill({
           status: 503,
@@ -151,6 +156,7 @@ for (const width of [375, 768, 1280])
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     const c = await setup(page);
     const form = await select(page);
     await form.getByRole('button', { name: 'Tải lên & xác minh' }).click();
@@ -159,9 +165,9 @@ for (const width of [375, 768, 1280])
     expect(c.declared().sha256).toMatch(/^[a-f0-9]{64}$/);
     expect(c.declared()).not.toHaveProperty('storageKey');
     expect(c.declared()).not.toHaveProperty('status');
-    const card = page.getByRole('article').filter({
-      has: page.getByRole('heading', { name: 'IMAGE · uploaded-1' }),
-    });
+    const card = page
+      .locator('article')
+      .filter({ hasText: 'IMAGE · uploaded-1' });
     await expect(
       card.getByText('DRAFT · Bản nháp / chờ duyệt', { exact: true }),
     ).toBeVisible();
@@ -179,13 +185,43 @@ for (const width of [375, 768, 1280])
       false,
     );
     if (width === 1280) {
-      await card
-        .getByRole('button', { name: 'Duyệt media uploaded-1', exact: true })
-        .click();
-      await page
-        .getByRole('dialog')
-        .getByRole('button', { name: 'Xác nhận' })
-        .click();
+      let release = () => {};
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route(
+        '**/api/v1/admin/media-assets/uploaded-1/approve',
+        async (route) => {
+          await gate;
+          await route.fallback();
+        },
+      );
+      const trigger = card.getByRole('button', {
+        name: 'Duyệt media uploaded-1',
+        exact: true,
+      });
+      await trigger.focus();
+      await page.keyboard.press('Enter');
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toBeVisible();
+      await dialog.getByRole('button', { name: 'Xác nhận' }).click();
+      await expect(
+        dialog.getByRole('button', { name: 'Đang xác nhận…' }),
+      ).toBeDisabled();
+      await expect(
+        card.getByRole('button', {
+          name: 'Duyệt media uploaded-1',
+          exact: true,
+          includeHidden: true,
+        }),
+      ).toBeDisabled();
+      await expect(
+        card.getByText('DRAFT · Bản nháp / chờ duyệt', { exact: true }),
+      ).toBeVisible();
+      await expect(
+        card.getByText('APPROVED · Đã duyệt', { exact: true }),
+      ).toHaveCount(0);
+      release();
       await expect(
         card.getByText('APPROVED · Đã duyệt', { exact: true }),
       ).toBeVisible();
@@ -203,6 +239,7 @@ test('audio upload uses metadata and private playback', async ({ page }) => {
     'src',
     /signature=fixture/,
   );
+  await expect(page.locator('audio')).toHaveAttribute('controls', '');
   expect(c.declared()).toMatchObject({
     type: 'AUDIO',
     locale: 'en-GB',
@@ -218,10 +255,54 @@ test('finalize retry reuses uploaded object and intent without duplicate PUT', a
   await expect(
     page.getByText('Mã lỗi: STORAGE_PROVIDER_FAILURE'),
   ).toBeVisible();
+  await expect(form.getByLabel('Nguồn', { exact: false })).toHaveValue(
+    'Synthetic test source',
+  );
+  await expect(form.getByLabel('Tệp ảnh hoặc âm thanh')).toBeDisabled();
   await form.getByRole('button', { name: 'Thử lại an toàn' }).click();
   await expect(page.getByText(/Đã tải lên · DRAFT/)).toBeVisible();
   expect(c.counts()).toMatchObject({ creates: 1, puts: 1, finalizes: 2 });
 });
+
+test('upload waits for finalization with visible progress and disabled controls', async ({
+  page,
+}) => {
+  let release = () => {};
+  const finalizeGate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await setup(page, { finalizeGate });
+  const form = await select(page);
+  await form.getByRole('button', { name: 'Tải lên & xác minh' }).click();
+  await expect(page.getByText('Đang xác minh tệp trên máy chủ…')).toBeVisible();
+  await expect(
+    page.getByRole('progressbar', { name: 'Tiến độ upload' }),
+  ).toBeVisible();
+  await expect(
+    form.getByRole('button', { name: 'Tải lên & xác minh' }),
+  ).toBeDisabled();
+  await expect(
+    form.getByRole('button', { name: 'Hủy phiên / chọn lại' }),
+  ).toBeDisabled();
+  await expect(page.getByText(/Đã tải lên · DRAFT/)).toHaveCount(0);
+  release();
+  await expect(page.getByText(/Đã tải lên · DRAFT/)).toBeVisible();
+});
+
+for (const replayStatus of ['APPROVED', 'ARCHIVED'] as const)
+  test(`finalize replay displays server ${replayStatus} instead of claiming DRAFT`, async ({
+    page,
+  }) => {
+    await setup(page, { replayStatus });
+    const form = await select(page);
+    await form.getByRole('button', { name: 'Tải lên & xác minh' }).click();
+    await expect(
+      page.getByText(
+        `Đã khôi phục kết quả upload · ${replayStatus}. Trạng thái từ máy chủ; hãy kiểm tra thẻ media.`,
+      ),
+    ).toBeVisible();
+    await expect(page.getByText(/Đã tải lên · DRAFT/)).toHaveCount(0);
+  });
 test('storage PUT failure can retry with identical signed headers', async ({
   page,
 }) => {

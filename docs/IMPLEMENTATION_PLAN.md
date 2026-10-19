@@ -587,3 +587,98 @@ Intermediate runs found and resolved: migration index ordering; new schema field
 Changed groups: API SDK manifest/lockfile; optional config/filter/MediaModule and provider/repository/service/controllers/DTOs; additive Prisma model/migration; managed metadata protection and approval URL derivation; Admin upload/client/private preview/types; unit/HTTP/browser/guarded DB tests and migration safety allowlists; `.env.example`, README, API/security/database/frontend/backend/local-DB docs and MEDIA_STORAGE guide. No files deleted, real `.env`, user credentials/content, old migrations, CI or deployment settings changed. Synthetic database fixture writes/seed checks were limited to the new isolated schema and cleaned up. No automatic product-content approval or publication was performed.
 
 Remaining setup: account owner creates a private R2-compatible bucket, scoped server credentials, exact-origin CORS, pending-prefix retention and HTTPS API gateway; then arrange an authorized data-preserving dev migration without bypassing its populated-data guard. Verify a uniquely named temporary upload against an explicitly configured test bucket/prefix before enabling real licensed editorial content. Signature checks are format-header checks, not decoding/scanning/licensing. The approved byte gateway buffers bounded files and has no range/CDN/transcoding support; retention jobs beyond exact-intent cancellation remain a follow-up. See [MEDIA_STORAGE.md](./MEDIA_STORAGE.md).
+
+## Prompt 19 — Media lifecycle verification and R2 readiness (2026-10-19)
+
+### Scope and observed baseline
+
+Inspected `E:\Project\VocaStep`, branch `main`; initial `git status --short` and `git diff --stat` were empty. Read the Prompt 19 attachment, AGENTS, README, TECH_STACK, ARCHITECTURE, BACKEND, DATABASE, AUTH_SECURITY, API_CONVENTIONS, TESTING_DEPLOYMENT, UI_DESIGN_SYSTEM, UI_RESOURCES, MEDIA_STORAGE, existing implementation notes, ADR0001, media source/tests, manifests and six-migration history. No media-specific ADR exists. Web changes also followed `apps/web/AGENTS.md` and the installed Next 16 forms guide. Prior Prompt 18 results above are historical; fresh execution below is the evidence for this prompt.
+
+Existing Nest/Prisma/S3 abstraction, frontend components, media status enums and private-bucket design were retained. No schema gap was found. Three proven gaps were fixed: extension/MIME mismatch acceptance, missing storage re-verification before managed approval, and misleading DRAFT success text on finalize replay after editorial review. Standalone smoke and narrowly targeted tests were added; no replacement upload abstraction or deployment change.
+
+### Lifecycle audit and evidence
+
+| Flow | Source evidence | Finding/action |
+| --- | --- | --- |
+| ADMIN authorization and intent DTO | `apps/api/src/media/media.controller.ts`, `media.dto.ts` | Existing active identity/ADMIN/Origin/throttle guards and mass-assignment rejection retained. UUIDv4 request, hash and metadata validation already existed. |
+| Format/size and owned keys | `apps/api/src/media/media.service.ts:105`, `storage.provider.ts:50` | Random owned pending/verified keys; MIME and size limits already enforced. Added extension/MIME agreement, including extensionless/hidden-file rejection. Filename never becomes an object key. |
+| Browser signed PUT | `apps/web/src/lib/media-upload.ts`, `features/admin/media-upload.tsx:78`; provider `upload` | Existing progress, signed MIME/length/SHA metadata, no bearer/cookie to storage, checksum and safe same-intent retry retained. |
+| Finalize/seal/DB | `media.service.ts:187`, `:204`, `media.repository.ts`; Prisma models at `schema.prisma:208`, `:240` | Existing bounded HEAD/GET, hash/signature verification, immutable conditional sealing, owner/expiry/CAS and transactional DRAFT+audit retained. Replay never resets review. |
+| Private preview | `media.service.ts:258`, `storage.provider.ts:187` | Existing ADMIN-only no-store preview; new offline signing test checks actual 60-second signature expiry, signature presence and private cache directive. No claim that real elapsed expiry was exercised on R2. |
+| Explicit editorial review | `admin/admin.service.ts:541`, `:572`, `admin.controller.ts` | Added provider-backed HEAD/GET/size/MIME/hash/signature recheck before managed approval, outside SQL transaction. DRAFT, metadata, scope, reviewer/audit and published-dependency checks remain server-authoritative. Rejection remains ARCHIVED. |
+| Learner/public delivery | `media.service.ts:288`, `public-media.controller.ts`; `content/content.service.ts:19`, `:102` | Existing approved/reviewer/status gateway and approved-only public projections retained. HTTP lifecycle now proves uploaded DRAFT/rejected cover omission and approved cover projection using the real service with fake repositories/storage. DB check proves approval does not publish a topic. |
+| Failures/cancellation | `media.service.ts:243`, repository finalization/cancellation and media tests | Existing exact-owned-ID cleanup, same reserved asset retry and private staging retained. New DB-registration failure retry proves reuse of sealed bytes without duplicate records. Staging retention/crash cleanup remains an operator prerequisite. |
+| UI server truth | `media-upload.tsx:126`; `test/media-upload-journey.spec.ts` | Fixed finalize replay message to use returned server state. Added busy/progress, retained-form retry, review-pending, actual status, audio controls and reduced-motion assertions. Existing responsive/dialog/keyboard regression retained. |
+
+### Deterministic acceptance coverage
+
+| Requirement | Evidence and boundary |
+| --- | --- |
+| Valid image/audio registration, DRAFT metadata | Fake unit tests; guarded real Prisma/MariaDB media subset covers both types, metadata and explicit service review. |
+| MIME/extension/signature/size failures | Unit cases reject before registration; HTTP covers DTO/unsafe filename/MIME; browser covers empty/unsupported/oversize. Header signatures are not full decoding or scanning. |
+| Malformed/expired/reused/mismatched authorization | Existing owner/scope/cancel/expiry/metadata tests plus reused request after finalize and malformed identifier tests. Signed PUT/GET expiry is inspected offline; real R2 replay/elapsed expiry not exercised. |
+| Missing storage before finalize/approve | Fake HTTP full lifecycle removes and restores sealed bytes, verifies 409 and unchanged DRAFT. Real DB subset also verifies no approval audit was committed. |
+| ADMIN-only explicit review | Existing admin HTTP security suite checks anonymous, STUDENT, TEACHER and forged JWT role. New media HTTP lifecycle calls the real approve/reject routes with in-memory identity/repository doubles. |
+| Private preview/public denial | Existing guarded preview and no-store/public 404 assertions plus new signed GET expiry check. No permanent private URL is used for public delivery. |
+| Draft/rejected omitted, approval does not publish | Real ContentService HTTP cover projection, approved-media unit projection for audio, and real DB published-topic count unchanged. Existing content/learner tests cover absent media states. |
+| Retry, duplicate prevention, key isolation | Existing concurrent finalize/cancel tests; new failed-registration retry and distinct audio/image key assertions. Invalid uploads never create an asset; abandoned bytes remain private pending exact-ID cleanup/retention. |
+| Browser user flow | Chromium Admin/storage requests are intercepted; Learning uses actual LearningService with in-memory persistence. These are not live Admin/DB or R2 browser tests. |
+| Real storage smoke safety | Offline SDK/fetch doubles verify enable/config/endpoint/prefix refusal, sanitized output, timeout/read/delete failure and conditional collision cleanup; no real bucket proof. |
+
+### Changed file inventory
+
+| File | Reason |
+| --- | --- |
+| `apps/api/src/media/media.service.ts` | Match extensions to MIME; expose managed-byte review verification using existing bounded verifier. |
+| `apps/api/src/admin/admin.service.ts` | Verify managed storage before approval; retain transaction quality/state/audit gates. |
+| `apps/api/src/admin/admin.module.ts` | Inject the existing exported MediaService into AdminService. |
+| `apps/api/src/media/storage.provider.ts` | Share the unchanged SDK client settings with standalone smoke; production owned-key validation remains unchanged. |
+| `apps/api/src/media/r2-smoke.ts` (new) | Fail-closed standalone R2 scope/config guard and exact-key PUT/HEAD/private-read/cleanup workflow. |
+| `apps/api/scripts/media-smoke-r2.ts` (new) | Process-level opt-in command, private config loading, sanitized result/exit status. |
+| `apps/api/src/media/r2-smoke.spec.ts` (new) | Offline smoke safety and cleanup failure tests. |
+| `apps/api/src/media/media.service.spec.ts` | Audio, extension, unique/reused intent and failed-registration retry coverage. |
+| `apps/api/src/media/storage.provider.spec.ts` | Verify actual offline signed-preview 60-second expiry/cache contract. |
+| `apps/api/test/media.e2e-spec.ts` | Real controller/service/guards with fake storage/repositories: missing-object approval refusal, explicit review/reject, public content projection. |
+| `apps/api/test/media.db-spec.ts` | Real Prisma/MariaDB image/audio lifecycle, missing-object approval audit atomicity, publication independence and exact cleanup; STUDENT service principals avoid creating Admin accounts. HTTP guards are verified separately. |
+| `apps/api/test/learning-db-tools.ts` | Optional `--media-only` subset; preserve all original safety preflight/postflight. Reject unknown extra options. |
+| `apps/web/src/features/admin/media-upload.tsx` | Show actual finalize replay status. |
+| `apps/web/test/media-upload-journey.spec.ts` | Browser busy/progress, preserved retry state, review pending, replay status, reduced motion and audio controls. |
+| `package.json`, `apps/api/package.json` | Expose root/API `media:smoke:r2`; no dependency/version/lockfile changes. |
+| `apps/api/.env.example` | Comments naming the two optional smoke controls only; real environment untouched. |
+| `docs/MEDIA_STORAGE.md` | Lifecycle fixes, exact configuration, safe R2 checklist/cleanup and limits. |
+| `docs/TESTING_DEPLOYMENT.md` | Executable media workflow and evidence boundaries; reconcile outdated generic storage names to actual MEDIA names. |
+| `README.md` | Surface new opt-in workflow command. |
+| `docs/IMPLEMENTATION_PLAN.md` | This audit, inventory, results and remaining setup. |
+
+### Executed validation
+
+| Command/check actually executed | Result and boundary |
+| --- | --- |
+| `git status --short`, `git diff --stat`, `git branch --show-current`; source/docs/manifests inspection via PowerShell/rg | PASS: clean initial tree on main, current lifecycle audited. A few exploratory globs/nonexistent filename guesses failed and were corrected; no file mutation from inspection. |
+| `pnpm install --frozen-lockfile` | PASS, exit 0; manifests/lockfile consistent, no dependency/version changes. Existing ignored-build-script notice retained. |
+| `pnpm prisma:validate`, `pnpm prisma:check-migration` (inside final `validate`) | PASS: valid schema, six reviewed migrations/expression CHECKs consistent offline. No migration applied. |
+| `pnpm prisma:generate` (inside API test/typecheck/build scripts) | PASS: generated ignored Prisma client, including final validate run. |
+| `pnpm --filter @vocastep/api test -- --testPathPatterns=media` | PASS: 59 tests at the intermediate stage; two additional extension cases were then added and covered by final full unit run (162 total). All storage/repositories are doubles or offline SDK signing. |
+| `pnpm --filter @vocastep/api test:e2e -- --testPathPatterns=media` | PASS: 22 HTTP cases; later public-cover assertions also passed in final complete 296-test HTTP suite. Expected failure-path logs contain safe fingerprints/locations only. |
+| `pnpm db:status:learning-test` | PASS with exact process confirmation for `127.0.0.1:3306/vocastep_learning_engine_test_b49f73c12a80`, MariaDB 10.4.32; six complete checksum-matching migrations, all app tables empty. No create/migrate/seed command. |
+| `pnpm db:test:learning-test --media-only` | PASS, 1/1 native test with image AND audio scenarios; real Prisma/database and fake storage. Two temporary STUDENT records, exact random intent/asset/audit fixtures; postflight confirms all app tables empty and migration history intact. No Admin created. |
+| `pnpm --filter @vocastep/web test:e2e` | Final PASS, exit 0: 69/69 Chromium tests. 11 upload cases, 375/768/1280 layouts, keyboard/dialog/reduced-motion regression, pending review, retry and actual server replay status. Admin/storage requests intercepted; Learning uses in-memory persistence. |
+| `pnpm --filter @vocastep/web test` (inside final `validate`) | PASS, 29/29 core tests. |
+| `pnpm validate` | Final PASS, exit 0: Prisma/offline migrations, formatting, lint, strict typechecks, 162 API unit + 296 HTTP + 29 web core tests and both production builds. Executed after browser suite to restore ordinary web build. |
+| `pnpm media:smoke:r2` | BLOCKED, exit 1 as designed: explicit enable/config/prefix absent; no real storage network request or object. Not a provider-failure result and never counted as PASS. |
+| Private config names/presence-only PowerShell inventory | Storage provider/endpoint/region/bucket/access-key/secret and both smoke controls ABSENT. A first Node inline probe failed shell quoting before evaluating; corrected PowerShell inventory printed names/absence only, no values. |
+| `pnpm --filter @vocastep/api exec eslint scripts/media-smoke-r2.ts --max-warnings=0` | PASS, exit 0; separately checks the new command entry point outside the default source/test lint glob. |
+| Final `git diff --check`, file inventory and port check | PASS, exit 0 after final record/line-ending cleanup. Test runner ports 3100/3101/3102 had no listeners after browser completion. Existing user dev services were preserved. |
+
+Intermediate issues were corrected: web fixture status inferred as string (browser build typecheck); smoke/HTTP test lint rules (no-await, object stringification, Error rejection); a pending-review browser locator hidden by the modal's accessibility isolation; new documentation/example CRLF lines flagged by diff check. No assertions were removed or security checks weakened. Final source validation and browser runs above passed after those corrections. Docs retain historical bytes and normalize new sections only.
+
+
+### Remaining setup and limits
+
+Real R2: **BLOCKED — missing explicit configuration**. A names/presence-only inventory confirmed all six provider connection/credential names plus both smoke controls absent from the current process/API private config; no values were printed. `pnpm media:smoke:r2` exited 1 with the expected BLOCKED message before storage network access. No real object was created; cloud cleanup is NOT_NEEDED. Real browser CORS: **NOT RUN**. MySQL 8.4 and production: **NOT RUN**. The MariaDB subset is not a full dev Admin/browser/database integration check.
+
+The full native DB suite is **NOT RUN** in Prompt 19 because it creates temporary Admin accounts. The media-only subset uses exact random STUDENT fixtures for direct persistence/service tests, not HTTP authorization. Existing dev Admin/account/content records were not used or altered. Real media authoring/publishing and dev migrations remain outside this prompt. No DB migration was run; all six existing SQL files and Prisma schema are unchanged.
+
+Owner's next step: provision a private R2 test bucket/scoped credentials and explicit smoke prefix privately, enable and run the documented smoke, then authorize a real-origin browser PUT/preview/CORS check. Do not treat that storage smoke as editorial integration. Managed bytes can be deleted externally after approval recheck; SQL and storage are not one atomic transaction. Existing format checks are header checks, not decoding/scanning/licensing; full-file bounded delivery has no Range/CDN/transcoding. Pending/test-prefix retention, crash cleanup, external-public-alias privacy and production topology remain operator responsibilities.
+
+No real `.env`, secrets, existing database/content/media, credentials, bucket/CORS/deployment/CI, migration/schema, staging/index, branch/history, commit or push was changed. Only isolated media test fixtures were written and cleaned; no Admin account was created. Frozen install made no dependency or lockfile changes. Browser servers were owned by the test runner; final listener check is recorded with validation.

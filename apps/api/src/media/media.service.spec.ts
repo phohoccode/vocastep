@@ -9,6 +9,7 @@ import {
 } from '../../test/support/memory-media';
 import type { UploadIntentDto } from './media.dto';
 import { PublicationService } from '../admin/publication.service';
+import { approvedMedia } from '../content/content.service';
 
 export function mediaEnvironment(): Environment {
   return validateEnvironment({
@@ -57,6 +58,81 @@ describe('media upload lifecycle (fake storage and repository)', () => {
     storage.objects.set(i.pendingKey, { data: png, mime: input.mimeType });
     return { ticket, i, input };
   }
+  it('finalizes audio with editorial metadata, unique keys, and rejects used authorizations', async () => {
+    const data = Buffer.from('RIFF0000WAVE');
+    const input = {
+      ...uploadInput(),
+      type: 'AUDIO' as const,
+      filename: 'voice.WAV',
+      mimeType: 'audio/wav',
+      byteSize: data.length,
+      sha256: createHash('sha256').update(data).digest('hex'),
+      locale: 'en-GB',
+      accent: 'Synthetic voice',
+    };
+    const ticket = await service.create('admin', input);
+    const intent = repository.intents.get(ticket.id)!;
+    storage.objects.set(intent.pendingKey, { data, mime: input.mimeType });
+    const asset = await service.finalize('admin', ticket.id);
+    expect(asset).toMatchObject({
+      status: 'DRAFT',
+      publicUrl: null,
+      locale: 'en-GB',
+      accent: 'Synthetic voice',
+      source: input.source,
+    });
+    await expect(service.create('admin', input)).rejects.toMatchObject({
+      code: 'UPLOAD_CONFLICT',
+    });
+    const next = await service.create('admin', {
+      ...input,
+      requestId: randomUUID(),
+    });
+    expect(repository.intents.get(next.id)!.pendingKey).not.toBe(
+      intent.pendingKey,
+    );
+    expect(repository.intents.get(next.id)!.verifiedKey).not.toBe(
+      intent.verifiedKey,
+    );
+    expect(approvedMedia(asset, 'AUDIO')).toBeNull();
+    asset.status = 'ARCHIVED';
+    expect(approvedMedia(asset, 'AUDIO')).toBeNull();
+  });
+  it.each([
+    'fixture.svg',
+    'fixture.jpg',
+    'fixture',
+    'png',
+    '.png',
+    'fixture.png.exe',
+  ])(
+    'rejects unsupported/mismatched extension %s before reserving keys',
+    async (filename) => {
+      await expect(
+        service.create('admin', { ...uploadInput(), filename }),
+      ).rejects.toMatchObject({ code: 'UPLOAD_UNSUPPORTED_TYPE' });
+      expect(repository.intents.size).toBe(0);
+    },
+  );
+  it('failed database registration retries the same sealed object without duplicate records', async () => {
+    const { ticket, i } = await prepared();
+    jest
+      .spyOn(repository, 'finalize')
+      .mockRejectedValueOnce(new Error('synthetic commit failure'));
+    await expect(service.finalize('admin', ticket.id)).rejects.toThrow(
+      'synthetic commit failure',
+    );
+    expect(repository.assets.size).toBe(0);
+    expect(storage.objects.has(i.verifiedKey)).toBe(true);
+    const seal = jest.spyOn(storage, 'seal');
+    const asset = await service.finalize('admin', ticket.id);
+    expect(seal).not.toHaveBeenCalled();
+    expect(repository.assets.size).toBe(1);
+    expect(asset.id).toBe(i.assetId);
+    await expect(service.finalize('admin', 'malformed')).rejects.toMatchObject({
+      code: 'UPLOAD_INVALID_INTENT',
+    });
+  });
   it('creates random owned keys, verifies bytes and seals immutable DRAFT; repeated/concurrent finalize has one asset', async () => {
     const { ticket, i } = await prepared();
     expect(storage.signed[0]).toMatchObject({

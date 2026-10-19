@@ -16,6 +16,11 @@ async function main(): Promise<void> {
   const mode = process.argv[2];
   if (!['create', 'migrate', 'status', 'test'].includes(mode))
     throw new LearningTestSafetyError('Expected isolated learning DB command.');
+  const mediaOnly = process.argv[3] === '--media-only';
+  if (process.argv.length > (mediaOnly && mode === 'test' ? 4 : 3))
+    throw new LearningTestSafetyError(
+      'Unexpected isolated database command option.',
+    );
   const target = learningTestDatabase(process.env);
   const name = target.pathname.slice(1);
   process.env.VOCASTEP_DB_MODE = 'learning-test';
@@ -88,7 +93,11 @@ async function main(): Promise<void> {
       await service.onModuleDestroy();
       const result = spawnSync(
         process.execPath,
-        ['--require', require.resolve('ts-node/register'), 'test/run-db.ts'],
+        [
+          '--require',
+          require.resolve('ts-node/register'),
+          mediaOnly ? 'test/media.db-spec.ts' : 'test/run-db.ts',
+        ],
         {
           stdio: 'inherit',
           env: { ...process.env, TS_NODE_PROJECT: 'tsconfig.db.json' },

@@ -10,6 +10,23 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import type { Environment } from '../config/environment';
 import { mediaError, MediaStorageException } from './media-error';
+import type { MediaSettings } from '../config/media-settings';
+
+export function mediaS3Client(settings: MediaSettings) {
+  return new S3Client({
+    endpoint: settings.endpoint,
+    region: settings.region,
+    forcePathStyle: true,
+    credentials: {
+      accessKeyId: settings.accessKeyId,
+      secretAccessKey: settings.secretAccessKey,
+    },
+    maxAttempts: 2,
+    requestHandler: { connectionTimeout: 3000, requestTimeout: 15000 },
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+    responseChecksumValidation: 'WHEN_REQUIRED',
+  });
+}
 
 export interface StoredObject {
   size: number;
@@ -50,19 +67,7 @@ export class S3StorageProvider
   }
   private s3() {
     const settings = this.settings();
-    return (this.client ??= new S3Client({
-      endpoint: settings.endpoint,
-      region: settings.region,
-      forcePathStyle: true,
-      credentials: {
-        accessKeyId: settings.accessKeyId,
-        secretAccessKey: settings.secretAccessKey,
-      },
-      maxAttempts: 2,
-      requestHandler: { connectionTimeout: 3000, requestTimeout: 15000 },
-      requestChecksumCalculation: 'WHEN_REQUIRED',
-      responseChecksumValidation: 'WHEN_REQUIRED',
-    }));
+    return (this.client ??= mediaS3Client(settings));
   }
   private async safe<T>(run: () => Promise<T>): Promise<T> {
     try {

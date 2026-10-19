@@ -22,6 +22,21 @@ describe('S3 provider (offline signing / mocked SDK)', () => {
       new ConfigService<Environment, true>({ MEDIA: settings }),
     );
   afterEach(() => jest.restoreAllMocks());
+  it('private GET signatures expire after 60 seconds and are never permanent URLs', async () => {
+    const p = provider();
+    try {
+      const url = new URL(
+        await p.download(key.replace('/pending/', '/verified/')),
+      );
+      expect(url.searchParams.get('X-Amz-Expires')).toBe('60');
+      expect(url.searchParams.get('X-Amz-Signature')).toBeTruthy();
+      expect(url.searchParams.get('response-cache-control')).toBe(
+        'private, no-store',
+      );
+    } finally {
+      p.onModuleDestroy();
+    }
+  });
   it('signs the configured bucket, random owned key, content-type/length/checksum and expiry; never returns secret', async () => {
     const p = provider();
     try {

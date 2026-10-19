@@ -123,11 +123,13 @@ export function MediaUpload({ onUploaded }: { onUploaded: () => void }) {
         current.uploaded = true;
       }
       setStatus('Đang xác minh tệp trên máy chủ…');
-      await session.authenticated((t) =>
+      const finalized = await session.authenticated((t) =>
         uploadApi.finalize(t, current.ticket!.id),
       );
       setStatus(
-        'Đã tải lên · DRAFT / chờ duyệt. Tệp chưa được duyệt hoặc xuất bản.',
+        finalized.data.status === 'DRAFT'
+          ? 'Đã tải lên · DRAFT / chờ duyệt. Tệp chưa được duyệt hoặc xuất bản.'
+          : `Đã khôi phục kết quả upload · ${finalized.data.status}. Trạng thái từ máy chủ; hãy kiểm tra thẻ media.`,
       );
       setSuccess(true);
       setProgress(100);

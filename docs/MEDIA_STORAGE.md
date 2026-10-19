@@ -35,6 +35,37 @@ Configure a lifecycle retention rule **only for `vocastep-media/pending/`**, lon
 
 Intent creation is 10 requests per minute per IP, with a serializable database quota of 10 live outstanding intents per administrator. Other upload operations use the existing Nest throttler with a 30/minute default. These in-process rate limits require trusted proxy configuration and an appropriate shared store/edge limiter for multiple API replicas. No new limiting framework was added. Database transactions stay short and contain no provider network calls. Finalization uses a unique reserved asset ID plus compare-and-set and audit in one serializable transaction; races/deadlocks retry up to three times. A finalized replay returns the existing asset, including after review/rejection; it never changes editorial state.
 
-The approved gateway currently buffers at most the configured file ceiling and returns the full file; it does not implement byte ranges, CDN caching or transcoding. Size ceilings, SDK timeouts and the object allowlist bound provider access. Scale testing and native audio seeking on real storage remain deployment checks. There is no live storage test command or test-mode toggle that can bypass these controls. A future live smoke requires a separately identified non-production bucket/test prefix, a unique temporary key, and deletion of only that exact key. This task did not change a real bucket, credential, CORS or deployment configuration.
+The approved gateway currently buffers at most the configured file ceiling and returns the full file; it does not implement byte ranges, CDN caching or transcoding. Size ceilings, SDK timeouts and the object allowlist bound provider access. Scale testing and native audio seeking on real storage remain deployment checks. The opt-in standalone smoke below cannot bypass application key validation or editorial review. No real bucket, credential, CORS or deployment configuration was changed.
 
 Live R2 upload verification is **BLOCKED / NOT RUN** until an explicitly configured non-production bucket and test prefix are supplied. Fake-provider unit/HTTP tests and mocked browser journeys cover the provider-independent lifecycle without cloud credentials.
+
+## Prompt 19 lifecycle verification
+
+Intent authorization now also requires an extension matching the declared MIME: `.png`, `.jpg`/`.jpeg`, `.webp`, `.mp3`, `.wav`, `.ogg` (case insensitive). Extensionless files, mismatches and executable suffixes are rejected before reserving keys. This supplements, rather than replaces, the existing independent byte signature/hash checks.
+
+Explicit managed-media approval now repeats bounded HEAD/GET, size/MIME/SHA-256/signature verification through the existing provider **before** opening the short editorial transaction. Missing objects fail with `UPLOAD_MISSING_OBJECT`; provider failures fail closed. The transaction still rechecks DRAFT state, storage scope, publication metadata and audit. Managed pointers remain immutable through the API. Storage and SQL do not form a distributed transaction: an operator deleting bytes after this check can still break an approved asset. Public delivery fails instead of serving a private fallback. External manual HTTPS metadata retains its original contract: it is not fetched by the backend.
+
+Finalize remains idempotent after review; UI recovery now reports the actual returned APPROVED/ARCHIVED state instead of always claiming DRAFT. Approval never publishes a topic. Existing auth/Origin/ADMIN guards, private preview, public gateway, approved-only content projections, immutable keys and exact-ID cancellation were retained.
+
+## Opt-in real R2 storage smoke
+
+Run `pnpm media:smoke:r2` from the root only after the account owner has supplied the existing `MEDIA_STORAGE_*` keys privately and selected an explicitly permitted test scope. Two command-only controls are added:
+
+| Name | Rule |
+| --- | --- |
+| `MEDIA_STORAGE_REAL_SMOKE` | Must be exactly `true` in the command process; loading it only from `.env` cannot enable the command. Production mode is refused. |
+| `MEDIA_STORAGE_SMOKE_PREFIX` | Explicit `vocastep-smoke/` or `vocastep-smoke/<lowercase-test-label>/`; label is 1–40 letters/digits/hyphens. Never inferred from application configuration. |
+
+Use a dedicated private test bucket whenever available; an explicitly authorized separate smoke prefix in an existing private bucket is also supported. Confirm the bucket and scope with its owner before enabling. Do not aim this workflow at production. This command validates the existing configuration parser, `auto` region, and an account-shaped HTTPS R2 S3 endpoint (including `eu`/`fedramp` variants); credential-bearing URLs, redirects and alternative providers are refused. It uses the same SDK client settings as the existing provider without expanding the application's owned-key allowlist.
+
+Safe setup procedure:
+
+1. Owner provisions private storage, bucket-scoped least-privilege credentials and an authorized test scope outside this task. Keep `r2.dev` and public domains disabled. Supply values through a private environment/secret manager, never chat, command arguments or source control.
+2. Supply `MEDIA_STORAGE_SMOKE_PREFIX` explicitly; use the existing endpoint/region/bucket/access-key/secret names above. The command reads the API's existing private `.env` only after a process-level opt-in; it never writes that file or prints its values.
+3. Set `MEDIA_STORAGE_REAL_SMOKE=true` in the command process and run `pnpm media:smoke:r2`. Remove the process flag afterward. Missing/invalid config exits nonzero with **BLOCKED — missing explicit configuration or invalid R2 test target**, before network access.
+4. A configured run creates one tiny synthetic PNG under the chosen prefix plus a random 256-bit run namespace. It uses signed conditional PUT with MIME/length/SHA metadata, HEAD metadata verification, unsigned GET denial, a 60-second signed GET and bounded byte comparison. It keeps the exact key in memory before PUT and deletes that key in `finally`, then confirms HEAD 404. No listing, bulk deletion, DB access, migration, account creation, media registration, approval or publication occurs. A conditional PUT collision is never deleted.
+5. The command reports only operation PASS/FAIL and cleanup PASS/FAIL/NOT_NEEDED. Raw provider errors and signed URLs are suppressed. Cleanup FAIL is an overall FAIL and requires an owner-controlled exact-key investigation; interruption/crash can bypass `finally`, so a test-prefix retention policy is still recommended. The command does not list keys or repair bucket configuration.
+
+A storage PASS proves only these S3 operations and unsigned access denial at the S3 endpoint for this fixture; it cannot detect every separately configured public alias. It **does not prove browser CORS**, editorial API integration or a production deployment. Real-origin browser PUT/private preview requires a separate authorized check with correct CORS. Offline SDK/fetch smoke safety tests are explicitly doubles, never live-R2 evidence.
+
+Local deterministic checks: `pnpm --filter @vocastep/api test -- --testPathPatterns=media`, `pnpm --filter @vocastep/api test:e2e -- --testPathPatterns=media`, and `pnpm --filter @vocastep/web test:e2e`. The guarded isolated DB workflow accepts `pnpm db:test:learning-test --media-only`, preserving its identity/history/empty-table checks and postflight cleanup. This subset uses disposable STUDENT service principals, real Prisma/MariaDB, and fake object storage; it creates no Admin account and does not exercise HTTP role guards. Those guards are checked separately in offline HTTP tests.

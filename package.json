@@ -8,6 +8,7 @@
     "pnpm": "10.34.5"
   },
   "scripts": {
+    "media:smoke:r2": "pnpm --filter @vocastep/api media:smoke:r2",
     "dev": "pnpm --parallel --filter @vocastep/web --filter @vocastep/api dev",
     "dev:web": "pnpm --filter @vocastep/web dev",
     "dev:api": "pnpm --filter @vocastep/api dev",

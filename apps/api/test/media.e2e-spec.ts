@@ -18,6 +18,12 @@ import {
 } from './support/memory-media';
 import { MediaService } from '../src/media/media.service';
 import type { Environment } from '../src/config/environment';
+import {
+  AdminRepository,
+  AdminUnitOfWork,
+} from '../src/admin/admin.repository';
+import type { Prisma } from '../src/generated/prisma/client';
+import { ContentRepository } from '../src/content/content.repository';
 interface MediaBody {
   data: {
     id: string;
@@ -38,11 +44,24 @@ describe('Admin upload HTTP contracts (fake storage, no DB)', () => {
     MEDIA_STORAGE_BUCKET: 'fixture-bucket',
     MEDIA_STORAGE_ACCESS_KEY_ID: randomBytes(16).toString('hex'),
     MEDIA_STORAGE_SECRET_ACCESS_KEY: randomBytes(32).toString('hex'),
+    MEDIA_PUBLIC_BASE_URL: 'https://api.example.invalid/api/v1/media-assets',
   });
   const auth = new MemoryAuthRepository(),
     repository = new MemoryMediaRepository(),
     storage = new FakeStorageProvider();
   const tokens: Record<string, string> = {};
+  const cover = () => {
+    const media = [...repository.assets.values()][0] ?? null;
+    return Promise.resolve({
+      id: 'fixture-topic',
+      slug: 'fixture-topic',
+      title: 'Synthetic published fixture',
+      description: null,
+      cefrLevel: 'A1',
+      publishedAt: new Date(0),
+      coverMedia: media,
+    });
+  };
   const routes = [
     ['post', 'intents'],
     ['post', 'intents/intent/finalize'],
@@ -82,6 +101,28 @@ describe('Admin upload HTTP contracts (fake storage, no DB)', () => {
       .useValue(repository)
       .overrideProvider(StorageProvider)
       .useValue(storage)
+      .overrideProvider(ContentRepository)
+      .useValue({ detail: cover, countVocabulary: () => Promise.resolve(0) })
+      .overrideProvider(AdminRepository)
+      .useValue({
+        transaction: (run: (unit: AdminUnitOfWork) => Promise<unknown>) =>
+          run({
+            media: (id: string) =>
+              Promise.resolve(repository.assets.get(id) ?? null),
+            updateMedia: (id: string, data: Prisma.MediaAssetUpdateInput) => {
+              const current = repository.assets.get(id)!;
+              Object.assign(current, data, {
+                reviewedById:
+                  typeof data.reviewedBy === 'object'
+                    ? (data.reviewedBy.connect?.id ?? current.reviewedById)
+                    : current.reviewedById,
+              });
+              return Promise.resolve(current);
+            },
+            publishedTopics: () => Promise.resolve([]),
+            audit: () => Promise.resolve({ id: 'fake-audit' }),
+          } as unknown as AdminUnitOfWork),
+      })
       .compile();
     app = module.createNestApplication<INestApplication<App>>();
     configureApp(app, config);
@@ -151,16 +192,37 @@ describe('Admin upload HTTP contracts (fake storage, no DB)', () => {
     await request(app.getHttpServer())
       .get(`/api/v1/media-assets/${i.assetId}`)
       .expect(404);
+    const publicCover = async () => {
+      const response = await request(app.getHttpServer())
+        .get('/api/v1/topics/fixture-topic')
+        .expect(200);
+      return (response.body as { data: { cover: unknown } }).data.cover;
+    };
+    expect(await publicCover()).toBeNull();
     const preview = await send(
       'get',
       `${i.assetId}/preview`,
       tokens.ADMIN,
     ).expect(200);
     expect(preview.headers['cache-control']).toBe('no-store');
-    const m = repository.assets.get(i.assetId)!;
-    m.status = 'APPROVED';
-    m.reviewedAt = new Date();
-    m.reviewedById = i.createdById;
+    const review = () =>
+      request(app.getHttpServer())
+        .post(`/api/v1/admin/media-assets/${i.assetId}/approve`)
+        .set('Origin', config.WEB_ORIGIN)
+        .set('Authorization', `Bearer ${tokens.ADMIN}`)
+        .send({});
+    const verified = storage.objects.get(i.verifiedKey)!;
+    storage.objects.delete(i.verifiedKey);
+    expect(body(await review().expect(409)).error.code).toBe(
+      'UPLOAD_MISSING_OBJECT',
+    );
+    expect(repository.assets.get(i.assetId)!.status).toBe('DRAFT');
+    storage.objects.set(i.verifiedKey, verified);
+    await review().expect(200);
+    expect(await publicCover()).toMatchObject({
+      type: 'IMAGE',
+      url: `https://api.example.invalid/api/v1/media-assets/${i.assetId}`,
+    });
     const delivered = await request(app.getHttpServer())
       .get(`/api/v1/media-assets/${i.assetId}`)
       .expect(200);
@@ -170,7 +232,13 @@ describe('Admin upload HTTP contracts (fake storage, no DB)', () => {
     expect(delivered.body as unknown).toEqual(
       storage.objects.get(i.verifiedKey)!.data,
     );
-    m.status = 'ARCHIVED';
+    await request(app.getHttpServer())
+      .post(`/api/v1/admin/media-assets/${i.assetId}/reject`)
+      .set('Origin', config.WEB_ORIGIN)
+      .set('Authorization', `Bearer ${tokens.ADMIN}`)
+      .send({ reason: 'Synthetic rejected fixture' })
+      .expect(200);
+    expect(await publicCover()).toBeNull();
     await request(app.getHttpServer())
       .get(`/api/v1/media-assets/${i.assetId}`)
       .expect(404);

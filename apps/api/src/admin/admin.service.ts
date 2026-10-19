@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Environment } from '../config/environment';
-import { storageScope } from '../media/media.service';
+import { MediaService, storageScope } from '../media/media.service';
 import { mediaError } from '../media/media-error';
 import { ResponsePayload } from '../common/http/api-response';
 import { RequestValidationException } from '../common/http/validation.exception';
@@ -66,6 +66,7 @@ export class AdminService {
   constructor(
     private readonly repository: AdminRepository,
     private readonly publication: PublicationService,
+    private readonly media: MediaService,
     @Optional() private readonly config?: ConfigService<Environment, true>,
   ) {}
   private draft(topic: Topic) {
@@ -537,7 +538,8 @@ export class AdminService {
       return result;
     });
   }
-  approve(actor: string, id: string) {
+  async approve(actor: string, id: string) {
+    await this.media.assertReviewable(id);
     return this.repository.transaction(async (unit) => {
       const media = needed(await unit.media(id));
       if (media.status !== 'DRAFT')

@@ -6,8 +6,9 @@ import { AdminGuard } from './admin.guard';
 import { AdminRepository } from './admin.repository';
 import { AdminService } from './admin.service';
 import { PublicationService } from './publication.service';
+import { MediaModule } from '../media/media.module';
 @Module({
-  imports: [AuthModule, PrismaModule],
+  imports: [AuthModule, PrismaModule, MediaModule],
   controllers: [AdminController],
   providers: [AdminGuard, AdminRepository, AdminService, PublicationService],
 })

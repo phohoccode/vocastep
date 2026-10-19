@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash, randomBytes } from 'node:crypto';
+import { extname } from 'node:path';
 import type { Environment } from '../config/environment';
 import type { MediaSettings } from '../config/media-settings';
 import type { MediaUploadIntent } from '../generated/prisma/client';
@@ -11,6 +12,14 @@ import { mediaError } from './media-error';
 
 export const imageTypes = ['image/png', 'image/jpeg', 'image/webp'];
 export const audioTypes = ['audio/mpeg', 'audio/wav', 'audio/ogg'];
+const extensions: Record<string, readonly string[]> = {
+  'image/png': ['png'],
+  'image/jpeg': ['jpg', 'jpeg'],
+  'image/webp': ['webp'],
+  'audio/mpeg': ['mp3'],
+  'audio/wav': ['wav'],
+  'audio/ogg': ['ogg'],
+};
 export const storageScope = (s: MediaSettings) =>
   createHash('sha256')
     .update(JSON.stringify([s.endpoint, s.region, s.bucket]))
@@ -108,6 +117,12 @@ export class MediaService {
     )
       mediaError('UPLOAD_UNSUPPORTED_TYPE', 415);
     if (
+      !extensions[input.mimeType]?.includes(
+        extname(input.filename).slice(1).toLowerCase(),
+      )
+    )
+      mediaError('UPLOAD_UNSUPPORTED_TYPE', 415);
+    if (
       !Number.isSafeInteger(input.byteSize) ||
       input.byteSize < 1 ||
       input.byteSize > (input.type === 'IMAGE' ? s.imageBytes : s.audioBytes)
@@ -169,7 +184,10 @@ export class MediaService {
       )),
     };
   }
-  private async verified(key: string, i: MediaUploadIntent) {
+  private async verified(
+    key: string,
+    i: Pick<MediaUploadIntent, 'byteSize' | 'mimeType' | 'sha256'>,
+  ) {
     const head = await this.storage.inspect(key);
     if (!head) return null;
     if (head.size !== i.byteSize || head.mime !== i.mimeType)
@@ -243,6 +261,29 @@ export class MediaService {
       throw new NotFoundException();
     this.scope({ storageScope: m.storageScope ?? '' });
     return { url: await this.storage.download(m.storageKey) };
+  }
+  /** Verify managed bytes before review, outside the editorial DB transaction. */
+  async assertReviewable(id: string) {
+    const m = await this.repository.media(id);
+    if (!m) throw new NotFoundException();
+    if (!m.storageProvider) return;
+    if (
+      m.storageProvider !== 's3' ||
+      !m.storageKey ||
+      !m.byteSize ||
+      !m.mimeType ||
+      !m.sha256
+    )
+      mediaError('UPLOAD_METADATA_MISMATCH');
+    this.scope({ storageScope: m.storageScope ?? '' });
+    if (
+      !(await this.verified(m.storageKey, {
+        byteSize: m.byteSize,
+        mimeType: m.mimeType,
+        sha256: m.sha256,
+      }))
+    )
+      mediaError('UPLOAD_MISSING_OBJECT', 409);
   }
   async publicDownload(id: string) {
     const m = await this.repository.media(id);

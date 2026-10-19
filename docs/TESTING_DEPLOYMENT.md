@@ -1,5 +1,30 @@
 # Testing, Configuration and Deployment
 
+## Media lifecycle checks (Prompt 19)
+
+Use the implemented `MEDIA_STORAGE_*` contract in [MEDIA_STORAGE.md](./MEDIA_STORAGE.md); the earlier generic storage names have been reconciled below. No real `.env` is changed by tests.
+
+From the repository root:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm prisma:validate
+pnpm prisma:generate
+pnpm prisma:check-migration
+pnpm --filter @vocastep/api test -- --testPathPatterns=media
+pnpm --filter @vocastep/api test:e2e -- --testPathPatterns=media
+pnpm --filter @vocastep/web test
+pnpm --filter @vocastep/web test:e2e
+pnpm validate
+git diff --check
+```
+
+The root `validate` already runs all API unit/HTTP tests, web core tests and both builds; targeted commands are useful during diagnosis. Browser tests build against isolated ports 3100–3102 and stop their servers; run final `validate` afterward to restore the ordinary web build. Admin/storage network interception and Learning's in-memory repository remain distinct from real API/DB/R2 evidence.
+
+For existing, safely migrated isolated MariaDB targets, use the unchanged exact `VOCASTEP_LEARNING_TEST_DATABASE`/`VOCASTEP_LEARNING_TEST_CONFIRMED` guards described in [LOCAL_DATABASE.md](./LOCAL_DATABASE.md), then `pnpm db:status:learning-test` and `pnpm db:test:learning-test --media-only`. The optional subset runs only `media.db-spec.ts`, retaining all original identity, six-migration checksum, empty-table preflight and postflight checks. It uses temporary STUDENT service principals and real Prisma with fake storage; it does not create ADMIN accounts. Full auth/admin/Learning DB regression suites create temporary Admin principals and were not rerun under Prompt 19's no-Admin-creation constraint. Do not migrate, seed or point this runner at populated dev just to obtain a passing test.
+
+`pnpm media:smoke:r2` is a separate opt-in storage-only check, excluded from default validation and CI. Require an explicit process `MEDIA_STORAGE_REAL_SMOKE=true`, a separately configured `MEDIA_STORAGE_SMOKE_PREFIX`, the existing private S3 configuration, a private test bucket/scope, `auto` region and a plausible account-shaped R2 endpoint. [MEDIA_STORAGE.md](./MEDIA_STORAGE.md) gives the safe setup and cleanup procedure. Missing configuration is **BLOCKED**, exits nonzero and sends no storage request; never count that as PASS. The smoke signs/uploads one synthetic fixture, checks HEAD/unsigned denial/signed bytes, and deletes only its in-memory exact key in `finally`, confirming HEAD 404. It never touches Prisma, accounts or editorial data; all output is sanitized. A PASS does not establish browser CORS or full real Admin integration. Browser CORS, live approval and production topology require separate authorized verification.
+
 ## 1. Test strategy
 
 ### Backend
@@ -32,12 +57,13 @@ JWT_ACCESS_TTL="15m"
 JWT_REFRESH_SECRET="replace-with-another-long-random-secret"
 JWT_REFRESH_TTL="7d"
 COOKIE_DOMAIN=
-STORAGE_ENDPOINT=
-STORAGE_REGION=
-STORAGE_BUCKET=
-STORAGE_ACCESS_KEY_ID=
-STORAGE_SECRET_ACCESS_KEY=
-STORAGE_PUBLIC_BASE_URL=
+MEDIA_STORAGE_PROVIDER=disabled
+MEDIA_STORAGE_ENDPOINT=
+MEDIA_STORAGE_REGION=
+MEDIA_STORAGE_BUCKET=
+MEDIA_STORAGE_ACCESS_KEY_ID=
+MEDIA_STORAGE_SECRET_ACCESS_KEY=
+MEDIA_PUBLIC_BASE_URL=
 ```
 
 Frontend example:
