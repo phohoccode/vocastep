@@ -39,6 +39,12 @@ export const adminRoutes = [
   ['patch', 'media-assets/media'],
   ['post', 'media-assets/media/approve'],
   ['post', 'media-assets/media/reject'],
+  ['get', 'media-uploads/limits'],
+  ['post', 'media-uploads/intents'],
+  ['post', 'media-uploads/intents/intent/finalize'],
+  ['post', 'media-uploads/intents/intent/cancel'],
+  ['get', 'media-uploads/intents'],
+  ['get', 'media-uploads/asset/preview'],
 ] as const;
 
 describe('ADMIN content authorization and DTO contracts (offline)', () => {

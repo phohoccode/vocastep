@@ -1,0 +1,237 @@
+import { ConfigService } from '@nestjs/config';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import type { Environment } from '../config/environment';
+import { validateEnvironment } from '../config/environment';
+import { MediaService, matchesSignature } from './media.service';
+import {
+  FakeStorageProvider,
+  MemoryMediaRepository,
+} from '../../test/support/memory-media';
+import type { UploadIntentDto } from './media.dto';
+import { PublicationService } from '../admin/publication.service';
+
+export function mediaEnvironment(): Environment {
+  return validateEnvironment({
+    NODE_ENV: 'test',
+    MEDIA_STORAGE_PROVIDER: 's3',
+    MEDIA_STORAGE_ENDPOINT: 'https://storage.example.invalid',
+    MEDIA_STORAGE_REGION: 'auto',
+    MEDIA_STORAGE_BUCKET: 'fixture-only-bucket',
+    MEDIA_STORAGE_ACCESS_KEY_ID: randomBytes(16).toString('hex'),
+    MEDIA_STORAGE_SECRET_ACCESS_KEY: randomBytes(32).toString('hex'),
+    MEDIA_PUBLIC_BASE_URL: 'https://api.example.invalid/api/v1/media-assets',
+  });
+}
+const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);
+export function uploadInput(): UploadIntentDto {
+  return {
+    requestId: randomUUID(),
+    type: 'IMAGE',
+    filename: 'fixture.png',
+    mimeType: 'image/png',
+    byteSize: png.length,
+    sha256: createHash('sha256').update(png).digest('hex'),
+    source: 'Test fixture only',
+    attribution: 'Test author assertion',
+    license: 'Test-only assertion',
+    altText: 'Synthetic fixture',
+  };
+}
+describe('media upload lifecycle (fake storage and repository)', () => {
+  let repository: MemoryMediaRepository,
+    storage: FakeStorageProvider,
+    service: MediaService;
+  beforeEach(() => {
+    repository = new MemoryMediaRepository();
+    storage = new FakeStorageProvider();
+    service = new MediaService(
+      new ConfigService(mediaEnvironment()),
+      repository,
+      storage,
+    );
+  });
+  async function prepared() {
+    const input = uploadInput();
+    const ticket = await service.create('admin', input);
+    const i = repository.intents.get(ticket.id)!;
+    storage.objects.set(i.pendingKey, { data: png, mime: input.mimeType });
+    return { ticket, i, input };
+  }
+  it('creates random owned keys, verifies bytes and seals immutable DRAFT; repeated/concurrent finalize has one asset', async () => {
+    const { ticket, i } = await prepared();
+    expect(storage.signed[0]).toMatchObject({
+      mime: 'image/png',
+      bytes: png.length,
+    });
+    expect(storage.signed[0].seconds).toBeGreaterThan(0);
+    expect(storage.signed[0].seconds).toBeLessThanOrEqual(300);
+    expect(i.pendingKey).toMatch(/^vocastep-media\/pending\/[a-f0-9]{64}$/);
+    const [a, b] = await Promise.all([
+      service.finalize('admin', ticket.id),
+      service.finalize('admin', ticket.id),
+    ]);
+    expect(a.id).toBe(b.id);
+    expect(repository.assets.size).toBe(1);
+    expect(a).toMatchObject({
+      status: 'DRAFT',
+      publicUrl: null,
+      reviewedAt: null,
+    });
+    storage.objects.set(i.pendingKey, {
+      data: Buffer.from('changed after finalize'),
+      mime: 'image/png',
+    });
+    expect(storage.objects.get(i.verifiedKey)?.data).toEqual(png);
+    expect((await service.finalize('admin', ticket.id)).id).toBe(a.id);
+    expect(
+      new PublicationService().mediaIssues(a, 'media', true).length,
+    ).toBeGreaterThan(0);
+    await expect(service.publicDownload(a.id)).rejects.toThrow();
+    expect((await service.preview(a.id)).url).toContain('signature=');
+  });
+  it('idempotent create reuses identical request; changed metadata conflicts', async () => {
+    const input = uploadInput();
+    const a = await service.create('admin', input);
+    expect((await service.create('admin', input)).id).toBe(a.id);
+    await expect(
+      service.create('admin', { ...input, source: 'Changed' }),
+    ).rejects.toMatchObject({ code: 'UPLOAD_CONFLICT' });
+  });
+  it.each([
+    'mime',
+    'size',
+    'hash',
+    'signature',
+    'missing',
+    'expired',
+    'scope',
+    'cancelled',
+  ] as const)('rejects %s without creating media', async (kind) => {
+    const { i, ticket } = await prepared();
+    if (kind === 'mime')
+      storage.objects.set(i.pendingKey, { data: png, mime: 'image/jpeg' });
+    if (kind === 'size')
+      storage.objects.set(i.pendingKey, {
+        data: Buffer.concat([png, png]),
+        mime: 'image/png',
+      });
+    if (kind === 'hash')
+      storage.objects.set(i.pendingKey, {
+        data: Buffer.alloc(png.length),
+        mime: 'image/png',
+      });
+    if (kind === 'signature') {
+      const data = Buffer.alloc(png.length);
+      i.sha256 = createHash('sha256').update(data).digest('hex');
+      storage.objects.set(i.pendingKey, { data, mime: 'image/png' });
+    }
+    if (kind === 'missing') storage.objects.clear();
+    if (kind === 'expired') i.expiresAt = new Date(0);
+    if (kind === 'scope') i.storageScope = '0'.repeat(64);
+    if (kind === 'cancelled') await service.cancel('admin', ticket.id);
+    await expect(service.finalize('admin', ticket.id)).rejects.toThrow();
+    expect(repository.assets.size).toBe(0);
+  });
+  it('rejects cross-admin replay, cancellation and arbitrary key deletion', async () => {
+    const { i, ticket } = await prepared();
+    await expect(service.finalize('other', ticket.id)).rejects.toMatchObject({
+      code: 'UPLOAD_INVALID_INTENT',
+    });
+    await expect(service.cancel('other', ticket.id)).rejects.toThrow();
+    expect(() => storage.remove('../other')).toThrow();
+    expect(storage.objects.has(i.pendingKey)).toBe(true);
+  });
+  it('fails closed with no config; handles provider failures without raw details', async () => {
+    const disabled = new MediaService(
+      new ConfigService(validateEnvironment({})),
+      repository,
+      storage,
+    );
+    await expect(disabled.create('admin', uploadInput())).rejects.toMatchObject(
+      { code: 'STORAGE_NOT_CONFIGURED' },
+    );
+    storage.fail = true;
+    await expect(service.create('admin', uploadInput())).rejects.toMatchObject({
+      code: 'STORAGE_PROVIDER_FAILURE',
+    });
+  });
+  it('enforces type/size/metadata/quota', async () => {
+    await expect(
+      service.create('admin', { ...uploadInput(), mimeType: 'image/svg+xml' }),
+    ).rejects.toMatchObject({ code: 'UPLOAD_UNSUPPORTED_TYPE' });
+    await expect(
+      service.create('admin', { ...uploadInput(), byteSize: 0 }),
+    ).rejects.toMatchObject({ code: 'UPLOAD_SIZE_EXCEEDED' });
+    await expect(
+      service.create('admin', { ...uploadInput(), byteSize: 5242881 }),
+    ).rejects.toThrow();
+    await expect(
+      service.create('admin', { ...uploadInput(), source: ' ' }),
+    ).rejects.toThrow();
+    for (let n = 0; n < 10; n++) await service.create('admin', uploadInput());
+    await expect(service.create('admin', uploadInput())).rejects.toMatchObject({
+      code: 'UPLOAD_QUOTA_EXCEEDED',
+    });
+  });
+  it('cancels exact owned keys, retries cleanup, and never deletes finalized media', async () => {
+    const { ticket, i } = await prepared();
+    storage.objects.set(i.verifiedKey, { data: png, mime: 'image/png' });
+    await service.cancel('admin', ticket.id);
+    expect(storage.objects.size).toBe(0);
+    storage.objects.set(i.pendingKey, { data: png, mime: 'image/png' });
+    await service.cancel('admin', ticket.id);
+    expect(storage.objects.size).toBe(0);
+    const next = await prepared();
+    const m = await service.finalize('admin', next.ticket.id);
+    await expect(service.cancel('admin', next.ticket.id)).rejects.toThrow();
+    expect(storage.objects.has(m.storageKey!)).toBe(true);
+  });
+  it('cancellation that wins during sealing leaves no finalized or sealed asset', async () => {
+    const { ticket, i } = await prepared();
+    let release: () => void = () => undefined;
+    let entered: () => void = () => undefined;
+    const started = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const paused = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const seal = storage.seal.bind(storage);
+    jest.spyOn(storage, 'seal').mockImplementation(async (key, data, mime) => {
+      entered();
+      await paused;
+      return seal(key, data, mime);
+    });
+    const result = service.finalize('admin', ticket.id);
+    const assertion = expect(result).rejects.toMatchObject({
+      code: 'UPLOAD_INVALID_INTENT',
+    });
+    await started;
+    await service.cancel('admin', ticket.id);
+    release();
+    await assertion;
+    expect(repository.assets.size).toBe(0);
+    expect(storage.objects.has(i.verifiedKey)).toBe(false);
+  });
+  it.each([
+    ['image/png', png],
+    ['image/jpeg', Buffer.from([255, 216, 255, 0])],
+    ['image/webp', Buffer.from('RIFF0000WEBP')],
+    ['audio/wav', Buffer.from('RIFF0000WAVE')],
+    ['audio/ogg', Buffer.from('OggS')],
+    ['audio/mpeg', Buffer.from('ID3')],
+  ] as const)('recognizes the minimal %s signature', (mime, data) => {
+    expect(matchesSignature(data, mime)).toBe(true);
+    expect(matchesSignature(Buffer.from('no'), mime)).toBe(false);
+  });
+  it('only approved/reviewed assets have public delivery; archived stays private', async () => {
+    const { ticket } = await prepared();
+    const m = await service.finalize('admin', ticket.id);
+    m.status = 'APPROVED';
+    m.reviewedAt = new Date();
+    m.reviewedById = 'admin';
+    expect((await service.publicDownload(m.id)).data).toEqual(png);
+    m.status = 'ARCHIVED';
+    await expect(service.publicDownload(m.id)).rejects.toThrow();
+  });
+});

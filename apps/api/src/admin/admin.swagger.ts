@@ -24,6 +24,11 @@ export class AdminMediaDto {
   @ApiProperty({ type: String, nullable: true }) publicUrl!: string | null;
   @ApiProperty({ type: String, nullable: true }) storageKey!: string | null;
   @ApiProperty({ type: String, nullable: true }) mimeType!: string | null;
+  @ApiProperty({ type: String, nullable: true }) storageProvider!:
+    string | null;
+  @ApiProperty({ type: String, nullable: true }) storageScope!: string | null;
+  @ApiProperty({ type: Number, nullable: true }) byteSize!: number | null;
+  @ApiProperty({ type: String, nullable: true }) sha256!: string | null;
   @ApiProperty({ type: String, nullable: true }) altText!: string | null;
   @ApiProperty({ type: String, nullable: true }) locale!: string | null;
   @ApiProperty({ type: String, nullable: true }) accent!: string | null;

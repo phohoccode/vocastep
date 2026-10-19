@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { Environment } from '../config/environment';
+import { storageScope } from '../media/media.service';
+import { mediaError } from '../media/media-error';
 import { ResponsePayload } from '../common/http/api-response';
 import { RequestValidationException } from '../common/http/validation.exception';
 import type { Prisma, Topic } from '../generated/prisma/client';
@@ -62,6 +66,7 @@ export class AdminService {
   constructor(
     private readonly repository: AdminRepository,
     private readonly publication: PublicationService,
+    @Optional() private readonly config?: ConfigService<Environment, true>,
   ) {}
   private draft(topic: Topic) {
     if (topic.status !== 'DRAFT')
@@ -479,6 +484,12 @@ export class AdminService {
       );
   }
   createMedia(actor: string, input: AdminMediaCreateDto) {
+    if (input.storageKey?.startsWith('vocastep-media/'))
+      invalid(
+        'storageKey',
+        'managedAsset',
+        'Use the media upload flow for managed storage assets.',
+      );
     this.validUrl(input);
     return this.repository.transaction(async (unit) => {
       const result = await unit.createMedia({ ...input, status: 'DRAFT' });
@@ -487,9 +498,26 @@ export class AdminService {
     });
   }
   patchMedia(actor: string, id: string, input: AdminMediaPatchDto) {
+    if (input.storageKey?.startsWith('vocastep-media/'))
+      invalid(
+        'storageKey',
+        'managedAsset',
+        'Use the media upload flow for managed storage assets.',
+      );
     this.validUrl(input);
     return this.repository.transaction(async (unit) => {
       const media = needed(await unit.media(id));
+      if (
+        media.storageProvider &&
+        (input.storageKey !== undefined ||
+          input.mimeType !== undefined ||
+          input.publicUrl !== undefined)
+      )
+        invalid(
+          'media',
+          'managedAsset',
+          'Managed asset pointers are immutable; upload a replacement asset instead.',
+        );
       await this.noPublished(unit, this.mediaReferences(id));
       if (media.status === 'APPROVED')
         conflict(
@@ -499,6 +527,7 @@ export class AdminService {
         );
       const result = await unit.updateMedia(id, {
         ...defined(input),
+        ...(media.storageProvider ? { publicUrl: null } : {}),
         status: 'DRAFT',
         reviewedAt: null,
         reviewedBy: { disconnect: true },
@@ -517,9 +546,18 @@ export class AdminService {
           'draftRequired',
           'Edit rejected metadata back to draft before approval.',
         );
-      const errors = this.publication.mediaIssues(media);
+      let publicUrl = media.publicUrl;
+      if (media.storageProvider) {
+        const s = this.config?.get('MEDIA', { infer: true });
+        if (!s) mediaError('STORAGE_NOT_CONFIGURED', 503);
+        if (media.storageScope !== storageScope(s))
+          mediaError('UPLOAD_CONFLICT', 409);
+        publicUrl = s.publicBaseUrl ? `${s.publicBaseUrl}/${media.id}` : null;
+      }
+      const errors = this.publication.mediaIssues({ ...media, publicUrl });
       if (errors.length) throw new RequestValidationException(errors);
       const result = await unit.updateMedia(id, {
+        publicUrl,
         status: 'APPROVED',
         reviewedBy: { connect: { id: actor } },
         reviewedAt: new Date(),
@@ -531,9 +569,10 @@ export class AdminService {
   }
   reject(actor: string, id: string, reason: string) {
     return this.repository.transaction(async (unit) => {
-      needed(await unit.media(id));
+      const media = needed(await unit.media(id));
       await this.noPublished(unit, this.mediaReferences(id));
       const result = await unit.updateMedia(id, {
+        ...(media.storageProvider ? { publicUrl: null } : {}),
         status: 'ARCHIVED',
         reviewedBy: { connect: { id: actor } },
         reviewedAt: new Date(),

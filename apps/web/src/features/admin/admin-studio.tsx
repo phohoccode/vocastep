@@ -43,6 +43,8 @@ import {
   senseFields,
   topicFields,
 } from './admin-controls';
+import { MediaUpload } from './media-upload';
+import { uploadApi } from '@/lib/media-upload';
 
 function useAdmin() {
   const { session } = useAuth();
@@ -757,8 +759,9 @@ function MediaStudio() {
     <div className="space-y-6">
       <PageHeading step="Content Studio" title="Media & duyệt metadata">
         <p>
-          Không có upload nhị phân hoặc lưu trữ cloud trong giao diện này. Nhập
-          URL HTTPS hoặc storage key; storage key đơn lẻ chưa đủ để xuất bản.
+          Tải tệp vào storage S3-compatible riêng tư. Có thể nhập metadata cho
+          media HTTPS bên ngoài đã có quyền sử dụng; storage key đơn lẻ chưa đủ
+          để xuất bản.
         </p>
       </PageHeading>
       <p>
@@ -766,6 +769,12 @@ function MediaStudio() {
         tra nội dung, nguồn, ghi công và giấy phép, rồi duyệt riêng. Lưu
         metadata không đồng nghĩa với duyệt.
       </p>
+      <MediaUpload
+        onUploaded={() => {
+          result.retry();
+          setRevision((value) => value + 1);
+        }}
+      />
       <EditorForm
         key={`create-${revision}`}
         title="Tạo metadata media"
@@ -848,7 +857,27 @@ function MediaCard({
   const call = useAdmin();
   const [preview, setPreview] = useState(false);
   const [failed, setFailed] = useState(false);
-  const url = safeMediaUrl(media.publicUrl);
+  const [privateUrl, setPrivateUrl] = useState<string | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const [previewError, setPreviewError] = useState<unknown>();
+  const url = safeMediaUrl(media.publicUrl) ?? privateUrl;
+  async function loadPreview() {
+    if (previewBusy) return;
+    setPreviewBusy(true);
+    setPreviewError(undefined);
+    try {
+      if (media.storageProvider)
+        setPrivateUrl(
+          (await call((token) => uploadApi.preview(token, media.id))).data.url,
+        );
+      setFailed(false);
+      setPreview(true);
+    } catch (error) {
+      setPreviewError(error);
+    } finally {
+      setPreviewBusy(false);
+    }
+  }
   return (
     <Card asChild>
       <article className="min-w-0 space-y-4 rounded-panel border border-border p-4 sm:p-6">
@@ -885,22 +914,32 @@ function MediaCard({
           Xem trước sẽ kết nối tới máy chủ chứa media. Không xác minh giấy phép
           hoặc độ phù hợp bằng thao tác tải.
         </p>
-        {!url ? (
-          <p>Không thể xem trước: thiếu URL HTTPS an toàn.</p>
-        ) : !preview ? (
-          <Button className={secondaryButton} onClick={() => setPreview(true)}>
-            <ImagePlay aria-hidden />
-            Tải bản xem trước
-          </Button>
-        ) : failed ? (
+        <AdminError error={previewError} />
+        {failed && (
           <p role="status">
             Không tải được media. Kiểm tra URL và quyền truy cập.
           </p>
+        )}
+        {!url && !media.storageProvider ? (
+          <p>Không thể xem trước: thiếu URL HTTPS an toàn.</p>
+        ) : !preview || failed ? (
+          <Button
+            className={secondaryButton}
+            disabled={previewBusy}
+            onClick={() => void loadPreview()}
+          >
+            <ImagePlay aria-hidden />
+            {failed
+              ? 'Thử lại bản xem trước'
+              : media.storageProvider
+                ? 'Tải bản xem trước riêng tư'
+                : 'Tải bản xem trước'}
+          </Button>
         ) : media.type === 'IMAGE' ? (
           <>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={url}
+              src={privateUrl ?? url ?? undefined}
               alt={media.altText || 'Media đang chờ biên tập mô tả'}
               referrerPolicy="no-referrer"
               className="max-h-64 max-w-full rounded-control object-contain"
@@ -912,14 +951,23 @@ function MediaCard({
             controls
             preload="metadata"
             aria-label={`Nghe thử media ${media.id}`}
-            src={url}
+            src={privateUrl ?? url ?? undefined}
             onError={() => setFailed(true)}
             className="w-full max-w-md"
           />
         )}
         <EditorForm
           title={`Metadata ${media.id}`}
-          fields={mediaFields}
+          fields={
+            media.storageProvider
+              ? mediaFields.filter(
+                  (field) =>
+                    !['publicUrl', 'storageKey', 'mimeType'].includes(
+                      field.name,
+                    ),
+                )
+              : mediaFields
+          }
           initial={{ ...media }}
           disabled={busy || media.status === 'APPROVED'}
           onSave={(input: AdminInput) =>

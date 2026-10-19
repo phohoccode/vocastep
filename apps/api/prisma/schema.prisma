@@ -24,6 +24,7 @@ model User {
   auditLogs        AuditLog[]
   mediaReviews     MediaAsset[]          @relation("MediaReviewer")
   learningSessions LearningSession[]
+  mediaUploads     MediaUploadIntent[]
 
   @@index([role, status])
 }
@@ -211,6 +212,10 @@ model MediaAsset {
   publicUrl            String?           @db.VarChar(2048)
   storageKey           String?           @db.VarChar(512)
   mimeType             String?           @db.VarChar(120)
+  storageProvider      String?           @db.VarChar(20)
+  storageScope         String?           @db.Char(64)
+  byteSize             Int?
+  sha256               String?           @db.Char(64)
   altText              String?           @db.VarChar(255)
   locale               String?           @db.VarChar(20)
   accent               String?           @db.VarChar(60)
@@ -229,6 +234,30 @@ model MediaAsset {
 
   @@index([type, status])
   @@index([reviewedById, reviewedAt])
+}
+
+// Operational upload state only. Editorial review continues to use MediaStatus.
+model MediaUploadIntent {
+  id           String    @id @default(cuid()) @db.VarChar(30)
+  createdById  String    @db.VarChar(30)
+  requestId    String    @db.VarChar(36)
+  assetId      String    @unique @db.VarChar(30)
+  pendingKey   String    @unique @db.VarChar(100)
+  verifiedKey  String    @unique @db.VarChar(100)
+  storageScope String    @db.Char(64)
+  type         MediaType
+  mimeType     String    @db.VarChar(120)
+  byteSize     Int
+  sha256       String    @db.Char(64)
+  metadata     Json
+  expiresAt    DateTime  @db.DateTime(3)
+  finalizedAt  DateTime? @db.DateTime(3)
+  cancelledAt  DateTime? @db.DateTime(3)
+  createdAt    DateTime  @default(now()) @db.DateTime(3)
+  createdBy    User      @relation(fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([createdById, requestId])
+  @@index([createdById, expiresAt])
 }
 
 model LearningSession {

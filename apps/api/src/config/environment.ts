@@ -1,4 +1,5 @@
 import { authSettings, type AuthSettings } from './auth-settings';
+import { mediaSettings, type MediaSettings } from './media-settings';
 
 export interface Environment {
   NODE_ENV: 'development' | 'test' | 'production';
@@ -7,6 +8,7 @@ export interface Environment {
   SWAGGER_ENABLED: boolean;
   DATABASE_URL?: string;
   AUTH?: AuthSettings;
+  MEDIA?: MediaSettings;
 }
 
 export function validateEnvironment(
@@ -75,6 +77,7 @@ export function validateEnvironment(
     }
   }
   const auth = authSettings(input);
+  const media = mediaSettings(input);
   return {
     NODE_ENV: nodeEnv,
     PORT: port,
@@ -83,5 +86,6 @@ export function validateEnvironment(
       toggle === undefined ? nodeEnv !== 'production' : toggle === 'true',
     ...(typeof databaseUrl === 'string' ? { DATABASE_URL: databaseUrl } : {}),
     ...(auth ? { AUTH: auth } : {}),
+    ...(media ? { MEDIA: media } : {}),
   };
 }

@@ -70,6 +70,7 @@ Avoid oversized service classes; split by cohesive use case when needed.
 - Add indexes for foreign keys and common list/report filters after reviewing query patterns.
 - Use select/include carefully; do not return password hashes, refresh-token hashes or unnecessary records.
 - Set sensible request-body and upload-size limits.
+- Managed media uses a lazy S3-compatible provider with server-only configuration. The MediaModule records expiring owner-scoped upload intents and finalizes verified objects as DRAFT through Prisma; provider network requests remain outside database transactions. Approved delivery returns bytes through the API, while private Admin previews use short signed GETs. See [MEDIA_STORAGE.md](./MEDIA_STORAGE.md).
 
 ## 6. Background work
 

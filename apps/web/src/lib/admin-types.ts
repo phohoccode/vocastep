@@ -13,6 +13,10 @@ export interface AdminMedia {
   publicUrl: string | null;
   storageKey: string | null;
   mimeType: string | null;
+  storageProvider?: string | null;
+  storageScope?: string | null;
+  byteSize?: number | null;
+  sha256?: string | null;
   altText: string | null;
   locale: string | null;
   accent: string | null;
@@ -115,6 +119,13 @@ export const isAdminMedia: Guard<AdminMedia> = (value): value is AdminMedia =>
   nullableText(value.publicUrl) &&
   nullableText(value.storageKey) &&
   nullableText(value.mimeType) &&
+  (value.storageProvider === undefined ||
+    nullableText(value.storageProvider)) &&
+  (value.storageScope === undefined || nullableText(value.storageScope)) &&
+  (value.byteSize === undefined ||
+    value.byteSize === null ||
+    Number.isSafeInteger(value.byteSize)) &&
+  (value.sha256 === undefined || nullableText(value.sha256)) &&
   nullableText(value.altText) &&
   nullableText(value.locale) &&
   nullableText(value.accent) &&

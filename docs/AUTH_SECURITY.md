@@ -57,6 +57,7 @@ Because frontend and API may be on separate domains, decide the production domai
 - Authorize uploads and bind uploaded assets to the appropriate owner/content item.
 - Use signed uploads/URLs when appropriate.
 - Do not permit arbitrary executable files or public access to private student uploads.
+- Admin media uploads use owner-scoped expiring intents, random server keys, MIME/size/signature/SHA-256 verification, exact-key cleanup and private preview. Storage credentials stay server-side; public delivery checks approved status and reviewer state at the API gateway.
 
 ## 7. Operational security checklist
 

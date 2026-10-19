@@ -10,6 +10,7 @@ import { AuthModule } from './auth/auth.module';
 import { ContentModule } from './content/content.module';
 import { AdminModule } from './admin/admin.module';
 import { LearningModule } from './learning/learning.module';
+import { MediaModule } from './media/media.module';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { LearningModule } from './learning/learning.module';
     ContentModule,
     AdminModule,
     LearningModule,
+    MediaModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: ApiExceptionFilter },

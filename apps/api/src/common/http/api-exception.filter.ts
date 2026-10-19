@@ -6,6 +6,7 @@ import type { ErrorResponse } from './api-response';
 import { getRequestId, type CorrelatedRequest } from './request-id.middleware';
 import { RequestValidationException } from './validation.exception';
 import { ContentConflictException } from '../../admin/content-errors';
+import { MediaStorageException } from '../../media/media-error';
 
 const httpErrors: Record<number, readonly [string, string]> = {
   400: ['BAD_REQUEST', 'Bad request'],
@@ -33,12 +34,15 @@ export class ApiExceptionFilter implements ExceptionFilter<unknown> {
       exception instanceof HttpException ? exception.getStatus() : 500;
     const statusCode = status >= 400 && status <= 599 ? status : 500;
     const validation = exception instanceof RequestValidationException;
-    const [code, message] = validation
-      ? ['VALIDATION_ERROR', 'Request validation failed']
-      : (httpErrors[statusCode] ??
-        (statusCode >= 500
-          ? ['INTERNAL_SERVER_ERROR', 'An unexpected error occurred']
-          : ['HTTP_ERROR', 'Request failed']));
+    const [code, message] =
+      exception instanceof MediaStorageException
+        ? [exception.code, exception.message]
+        : validation
+          ? ['VALIDATION_ERROR', 'Request validation failed']
+          : (httpErrors[statusCode] ??
+            (statusCode >= 500
+              ? ['INTERNAL_SERVER_ERROR', 'An unexpected error occurred']
+              : ['HTTP_ERROR', 'Request failed']));
 
     if (statusCode >= 500) {
       const stack = exception instanceof Error ? (exception.stack ?? '') : '';

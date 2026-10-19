@@ -78,7 +78,41 @@ const mediaReviewLines = [
   '    `rejectionReason` VARCHAR(500) NULL,\n',
   '    INDEX `MediaAsset_reviewedById_reviewedAt_idx`(`reviewedById`, `reviewedAt`),\n',
 ];
-const currentContent = statements(result.stdout).filter(isContent);
+const storageColumns = [
+  '    `storageProvider` VARCHAR(20) NULL,\n',
+  '    `storageScope` CHAR(64) NULL,\n',
+  '    `byteSize` INTEGER NULL,\n',
+  '    `sha256` CHAR(64) NULL,\n',
+];
+const storageSql = statements(result.stdout).filter((s) =>
+  /^(?:CREATE|ALTER) TABLE `MediaUploadIntent`/.test(s),
+);
+const storageMigration = readFileSync(
+  path.join(
+    root,
+    'prisma/migrations/20261019010000_media_storage/migration.sql',
+  ),
+  'utf8',
+);
+const storageExpected =
+  'ALTER TABLE `MediaAsset` ADD COLUMN `storageProvider` VARCHAR(20) NULL, ADD COLUMN `storageScope` CHAR(64) NULL, ADD COLUMN `byteSize` INT NULL, ADD COLUMN `sha256` CHAR(64) NULL;' +
+  storageSql.join(';') +
+  ';';
+if (
+  canonical(storageMigration).replace(/\bINTEGER\b/g, 'INT') !==
+    canonical(storageExpected).replace(/\bINTEGER\b/g, 'INT') ||
+  !storageColumns.every((line) => result.stdout.includes(line))
+) {
+  console.error('Media storage migration drift.');
+  process.exit(1);
+}
+const currentContent = statements(result.stdout)
+  .filter(isContent)
+  .map((s) =>
+    s.startsWith('CREATE TABLE `MediaAsset`')
+      ? storageColumns.reduce((sql, line) => sql.replace(line, ''), s)
+      : s,
+  );
 const entrySql = currentContent.find((s) =>
   s.startsWith('CREATE TABLE `VocabularyEntry`'),
 );
@@ -124,7 +158,12 @@ const originalSql =
         '',
       ),
   )
-    .filter((s) => !isContent(s) && !isLearning(s))
+    .filter(
+      (s) =>
+        !isContent(s) &&
+        !isLearning(s) &&
+        !/^(?:CREATE|ALTER) TABLE `MediaUploadIntent`/.test(s),
+    )
     .join(';\n\n') + ';';
 if (
   !result.stdout.includes('`familyId` VARCHAR(36) NOT NULL') ||
@@ -201,5 +240,5 @@ if (
   process.exit(1);
 }
 console.log(
-  'PASS: all five reviewed migrations and expression CHECKs match the schema (offline).',
+  'PASS: all six reviewed migrations and expression CHECKs match the schema (offline).',
 );

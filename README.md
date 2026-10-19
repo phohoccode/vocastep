@@ -136,6 +136,10 @@ The backend now contains protected topic-run sessions, distinct activity retries
 
 The additive learning migration is created and checked offline, but **not applied**: guarded verification of the existing MariaDB10.4.32 vocastep_dev found two users, so deploy was refused. Status/test prerequisites failed and the four new DB scenarios did not execute. Existing accounts/content and all old migrations are preserved. Configure/prepare an appropriately safe target through the documented workflow before using the new persistence API; do not delete records or weaken guards for tests. Real licensed/approved opaque-named learning assets and separate MySQL8.4/production verification remain follow-up gates.
 
+## Private media storage (Prompt 18)
+
+Admin Media Studio supports configured S3-compatible image/audio uploads, private previews and the existing human review workflow. The API verifies ownership/expiry, file bytes, MIME, SHA-256 and format signature before creating DRAFT media. See [MEDIA_STORAGE.md](./docs/MEDIA_STORAGE.md) for R2 setup, server-only variables, CORS, approved delivery and scoped cleanup. Apply the additive media migration on a verified target before using the updated media queries. Live storage is not configured or verified by the automated suite; tests use a fake object provider, a separate guarded MariaDB schema and mocked browser storage requests.
+
 ## UI stack (Prompt 16)
 
 The existing Next.js web app uses Tailwind CSS 4 with project-owned shadcn/ui source configured by `apps/web/components.json` and the explicit Radix preset. Shared controls live in `apps/web/src/components/ui/`; `@/lib/utils` provides `cn`. Lucide React is the functional icon family used across landing, auth, learner, Learning and Admin routes. Add only feature-justified components with `pnpm dlx shadcn@latest add <component> -c apps/web`; do not scaffold another app or copy the full catalog.
