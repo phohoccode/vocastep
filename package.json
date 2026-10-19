@@ -8,6 +8,11 @@
     "pnpm": "10.34.5"
   },
   "scripts": {
+    "e2e:local:prepare": "node apps/api/scripts/local-e2e.cjs prepare",
+    "e2e:local:status": "node apps/api/scripts/local-e2e.cjs status",
+    "e2e:local:up": "node apps/api/scripts/local-e2e.cjs api",
+    "e2e:local:web": "node apps/api/scripts/local-e2e.cjs web",
+    "e2e:local:smoke": "node apps/api/scripts/local-e2e.cjs smoke",
     "media:smoke:r2": "pnpm --filter @vocastep/api media:smoke:r2",
     "dev": "pnpm --parallel --filter @vocastep/web --filter @vocastep/api dev",
     "dev:web": "pnpm --filter @vocastep/web dev",

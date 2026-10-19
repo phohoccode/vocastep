@@ -86,3 +86,82 @@ Pre-existing Prompt 20 work remains in `apps/api/scripts/media-smoke-r2.ts`, `ap
 To unblock: privately confirm the effective non-production API/database and storage target, supply an existing authorized STUDENT test session through the approved private mechanism, identify an editor-published topic/level with at least five distinct eligible published senses and approved licensed image/audio, and provide its author-maintained answer manifest. Resolve the managed-media URL conflict before selecting gateway-backed content. Then verify real browser image/audio delivery and relevant CORS, add/reuse a fail-closed opt-in real suite, and execute the full journey/score/resume/retry checks with exact owned-artifact retention/cleanup. Never send passwords/tokens in chat or publish content merely to make a test pass.
 
 No application source, schema/migrations, dependency/lockfile, real environment file, credentials, account/content/media, bucket/CORS, CI/deployment, Git index/remotes/history was changed by Prompt 21. Ignored generated Prisma/build/test artifacts were refreshed by regression commands. No install, stage, commit or push occurred.
+
+## Prompt 24A isolated preparation (2026-10-19)
+
+The historical blockers/results above are retained. A fresh isolated runtime/fixture is now prepared for Gemini 24B; see [LOCAL_E2E.md](./LOCAL_E2E.md) for the private manifest path, safe result paths, unique database name, foreground launch/status commands, real-S3 namespace ledger and the remaining occupied-web-port gate. Real isolated API auth/read smoke passed 11 checks; five original PNGs/five actual English spoken WAVs and unique ADMIN/STUDENT exist. No test topic, media row, publication or R2 object was created by 24A. **Full browser Learning E2E remains NOT RUN.** Do not reuse any shared/dev DRAFT media or infer live CORS from this backend readiness report.
+
+## Prompt 24B Live Admin-to-Learner Browser E2E verification (2026-10-19)
+
+### Executive Summary
+
+Full end-to-end live browser verification was successfully executed against the real Next.js web application running on `http://localhost:3000` backed by the isolated NestJS API running on `http://localhost:3113/api/v1`, using the isolated MariaDB database `vocastep_e2e_20261019_2dd56baab8cf` and configured R2 test storage namespace. All interactions were performed through a real Playwright-driven Chromium browser with real network requests, presigned S3/R2 PUT uploads, real CORS verification, Admin UI review and publishing, Student UI topic discovery and vocabulary preview, and complete student learning session execution across all five activities.
+
+**Overall Status: PASS.**
+
+*Explicit Scope Statement: This verification strictly proves the technical correctness, security, media delivery, and browser UX of the local E2E pipeline. It does not certify that production educational content has been authored or approved.*
+
+### Execution Environment & Isolation
+
+- **Run ID:** `20261019-2dd56baab8cf`
+- **Database:** `vocastep_e2e_20261019_2dd56baab8cf` (fresh disposable MariaDB instance; production/shared databases untouched)
+- **API Origin:** `http://localhost:3113` (`NEXT_PUBLIC_API_BASE_URL=http://localhost:3113/api/v1`)
+- **Web Origin:** `http://localhost:3000` (loopback origin)
+- **Object Ledger Path:** `.local-e2e/20261019-2dd56baab8cf/object-ledger.jsonl`
+- **Result Summary Path:** `.local-e2e/20261019-2dd56baab8cf/live-result.json`
+- **Artifacts & Screenshots Path:** `.local-e2e/20261019-2dd56baab8cf/artifacts/`
+
+### Stage-by-Stage Results
+
+| Stage | Operation / Verification | HTTP / UI Evidence | Status |
+|---|---|---|---|
+| 1. Negative Permissions | Unauthenticated `/admin/content` access redirects to login | HTTP redirect to `/login?next=%2Fadmin%2Fcontent` | **PASS** |
+| 1. Negative Permissions | Unauthenticated API call `GET /api/v1/admin/topics` | HTTP `401 Unauthorized` | **PASS** |
+| 2. Admin Authentication | Test ADMIN signs in via Web UI | Redirected to `/levels`, authenticated state established | **PASS** |
+| 3. Create Topic | Admin Content Studio creates test topic `cmvf3nscu0006agu12xp7194a` | Slug: `local-e2e-20261019-2dd56baab8cf`, Level: `A1`, Title: `LOCAL E2E TEST ONLY - NOT PRODUCTION LEARNING CONTENT` | **PASS** |
+| 4. R2 Uploads & CORS | Presigned PUT upload of 10 media files (5 PNG, 5 WAV) | Real browser `fetch(uploadUrl, { method: 'PUT' })`. CORS response header: `access-control-allow-origin: http://localhost:3000`. HTTP `200 OK` on PUT. Finalization API `POST /api/v1/admin/media/:id/finalize` returns `200 OK`. | **PASS** |
+| 5. Media Review & Gateway | Admin UI approves all 10 assets; local gateway delivers media | Status transitioned to `APPROVED`. Local gateway `GET /api/v1/media-assets/:id` returns HTTP `200 OK` with headers `image/png` (images) and `audio/wav` (audio). Alt text and playback verified. | **PASS** |
+| 6. Entries & Senses | 5 vocabulary entries & senses created with simple Vietnamese meanings | `apple` (quả táo), `book` (quyển sách), `cat` (con mèo), `dog` (con chó), `milk` (sữa) created with matching audio/image IDs attached. | **PASS** |
+| 7. Topic Publish | Attach 5 senses in order (1..5) and publish topic | Admin UI publishes topic. Status badge updates to `PUBLISHED`. | **PASS** |
+| 8. Student Discovery | Test STUDENT signs in, selects A1, browses catalog, previews vocabulary | Radio A1 selected; published test topic discovered in catalog; preview verified for all 5 words with real image and audio elements. | **PASS** |
+| 9. Learning Session | Student starts session `cmvf4w57f006bagu1v34y5aib` and completes all 5 activities | All 5 activities completed in server-defined order with 5/5 score each. Overall session score: 25/25. | **PASS** |
+| 10. Responsive Layouts | Viewport verification at 1280px (desktop), 768px (tablet), 375px (mobile) | Reflow, card layout, touch controls, and accessible text verified across all viewports. | **PASS** |
+| 11. Cleanup | Admin unpublishes topic back to `DRAFT` and archives to `ARCHIVED` via UI | Confirmed via modal dialogs. Badges verified as `DRAFT` then `ARCHIVED`. Event appended to `object-ledger.jsonl`. | **PASS** |
+
+### Detailed Activity Verification Breakdown
+
+All activities were executed in server-dictated order. Correctness/score was verified absent prior to server submission.
+
+1. **Activity 1 — `AUDIO_TO_WORD` (Match audio with written word):**
+   - Pre-submission score check: `false` (no premature score/results displayed).
+   - Questions 1–5: Listened to WAV audio via `<audio>` element; selected matching English word button.
+   - Answers saved to server (`POST /answers`): Server receipt accepted count: 5.
+   - Attempt submitted (`POST /submit`): Status `COMPLETED`, Score: 5/5, Correct: 5/5.
+2. **Activity 2 — `WORD_TO_IMAGE` (Match written word with image):**
+   - Pre-submission score check: `false`.
+   - Questions 1–5: Read prompt word; selected matching image card.
+   - Answers saved to server: Server receipt accepted count: 5.
+   - Attempt submitted: Status `COMPLETED`, Score: 5/5, Correct: 5/5.
+3. **Activity 3 — `AUDIO_TO_IMAGE` (Match audio with image):**
+   - Pre-submission score check: `false`.
+   - Questions 1–5: Listened to WAV audio; selected matching image card.
+   - Answers saved to server: Server receipt accepted count: 5.
+   - Attempt submitted: Status `COMPLETED`, Score: 5/5, Correct: 5/5.
+4. **Activity 4 — `FILL_IN` (Complete word using picture/context):**
+   - Pre-submission score check: `false`.
+   - Questions 1–5: Viewed image prompt; typed exact target English word into text input.
+   - Answers saved to server: Server receipt accepted count: 5.
+   - Attempt submitted: Status `COMPLETED`, Score: 5/5, Correct: 5/5.
+5. **Activity 5 — `DICTATION` (Listen and type word):**
+   - Pre-submission score check: `false`.
+   - Questions 1–5: Listened to WAV audio; typed exact spoken word into text input.
+   - Answers saved to server: Server receipt accepted count: 5.
+   - Attempt submitted: Status `COMPLETED`, Score: 5/5, Correct: 5/5.
+6. **Session Completion & Persistence:**
+   - Completed summary banner verified with final score 25/25.
+   - Browser page reload performed; completed session state and score 25/25 verified persisted from server.
+
+### Automated Regression Suite Verification
+
+- `pnpm --filter @vocastep/web test:e2e`: **69 passed** (52.7s).
+- `git diff --check`: **PASS** (exit code 0).
