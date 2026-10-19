@@ -262,6 +262,65 @@ describe('Admin upload HTTP contracts (fake storage, no DB)', () => {
       storage.fail = false;
     }
   });
+  it('approves and serves an extensionless local dev gateway without exposing the object key', async () => {
+    const settings = app.get<ConfigService<Environment, true>>(ConfigService);
+    const previousMode = settings.get('NODE_ENV', { infer: true });
+    const previousMedia = settings.get('MEDIA', { infer: true });
+    const base = 'http://localhost:3001/api/v1/media-assets';
+    settings.set('NODE_ENV', 'development');
+    settings.set('MEDIA', { ...previousMedia!, publicBaseUrl: base });
+    try {
+      const intentResponse = await send('post', 'intents', tokens.ADMIN)
+        .send(input())
+        .expect(201);
+      const intent = repository.intents.get(body(intentResponse).data.id)!;
+      storage.objects.set(intent.pendingKey, {
+        data: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]),
+        mime: 'image/png',
+      });
+      await send('post', `intents/${intent.id}/finalize`, tokens.ADMIN)
+        .send({})
+        .expect(200);
+      const approved = await request(app.getHttpServer())
+        .post(`/api/v1/admin/media-assets/${intent.assetId}/approve`)
+        .set('Origin', config.WEB_ORIGIN)
+        .set('Authorization', `Bearer ${tokens.ADMIN}`)
+        .send({})
+        .expect(200);
+      expect(body(approved).data.publicUrl).toBe(`${base}/${intent.assetId}`);
+      // Select this exact asset as cover; never return storage metadata publicly.
+      const previous = [...repository.assets.entries()];
+      repository.assets.clear();
+      repository.assets.set(
+        intent.assetId,
+        previous.find(([id]) => id === intent.assetId)![1],
+      );
+      try {
+        const preview = await request(app.getHttpServer())
+          .get('/api/v1/topics/fixture-topic')
+          .expect(200);
+        expect(preview.body as unknown).toMatchObject({
+          data: { cover: { url: `${base}/${intent.assetId}` } },
+        });
+        expect(JSON.stringify(preview.body)).not.toContain('storageProvider');
+        expect(JSON.stringify(preview.body)).not.toContain(intent.verifiedKey);
+      } finally {
+        repository.assets.clear();
+        for (const [id, asset] of previous) repository.assets.set(id, asset);
+      }
+      const response = await request(app.getHttpServer())
+        .get(`/api/v1/media-assets/${intent.assetId}`)
+        .expect(200);
+      expect(response.headers['content-type']).toContain('image/png');
+      expect(response.body as unknown).toEqual(
+        storage.objects.get(intent.verifiedKey)!.data,
+      );
+      expect(intent.verifiedKey).not.toContain('.');
+    } finally {
+      settings.set('NODE_ENV', previousMode);
+      settings.set('MEDIA', previousMedia);
+    }
+  });
   it('missing optional storage leaves health available and fails uploads closed', async () => {
     const configService =
       app.get<ConfigService<Environment, true>>(ConfigService);

@@ -4,6 +4,8 @@ import type { CefrLevel, Prisma } from '../generated/prisma/client';
 import type { PaginationDto, TopicQueryDto } from './content.dto';
 
 export const publicMediaSelect = {
+  id: true,
+  storageProvider: true,
   type: true,
   status: true,
   publicUrl: true,

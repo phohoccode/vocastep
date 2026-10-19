@@ -1,3 +1,5 @@
+import { mediaGatewayBase } from './media-url';
+
 export interface MediaSettings {
   endpoint: string;
   region: string;
@@ -75,15 +77,25 @@ export function mediaSettings(
   const region = text('MEDIA_STORAGE_REGION');
   if (!/^[a-z0-9-]{1,64}$/.test(region))
     throw new Error('MEDIA_STORAGE_REGION is invalid');
+  let publicBaseUrl: string | undefined;
+  if (input.MEDIA_PUBLIC_BASE_URL !== undefined) {
+    const normalized = mediaGatewayBase(
+      text('MEDIA_PUBLIC_BASE_URL'),
+      typeof input.NODE_ENV === 'string' ? input.NODE_ENV : 'development',
+    );
+    if (!normalized)
+      throw new Error(
+        'MEDIA_PUBLIC_BASE_URL must be an HTTPS API gateway ending /api/v1/media-assets; development also permits HTTP on localhost, 127.0.0.1 or [::1], without credentials, query or fragment',
+      );
+    publicBaseUrl = normalized;
+  }
   return {
     endpoint: https('MEDIA_STORAGE_ENDPOINT'),
     region,
     bucket,
     accessKeyId: text('MEDIA_STORAGE_ACCESS_KEY_ID'),
     secretAccessKey: text('MEDIA_STORAGE_SECRET_ACCESS_KEY'),
-    ...(input.MEDIA_PUBLIC_BASE_URL
-      ? { publicBaseUrl: https('MEDIA_PUBLIC_BASE_URL') }
-      : {}),
+    ...(publicBaseUrl ? { publicBaseUrl } : {}),
     uploadSeconds: bounded('MEDIA_UPLOAD_TTL_SECONDS', 300, 60, 900),
     imageBytes: bounded('MEDIA_MAX_IMAGE_BYTES', 5242880, 1024, 10485760),
     audioBytes: bounded('MEDIA_MAX_AUDIO_BYTES', 26214400, 1024, 52428800),

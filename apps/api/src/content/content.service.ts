@@ -2,7 +2,11 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { Environment } from '../config/environment';
+import { browserMediaUrl, mediaGatewayUrl } from '../config/media-url';
 import type { CefrLevel } from '../generated/prisma/enums';
 import { ResponsePayload } from '../common/http/api-response';
 import { levelMetadata } from './cefr.catalog';
@@ -19,6 +23,7 @@ export function requireMatchingLevel(topic: CefrLevel, sense: CefrLevel): void {
 export function approvedMedia(
   media: MediaRecord | null,
   expected: 'IMAGE' | 'AUDIO',
+  config?: Pick<Environment, 'NODE_ENV' | 'MEDIA'>,
 ) {
   if (
     !media ||
@@ -28,20 +33,13 @@ export function approvedMedia(
     (expected === 'IMAGE' && !media.altText?.trim())
   )
     return null;
-  let url: URL;
-  try {
-    url = new URL(media.publicUrl);
-  } catch {
-    return null;
-  }
-  if (
-    url.protocol !== 'https:' ||
-    url.username ||
-    url.password ||
-    url.search ||
-    url.hash
-  )
-    return null;
+  const gateway =
+    media.storageProvider === 's3' &&
+    media.publicUrl ===
+      mediaGatewayUrl(config?.MEDIA?.publicBaseUrl, media.id, config?.NODE_ENV)
+      ? config?.MEDIA?.publicBaseUrl
+      : undefined;
+  if (!browserMediaUrl(media.publicUrl, config?.NODE_ENV, gateway)) return null;
   return {
     type: media.type,
     url: media.publicUrl,
@@ -60,24 +58,38 @@ const metadata = (query: PaginationDto, total: number) => ({
   total,
   totalPages: Math.ceil(total / query.limit),
 });
-const publicTopic = (topic: TopicRecord) => ({
+const publicTopic = (
+  topic: TopicRecord,
+  config?: Pick<Environment, 'NODE_ENV' | 'MEDIA'>,
+) => ({
   id: topic.id,
   slug: topic.slug,
   title: topic.title,
   description: topic.description,
   level: levelMetadata(topic.cefrLevel),
   publishedAt: topic.publishedAt,
-  cover: approvedMedia(topic.coverMedia, 'IMAGE'),
+  cover: approvedMedia(topic.coverMedia, 'IMAGE', config),
 });
 
 @Injectable()
 export class ContentService {
-  constructor(private readonly repository: ContentRepository) {}
+  constructor(
+    private readonly repository: ContentRepository,
+    @Optional() private readonly config?: ConfigService<Environment, true>,
+  ) {}
+
+  private mediaConfig(): Pick<Environment, 'NODE_ENV' | 'MEDIA'> | undefined {
+    if (!this.config) return undefined;
+    return {
+      NODE_ENV: this.config.get('NODE_ENV', { infer: true }),
+      MEDIA: this.config.get('MEDIA', { infer: true }),
+    };
+  }
 
   async list(query: TopicQueryDto) {
     const result = await this.repository.list(query);
     return new ResponsePayload(
-      result.topics.map(publicTopic),
+      result.topics.map((topic) => publicTopic(topic, this.mediaConfig())),
       metadata(query, result.total),
     );
   }
@@ -91,7 +103,7 @@ export class ContentService {
   async detail(slug: string) {
     const topic = await this.published(slug);
     return {
-      ...publicTopic(topic),
+      ...publicTopic(topic, this.mediaConfig()),
       vocabularyCount: await this.repository.countVocabulary(
         topic.id,
         topic.cefrLevel,
@@ -122,8 +134,12 @@ export class ContentService {
           senseLevel: levelMetadata(sense.cefrLevel),
           displayOrder,
           note,
-          image: approvedMedia(sense.imageMedia, 'IMAGE'),
-          audio: approvedMedia(sense.entry.pronunciationAudio, 'AUDIO'),
+          image: approvedMedia(sense.imageMedia, 'IMAGE', this.mediaConfig()),
+          audio: approvedMedia(
+            sense.entry.pronunciationAudio,
+            'AUDIO',
+            this.mediaConfig(),
+          ),
         };
       },
     );

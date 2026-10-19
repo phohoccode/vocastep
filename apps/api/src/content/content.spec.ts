@@ -4,6 +4,8 @@ import { approvedMedia, requireMatchingLevel } from './content.service';
 import type { MediaRecord } from './content.repository';
 
 const image: MediaRecord = {
+  id: 'a'.repeat(30),
+  storageProvider: null,
   type: 'IMAGE',
   status: 'APPROVED',
   publicUrl: 'https://media.example.test/apple.png',

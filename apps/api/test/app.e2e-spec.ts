@@ -5,6 +5,8 @@ import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
 import { configureApp } from '../src/config/configure-app';
 import { validateEnvironment } from '../src/config/environment';
+import { ConfigService } from '@nestjs/config';
+import { configureSwagger } from '../src/config/swagger';
 
 describe('Health API (e2e)', () => {
   let app: INestApplication<App>;
@@ -49,6 +51,36 @@ describe('Health API (e2e)', () => {
     );
     expect(response.headers['access-control-allow-origin']).not.toBe('*');
   });
+
+  it.each(['development', 'production'] as const)(
+    'keeps Swagger defaults and health independent of storage in %s',
+    async (mode) => {
+      const environment = validateEnvironment({
+        NODE_ENV: mode,
+        ...(mode === 'production'
+          ? { WEB_ORIGIN: 'https://web.example.invalid' }
+          : {}),
+      });
+      const module = await Test.createTestingModule({ imports: [AppModule] })
+        .overrideProvider(ConfigService)
+        .useValue(new ConfigService(environment))
+        .compile();
+      const instance = module.createNestApplication<INestApplication<App>>();
+      configureApp(instance, environment);
+      configureSwagger(instance, environment);
+      await instance.init();
+      try {
+        await request(instance.getHttpServer())
+          .get('/api/v1/health')
+          .expect(200);
+        await request(instance.getHttpServer())
+          .get('/api/docs-json')
+          .expect(mode === 'development' ? 200 : 404);
+      } finally {
+        await instance.close();
+      }
+    },
+  );
 
   afterAll(async () => {
     await app.close();

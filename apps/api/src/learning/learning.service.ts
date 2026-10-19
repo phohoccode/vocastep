@@ -3,7 +3,10 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { Environment } from '../config/environment';
 import { PublicationService } from '../admin/publication.service';
 import type { LearningActivityType } from '../generated/prisma/enums';
 import type { AnswerInputDto, CreateLearningSessionDto } from './learning.dto';
@@ -35,7 +38,17 @@ export class LearningService {
   constructor(
     private readonly repository: LearningRepository,
     private readonly publication: PublicationService,
+    @Optional() private readonly config?: ConfigService<Environment, true>,
   ) {}
+
+  private snapshot(topic: Parameters<typeof contentSnapshot>[0]) {
+    return contentSnapshot(
+      topic,
+      this.publication,
+      this.config?.get('MEDIA', { infer: true })?.publicBaseUrl,
+      this.config?.get('NODE_ENV', { infer: true }),
+    );
+  }
 
   private async currentContent(
     unit: LearningStore,
@@ -44,7 +57,7 @@ export class LearningService {
     const snapshot = readSnapshot(session.contentSnapshot);
     const topic = await unit.topic(snapshot.slug);
     if (!topic) throw new ConflictException();
-    const current = contentSnapshot(topic, this.publication);
+    const current = this.snapshot(topic);
     if (JSON.stringify(current) !== JSON.stringify(snapshot))
       throw new ConflictException();
     return snapshot;
@@ -173,7 +186,7 @@ export class LearningService {
       const topic = needed(await unit.topic(input.topicSlug));
       if (input.targetLevel && input.targetLevel !== topic.cefrLevel)
         throw new BadRequestException();
-      const snapshot = contentSnapshot(topic, this.publication);
+      const snapshot = this.snapshot(topic);
       const activeKey = `${userId}:${topic.id}`;
       const existing = await unit.activeSession(activeKey);
       if (existing) {

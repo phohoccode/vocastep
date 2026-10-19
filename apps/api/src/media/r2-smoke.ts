@@ -50,6 +50,121 @@ export function smokeSettings(input: Record<string, unknown>): {
 export interface SmokeResult {
   status: 'PASS' | 'FAIL';
   cleanup: 'PASS' | 'FAIL' | 'NOT_NEEDED';
+  operations?: string[];
+  diagnostics?: SmokeDiagnostic[];
+}
+interface SmokeDiagnostic {
+  operation: string;
+  errorClass: string;
+  httpStatus?: number;
+  code: string;
+  summary: string;
+}
+const safeCodes: Record<string, string> = {
+  InvalidArgument: 'Storage rejected a request argument.',
+  InvalidRequest: 'Storage rejected the request form.',
+  MissingAuthenticationToken: 'Storage requires authentication.',
+  AuthorizationQueryParametersError:
+    'Storage rejected authentication query parameters.',
+  AccessDenied:
+    'Storage authorization denied; verify bucket scope and object permissions.',
+  InvalidAccessKeyId: 'Storage rejected the S3 access-key identity.',
+  SignatureDoesNotMatch:
+    'Storage rejected the signature; verify S3 credentials, endpoint and clock.',
+  RequestTimeTooSkewed: 'Storage rejected the request clock.',
+  ExpiredToken: 'Storage rejected expired credentials.',
+  NoSuchBucket:
+    'Configured bucket was not found or is unavailable to this identity.',
+  NoSuchKey: 'The exact test object was not found.',
+  PreconditionFailed:
+    'Conditional PUT collision; existing object was not deleted.',
+  ENOTFOUND: 'DNS lookup failed.',
+  EAI_AGAIN: 'DNS lookup temporarily failed.',
+  ECONNREFUSED: 'Network connection refused.',
+  ECONNRESET: 'Network connection reset.',
+  ETIMEDOUT: 'Network request timed out.',
+  CERT_HAS_EXPIRED: 'TLS certificate expired.',
+  UNABLE_TO_VERIFY_LEAF_SIGNATURE: 'TLS certificate verification failed.',
+};
+function diagnostic(operation: string, error: unknown): SmokeDiagnostic {
+  const e = error && typeof error === 'object' ? error : {};
+  const field = (v: object, key: string): unknown =>
+    key in v ? (v as Record<string, unknown>)[key] : undefined;
+  const cause = field(e, 'cause');
+  const code = [
+    field(e, 'Code'),
+    field(e, 'name'),
+    field(e, 'code'),
+    cause && typeof cause === 'object' ? field(cause, 'code') : undefined,
+  ].find(
+    (value): value is string =>
+      typeof value === 'string' && Object.hasOwn(safeCodes, value),
+  );
+  const metadata = field(e, '$metadata');
+  const status =
+    metadata && typeof metadata === 'object'
+      ? field(metadata, 'httpStatusCode')
+      : undefined;
+  return {
+    operation,
+    errorClass:
+      field(e, 'name') === 'StorageHttpError'
+        ? 'StorageHttpError'
+        : field(e, 'name') === 'TimeoutError'
+          ? 'TimeoutError'
+          : code
+            ? code
+            : 'RedactedError',
+    ...(typeof status === 'number' &&
+    Number.isInteger(status) &&
+    status >= 100 &&
+    status <= 599
+      ? { httpStatus: status }
+      : {}),
+    code: code ?? 'UNCLASSIFIED',
+    summary: code
+      ? safeCodes[code]
+      : 'Operation failed; private provider details suppressed.',
+  };
+}
+/** Read only a bounded error body; retain only allowlisted provider codes. */
+async function httpFailure(
+  response: Response,
+): Promise<Error & { missingAuthorization: boolean }> {
+  let code: string | undefined;
+  let missingAuthorization = false;
+  const reader = response.body?.getReader();
+  if (reader) {
+    try {
+      const chunks: Uint8Array[] = [];
+      let length = 0;
+      while (length < 4096) {
+        const part = await reader.read();
+        if (part.done) break;
+        chunks.push(part.value.subarray(0, 4096 - length));
+        length += part.value.length;
+      }
+      const body = Buffer.concat(chunks).toString('utf8');
+      const candidate = body.match(/<Code>([A-Za-z]+)<\/Code>/)?.[1];
+      if (candidate && Object.hasOwn(safeCodes, candidate)) code = candidate;
+      // R2's unsigned S3 endpoint returns this specific authentication error.
+      // A generic HTTP 400 is not evidence of private-object denial.
+      missingAuthorization =
+        response.status === 400 &&
+        code === 'InvalidArgument' &&
+        /<Message>Authorization<\/Message>/.test(body);
+    } catch {
+      /* Error text and signed request material are never retained. */
+    } finally {
+      await reader.cancel().catch(() => undefined);
+    }
+  }
+  return Object.assign(new Error('Storage HTTP operation failed.'), {
+    name: 'StorageHttpError',
+    Code: code,
+    missingAuthorization,
+    $metadata: { httpStatusCode: response.status },
+  });
 }
 /** Storage only. No app repository, authentication, database or editorial writes. */
 export async function runR2Smoke(
@@ -70,7 +185,13 @@ export async function runR2Smoke(
   );
   const sha256 = createHash('sha256').update(data).digest('hex');
   let attempted = false;
-  const result: SmokeResult = { status: 'FAIL', cleanup: 'NOT_NEEDED' };
+  const result: SmokeResult = {
+    status: 'FAIL',
+    cleanup: 'NOT_NEEDED',
+    operations: [],
+    diagnostics: [],
+  };
+  let operation = 'SIGN_PUT';
   try {
     const put = await getSignedUrl(
       client,
@@ -93,6 +214,7 @@ export async function runR2Smoke(
     );
     // Record the exact random key before PUT: timeouts can still have stored bytes.
     attempted = true;
+    operation = 'PUT';
     const uploaded = await request(put, {
       method: 'PUT',
       body: new Uint8Array(data),
@@ -105,9 +227,11 @@ export async function runR2Smoke(
         'If-None-Match': '*',
       },
     });
-    await uploaded.body?.cancel();
     if (uploaded.status === 412) attempted = false; // Never delete a pre-existing collision.
-    if (!uploaded.ok) throw new Error();
+    if (!uploaded.ok) throw await httpFailure(uploaded);
+    await uploaded.body?.cancel();
+    result.operations!.push('PUT');
+    operation = 'HEAD';
     const head = await client.send(new HeadObjectCommand(object));
     if (
       head.ContentLength !== data.length ||
@@ -115,24 +239,18 @@ export async function runR2Smoke(
       head.Metadata?.sha256 !== sha256
     )
       throw new Error();
+    result.operations!.push('HEAD_METADATA');
+    operation = 'SIGN_GET';
     const signed = await getSignedUrl(client, new GetObjectCommand(object), {
       expiresIn: 60,
     });
-    const publicUrl = new URL(signed);
-    publicUrl.search = '';
-    const anonymous = await request(publicUrl, {
-      redirect: 'manual',
-      signal: AbortSignal.timeout(15000),
-    });
-    await anonymous.body?.cancel();
-    if (![401, 403, 404].includes(anonymous.status)) throw new Error();
+    operation = 'SIGNED_GET';
     const downloaded = await request(signed, {
       redirect: 'manual',
       signal: AbortSignal.timeout(15000),
     });
     if (!downloaded.ok || !downloaded.body) {
-      await downloaded.body?.cancel();
-      throw new Error();
+      throw await httpFailure(downloaded);
     }
     const reader = downloaded.body.getReader();
     const chunks: Buffer[] = [];
@@ -149,15 +267,33 @@ export async function runR2Smoke(
       await reader.cancel();
     }
     if (!Buffer.concat(chunks).equals(data)) throw new Error();
+    result.operations!.push('SIGNED_GET_BYTES');
+    const publicUrl = new URL(signed);
+    publicUrl.search = '';
+    operation = 'UNSIGNED_GET';
+    const anonymous = await request(publicUrl, {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(15000),
+    });
+    if (![401, 403, 404].includes(anonymous.status)) {
+      const failure = await httpFailure(anonymous);
+      if (!failure.missingAuthorization) throw failure;
+      result.operations!.push('UNSIGNED_GET_DENIED_400_AUTHORIZATION');
+    } else {
+      await anonymous.body?.cancel();
+      result.operations!.push('UNSIGNED_GET_DENIED');
+    }
     result.status = 'PASS';
-  } catch {
+  } catch (error) {
     // Never propagate provider errors, URLs, credentials or response bodies.
     result.status = 'FAIL';
+    result.diagnostics!.push(diagnostic(operation, error));
   } finally {
     if (attempted) {
       result.cleanup = 'FAIL';
       try {
         await client.send(new DeleteObjectCommand(object));
+        result.operations!.push('DELETE_EXACT_KEY');
         try {
           await client.send(new HeadObjectCommand(object));
         } catch (error) {
@@ -167,11 +303,13 @@ export async function runR2Smoke(
             '$metadata' in error &&
             (error.$metadata as { httpStatusCode?: number }).httpStatusCode ===
               404
-          )
+          ) {
             result.cleanup = 'PASS';
+            result.operations!.push('HEAD_404');
+          } else result.diagnostics!.push(diagnostic('CLEANUP_HEAD', error));
         }
-      } catch {
-        /* The explicit cleanup FAIL is retained. */
+      } catch (error) {
+        result.diagnostics!.push(diagnostic('CLEANUP_DELETE', error));
       }
       if (result.cleanup !== 'PASS') result.status = 'FAIL';
     }

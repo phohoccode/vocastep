@@ -1,4 +1,5 @@
 import type { LearningActivityType, LearningAttempt } from './types';
+import { browserMediaUrl } from './media-url';
 
 export const activityLabels: Record<LearningActivityType, string> = {
   AUDIO_TO_WORD: 'Nghe và ghép từ',
@@ -29,16 +30,5 @@ export function pendingAnswers(
 }
 
 export function safeLearningMedia(url: string): string | null {
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === 'https:' &&
-      !parsed.username &&
-      !parsed.password &&
-      !parsed.search &&
-      !parsed.hash
-      ? parsed.href
-      : null;
-  } catch {
-    return null;
-  }
+  return browserMediaUrl(url);
 }

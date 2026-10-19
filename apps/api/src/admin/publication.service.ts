@@ -1,4 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { Environment } from '../config/environment';
+import { browserMediaUrl, mediaGatewayUrl } from '../config/media-url';
 import type { Prisma, MediaAsset } from '../generated/prisma/client';
 import type { FieldValidationError } from '../common/http/api-response';
 import { issue } from './content-errors';
@@ -44,6 +47,9 @@ const meaningful = (value: string | null | undefined) => Boolean(value?.trim());
 
 @Injectable()
 export class PublicationService {
+  constructor(
+    @Optional() private readonly config?: ConfigService<Environment, true>,
+  ) {}
   mediaIssues(
     media: MediaAsset,
     field = 'media',
@@ -61,11 +67,22 @@ export class PublicationService {
         'reviewRequired',
         'An administrator must explicitly approve this asset.',
       );
-    if (!usablePublicUrl(media.publicUrl))
+    const mode = this.config?.get('NODE_ENV', { infer: true });
+    const base = this.config?.get('MEDIA', { infer: true })?.publicBaseUrl;
+    if (
+      !browserMediaUrl(
+        media.publicUrl,
+        mode,
+        media.storageProvider === 's3' &&
+          media.publicUrl === mediaGatewayUrl(base, media.id, mode)
+          ? base
+          : undefined,
+      )
+    )
       add(
         'publicUrl',
         'publicUrlRequired',
-        'Provide a public HTTPS URL without credentials, query or fragment.',
+        'Provide an HTTPS media URL or the configured development loopback gateway, without credentials, query or fragment.',
       );
     for (const key of ['source', 'attribution', 'license'] as const)
       if (!meaningful(media[key]))

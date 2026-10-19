@@ -2,26 +2,20 @@
 
 import { useState } from 'react';
 import type { PublicMedia } from '@/lib/types';
+import { browserMediaUrl } from '@/lib/media-url';
 import { Image as ImageIcon, VolumeX } from 'lucide-react';
 
 export function approvedMediaUrl(
   media: PublicMedia | null,
   type: PublicMedia['type'],
 ): string | null {
-  if (!media || media.type !== type) return null;
-  try {
-    const url = new URL(media.url);
-    return url.protocol === 'https:' &&
-      !url.username &&
-      !url.password &&
-      !url.search &&
-      !url.hash &&
-      (type !== 'IMAGE' || !!media.altText?.trim())
-      ? url.href
-      : null;
-  } catch {
+  if (
+    !media ||
+    media.type !== type ||
+    (type === 'IMAGE' && !media.altText?.trim())
+  )
     return null;
-  }
+  return browserMediaUrl(media.url);
 }
 
 export function MediaImage({

@@ -81,6 +81,29 @@ export function learningTopic(): EditorialTopic {
   };
 }
 
+/** Synthetic managed metadata; never uploads, approves or publishes real data. */
+export function managedLearningTopic(
+  gatewayBaseUrl = 'https://api.example.test/api/v1/media-assets',
+): EditorialTopic {
+  const topic = learningTopic();
+  for (const { vocabularySense: sense } of topic.vocabulary) {
+    for (const asset of [sense.imageMedia!, sense.entry.pronunciationAudio!]) {
+      // Upload finalization explicitly reserves independent random 30-hex IDs;
+      // the schema's CUID default is not used for managed assets.
+      asset.id = randomBytes(15).toString('hex');
+      asset.publicUrl = `${gatewayBaseUrl}/${asset.id}`;
+      asset.storageProvider = 's3';
+      asset.storageKey = `vocastep-media/verified/${randomBytes(32).toString('hex')}`;
+      asset.storageScope = randomBytes(32).toString('hex');
+      asset.sha256 = randomBytes(32).toString('hex');
+      asset.byteSize = 128;
+    }
+    sense.imageMediaId = sense.imageMedia!.id;
+    sense.entry.pronunciationAudioId = sense.entry.pronunciationAudio!.id;
+  }
+  return topic;
+}
+
 /** Recursive assertion helper shared by offline HTTP and real DB HTTP checks. */
 export function assertNoAnswerMaterial(
   value: unknown,

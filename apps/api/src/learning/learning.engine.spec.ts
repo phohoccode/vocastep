@@ -1,3 +1,4 @@
+import type { MediaAsset } from '../generated/prisma/client';
 import { PublicationService } from '../admin/publication.service';
 import {
   ACTIVITY_ORDER,
@@ -11,9 +12,109 @@ import {
 import {
   assertNoAnswerMaterial,
   learningTopic,
+  managedLearningTopic,
 } from '../../test/support/learning-fixture';
 
 describe('learning generation and secrecy', () => {
+  const gateway = 'https://api.example.test/api/v1/media-assets';
+  it.each(ACTIVITY_ORDER)(
+    'accepts trusted extensionless managed media for %s without exposing metadata',
+    (type) => {
+      const snapshot = contentSnapshot(
+        managedLearningTopic(),
+        new PublicationService(),
+        gateway,
+      );
+      const generated = generateQuestions(snapshot, type);
+      expect(generated.questions).toHaveLength(5);
+      assertNoAnswerMaterial(
+        generated.questions.map((q) => readPrompt(q.prompt, type)),
+      );
+      expect(
+        JSON.stringify(generated.questions.map((q) => q.prompt)),
+      ).not.toContain('storageScope');
+    },
+  );
+  it.each([
+    (asset: MediaAsset) => {
+      asset.mimeType = 'audio/mpeg';
+    },
+    (asset: MediaAsset) => {
+      asset.mimeType = 'image/svg+xml';
+    },
+    (asset: MediaAsset) => {
+      asset.storageProvider = null;
+    },
+    (asset: MediaAsset) => {
+      asset.storageKey = 'vocastep-media/pending/' + 'a'.repeat(64);
+    },
+    (asset: MediaAsset) => {
+      asset.sha256 = null;
+    },
+    (asset: MediaAsset) => {
+      asset.reviewedById = null;
+    },
+    (asset: MediaAsset) => {
+      asset.publicUrl = asset.publicUrl!.replace(
+        'api.example.test',
+        'other.example.test',
+      );
+    },
+    (asset: MediaAsset) => {
+      asset.publicUrl += '?private=material';
+    },
+    (asset: MediaAsset) => {
+      asset.id = 'c' + 'a'.repeat(24);
+      asset.publicUrl = `${gateway}/${asset.id}`;
+    },
+  ])('rejects untrusted extensionless media metadata (%#)', (mutate) => {
+    const topic = managedLearningTopic();
+    mutate(topic.vocabulary[0].vocabularySense.imageMedia!);
+    expect(() =>
+      contentSnapshot(topic, new PublicationService(), gateway),
+    ).toThrow();
+  });
+  it('requires the configured API gateway and keeps external/lexical/prefix rules', () => {
+    const topic = managedLearningTopic();
+    expect(() => contentSnapshot(topic, new PublicationService())).toThrow();
+    expect(() =>
+      contentSnapshot(
+        topic,
+        new PublicationService(),
+        'https://other.example.test/api/v1/media-assets',
+      ),
+    ).toThrow();
+    expect(
+      safeGameUrl(
+        topic.vocabulary[0].vocabularySense.imageMedia!.publicUrl!,
+        [],
+      ),
+    ).toBe(false);
+    const paired = topic.vocabulary[1].vocabularySense.imageMedia!;
+    paired.id =
+      topic.vocabulary[0].vocabularySense.imageMedia!.id.slice(0, 8) +
+      paired.id.slice(8);
+    paired.publicUrl = `${gateway}/${paired.id}`;
+    expect(() =>
+      contentSnapshot(topic, new PublicationService(), gateway),
+    ).toThrow();
+    const lexicalGateway = 'https://zebra.example.test/api/v1/media-assets';
+    expect(() =>
+      contentSnapshot(
+        managedLearningTopic(lexicalGateway),
+        new PublicationService(),
+        lexicalGateway,
+      ),
+    ).toThrow();
+    const bucketBase = 'https://storage.example.test';
+    expect(() =>
+      contentSnapshot(
+        managedLearningTopic(bucketBase),
+        new PublicationService(),
+        bucketBase,
+      ),
+    ).toThrow();
+  });
   it('fixes the five-type order and shuffles without losing content', () => {
     expect(ACTIVITY_ORDER).toEqual([
       'AUDIO_TO_WORD',

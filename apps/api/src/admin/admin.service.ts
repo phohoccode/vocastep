@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Environment } from '../config/environment';
+import { mediaGatewayUrl } from '../config/media-url';
 import { MediaService, storageScope } from '../media/media.service';
 import { mediaError } from '../media/media-error';
 import { ResponsePayload } from '../common/http/api-response';
@@ -554,7 +555,11 @@ export class AdminService {
         if (!s) mediaError('STORAGE_NOT_CONFIGURED', 503);
         if (media.storageScope !== storageScope(s))
           mediaError('UPLOAD_CONFLICT', 409);
-        publicUrl = s.publicBaseUrl ? `${s.publicBaseUrl}/${media.id}` : null;
+        publicUrl = mediaGatewayUrl(
+          s.publicBaseUrl,
+          media.id,
+          this.config?.get('NODE_ENV', { infer: true }),
+        );
       }
       const errors = this.publication.mediaIssues({ ...media, publicUrl });
       if (errors.length) throw new RequestValidationException(errors);

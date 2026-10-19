@@ -4,7 +4,8 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { LearningActivityType } from '../generated/prisma/enums';
-import type { Prisma } from '../generated/prisma/client';
+import type { MediaAsset, Prisma } from '../generated/prisma/client';
+import { browserMediaUrl, mediaGatewayBase } from '../config/media-url';
 import type {
   EditorialTopic,
   PublicationService,
@@ -97,21 +98,45 @@ export function readSnapshot(value: unknown): ContentSnapshot {
 export function safeGameUrl(
   value: string,
   answers: readonly string[],
+  managed?: { asset: MediaAsset; gatewayBaseUrl: string; mode?: string },
 ): boolean {
   try {
     const url = new URL(value);
-    if (
-      url.protocol !== 'https:' ||
-      url.username ||
-      url.password ||
-      url.search ||
-      url.hash
-    )
+    if (!browserMediaUrl(value, managed?.mode, managed?.gatewayBaseUrl))
       return false;
+    const asset = managed?.asset;
+    const gateway = managed && new URL(managed.gatewayBaseUrl);
+    const trustedManaged =
+      asset &&
+      gateway &&
+      mediaGatewayBase(managed.gatewayBaseUrl, managed?.mode) &&
+      !gateway.username &&
+      !gateway.password &&
+      !gateway.search &&
+      !gateway.hash &&
+      gateway.pathname.replace(/\/$/, '').endsWith('/api/v1/media-assets') &&
+      value === `${gateway.href.replace(/\/$/, '')}/${asset.id}` &&
+      /^[a-f0-9]{30}$/.test(asset.id) &&
+      asset.publicUrl === value &&
+      asset.storageProvider === 's3' &&
+      /^vocastep-media\/verified\/[a-f0-9]{64}$/.test(asset.storageKey ?? '') &&
+      /^[a-f0-9]{64}$/.test(asset.storageScope ?? '') &&
+      /^[a-f0-9]{64}$/.test(asset.sha256 ?? '') &&
+      Number.isSafeInteger(asset.byteSize) &&
+      (asset.byteSize ?? 0) > 0 &&
+      asset.status === 'APPROVED' &&
+      asset.reviewedAt &&
+      asset.reviewedById &&
+      (asset.type === 'IMAGE'
+        ? ['image/png', 'image/jpeg', 'image/webp']
+        : ['audio/mpeg', 'audio/wav', 'audio/ogg']
+      ).includes(asset.mimeType ?? '');
     if (
-      !/\/[a-f0-9-]{16,64}\.(?:png|jpe?g|webp|avif|gif|mp3|wav|ogg|m4a)$/i.test(
-        url.pathname,
-      )
+      managed
+        ? !trustedManaged
+        : !/\/[a-f0-9-]{16,64}\.(?:png|jpe?g|webp|avif|gif|mp3|wav|ogg|m4a)$/i.test(
+            url.pathname,
+          )
     )
       return false;
     const decoded = decodeURIComponent(
@@ -138,6 +163,8 @@ export function safeGameUrl(
 export function contentSnapshot(
   topic: EditorialTopic,
   publication: PublicationService,
+  gatewayBaseUrl?: string,
+  mode = 'production',
 ): ContentSnapshot {
   if (
     topic.status !== 'PUBLISHED' ||
@@ -195,11 +222,22 @@ export function contentSnapshot(
   if (new Set(stems.map((stem) => stem?.slice(0, 8))).size !== stems.length)
     throw new UnprocessableEntityException();
   if (
-    selected.some(
-      (item) =>
-        !safeGameUrl(item.imageUrl, answers) ||
-        !safeGameUrl(item.audioUrl, answers),
-    )
+    selected.some((item) => {
+      const sense = topic.vocabulary.find(
+        ({ vocabularySense }) => vocabularySense.id === item.senseId,
+      )!.vocabularySense;
+      return [sense.imageMedia!, sense.entry.pronunciationAudio!].some(
+        (asset) =>
+          (asset.storageProvider && !gatewayBaseUrl) ||
+          !safeGameUrl(
+            asset.publicUrl!,
+            answers,
+            asset.storageProvider && gatewayBaseUrl
+              ? { asset, gatewayBaseUrl, mode }
+              : undefined,
+          ),
+      );
+    })
   )
     throw new UnprocessableEntityException();
   return {

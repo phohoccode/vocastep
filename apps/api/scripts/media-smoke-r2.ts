@@ -1,14 +1,16 @@
-import { config } from 'dotenv';
 import { runR2Smoke, SmokeConfigurationError } from '../src/media/r2-smoke';
+import { loadR2SmokeEnvironment } from '../src/media/r2-smoke-environment';
 
 async function main() {
-  // Opt-in must be provided to this process, never implicitly enabled by .env.
-  if (process.env.MEDIA_STORAGE_REAL_SMOKE !== 'true')
-    throw new SmokeConfigurationError();
-  config({ quiet: true });
-  const result = await runR2Smoke(process.env);
+  // Both explicit opt-in and test-prefix validation remain in runR2Smoke.
+  const result = await runR2Smoke(loadR2SmokeEnvironment());
   console.log(
     `R2 storage operations: ${result.status}; exact-object cleanup: ${result.cleanup}. Browser CORS: NOT RUN.`,
+  );
+  for (const diagnostic of result.diagnostics ?? [])
+    console.error(`R2 diagnostic: ${JSON.stringify(diagnostic)}`);
+  console.log(
+    `R2 completed operations: ${(result.operations ?? []).join(', ') || 'NONE'}`,
   );
   if (result.status !== 'PASS') process.exitCode = 1;
 }

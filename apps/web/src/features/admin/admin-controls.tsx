@@ -1,4 +1,5 @@
 'use client';
+import { browserMediaUrl } from '@/lib/media-url';
 
 import { Card } from '@/components/ui/card';
 
@@ -107,21 +108,7 @@ export const mediaFields: Field[] = [
 ];
 
 export function safeMediaUrl(value: string | null | undefined): string | null {
-  if (!value) return null;
-  try {
-    const url = new URL(value);
-    if (
-      url.protocol !== 'https:' ||
-      url.username ||
-      url.password ||
-      url.search ||
-      url.hash
-    )
-      return null;
-    return url.href;
-  } catch {
-    return null;
-  }
+  return browserMediaUrl(value);
 }
 
 export function StatusBadge({ status }: { status: string }) {
@@ -395,7 +382,11 @@ export function EditorForm({
                 !/^[A-Za-z0-9_-]{1,30}$/.test(value)
               )
                 message = 'ID không hợp lệ (tối đa 30 ký tự).';
-              else if (value && field.kind === 'url' && !safeMediaUrl(value))
+              else if (
+                value &&
+                field.kind === 'url' &&
+                (!safeMediaUrl(value) || !value.startsWith('https://'))
+              )
                 message =
                   'Dùng HTTPS không có thông tin đăng nhập, query hoặc fragment.';
               else if (

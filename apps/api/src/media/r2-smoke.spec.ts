@@ -41,6 +41,10 @@ describe('R2 smoke safety (offline SDK/fetch doubles; not real R2)', () => {
     'read-failure',
     'cleanup-failure',
     'collision',
+    'unsigned-auth',
+    'unsigned-bad400',
+    'unsigned-public',
+    'head-denied',
   ] as const)(
     'exact-key cleanup and sanitized result after %s',
     async (mode) => {
@@ -68,6 +72,16 @@ describe('R2 smoke safety (offline SDK/fetch doubles; not real R2)', () => {
                 $metadata: { httpStatusCode: 404 },
               }),
             ) as never;
+          if (mode === 'head-denied')
+            return Promise.reject(
+              Object.assign(new Error('secret credential URL'), {
+                name: 'AccessDenied',
+                $metadata: {
+                  httpStatusCode: 403,
+                  requestId: 'private-not-retained',
+                },
+              }),
+            ) as never;
           return Promise.resolve({
             ContentLength: data?.length,
             ContentType: 'image/png',
@@ -91,15 +105,29 @@ describe('R2 smoke safety (offline SDK/fetch doubles; not real R2)', () => {
             : _url instanceof URL
               ? _url.href
               : _url.url;
-        if (!url.includes('X-Amz-Signature'))
+        if (!url.includes('X-Amz-Signature')) {
+          if (mode === 'unsigned-auth' || mode === 'unsigned-bad400')
+            return Promise.resolve(
+              new Response(
+                `<Error><Code>InvalidArgument</Code><Message>${mode === 'unsigned-auth' ? 'Authorization' : 'private-secret'}</Message></Error>`,
+                { status: 400 },
+              ),
+            );
+          if (mode === 'unsigned-public')
+            return Promise.resolve(
+              new Response(data ? new Uint8Array(data) : null),
+            );
           return Promise.resolve(new Response(null, { status: 403 }));
+        }
         if (mode === 'read-failure') throw new Error('secret signed URL');
         return Promise.resolve(
           new Response(data ? new Uint8Array(data) : null),
         );
       };
       const result = await runR2Smoke(config(), { request });
-      expect(result.status).toBe(mode === 'success' ? 'PASS' : 'FAIL');
+      expect(result.status).toBe(
+        ['success', 'unsigned-auth'].includes(mode) ? 'PASS' : 'FAIL',
+      );
       expect(result.cleanup).toBe(
         mode === 'collision'
           ? 'NOT_NEEDED'
@@ -114,6 +142,24 @@ describe('R2 smoke safety (offline SDK/fetch doubles; not real R2)', () => {
         ),
       ).toBe(true);
       expect(JSON.stringify(result)).not.toContain('secret');
+      expect(JSON.stringify(result)).not.toContain('private-not-retained');
+      expect(JSON.stringify(result)).not.toContain('private-secret');
+      if (mode === 'unsigned-auth')
+        expect(result.operations).toContain(
+          'UNSIGNED_GET_DENIED_400_AUTHORIZATION',
+        );
+      if (mode === 'unsigned-bad400')
+        expect(result.diagnostics?.[0]).toMatchObject({
+          operation: 'UNSIGNED_GET',
+          httpStatus: 400,
+          code: 'InvalidArgument',
+        });
+      if (mode === 'head-denied')
+        expect(result.diagnostics?.[0]).toMatchObject({
+          operation: 'HEAD',
+          httpStatus: 403,
+          code: 'AccessDenied',
+        });
       send.mockRestore();
     },
   );

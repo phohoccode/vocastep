@@ -682,3 +682,219 @@ The full native DB suite is **NOT RUN** in Prompt 19 because it creates temporar
 Owner's next step: provision a private R2 test bucket/scoped credentials and explicit smoke prefix privately, enable and run the documented smoke, then authorize a real-origin browser PUT/preview/CORS check. Do not treat that storage smoke as editorial integration. Managed bytes can be deleted externally after approval recheck; SQL and storage are not one atomic transaction. Existing format checks are header checks, not decoding/scanning/licensing; full-file bounded delivery has no Range/CDN/transcoding. Pending/test-prefix retention, crash cleanup, external-public-alias privacy and production topology remain operator responsibilities.
 
 No real `.env`, secrets, existing database/content/media, credentials, bucket/CORS/deployment/CI, migration/schema, staging/index, branch/history, commit or push was changed. Only isolated media test fixtures were written and cleaned; no Admin account was created. Frozen install made no dependency or lockfile changes. Browser servers were owned by the test runner; final listener check is recorded with validation.
+
+## Prompt 20 - Real Cloudflare R2 smoke and CORS preflight (2026-10-19)
+
+### Current-state evidence and execution gate
+
+Repository `E:\Project\VocaStep`, branch `main`, initially clean (`git status --short`, `git diff --stat`, `git branch --show-current`). Re-read Prompt 20 attachment, AGENTS, README, MEDIA_STORAGE, Prompt 19 notes, SDK/provider/settings, signing/finalize/preview/public routes, smoke source/tests, upload client and current CORS/default-origin code. Prior test reports remain historical, not evidence of real R2. No private `.env` file was opened or modified.
+
+The process-only presence check returned the following. No values, account IDs, endpoints, keys, signed URLs or environment dump were printed.
+
+| Variable | Current process | Purpose |
+| --- | --- | --- |
+| `MEDIA_STORAGE_REAL_SMOKE` | MISSING | Explicit enable flag |
+| `MEDIA_STORAGE_SMOKE_PREFIX` | MISSING | Explicit isolated test prefix |
+| `MEDIA_STORAGE_PROVIDER` | MISSING | Existing S3 provider selector |
+| `MEDIA_STORAGE_ENDPOINT` | MISSING | Intended account's HTTPS R2 endpoint |
+| `MEDIA_STORAGE_REGION` | MISSING | R2 region |
+| `MEDIA_STORAGE_BUCKET` | MISSING | Independently confirmed private test bucket |
+| `MEDIA_STORAGE_ACCESS_KEY_ID` | MISSING | Private scoped key |
+| `MEDIA_STORAGE_SECRET_ACCESS_KEY` | MISSING | Private scoped secret |
+| `MEDIA_PUBLIC_BASE_URL` | MISSING | Optional; not required for storage-only smoke |
+| `WEB_ORIGIN` | MISSING | Effective API web-origin configuration unverified |
+| `NEXT_PUBLIC_API_BASE_URL` | MISSING | Current process has no frontend override |
+| `PORT`, `NODE_ENV` | MISSING | No current process overrides |
+
+Real R2 smoke: **BLOCKED / NOT RUN**. Browser CORS: **BLOCKED / NOT RUN**. Required process configuration, account/test-bucket identity, test-only guarantee, dashboard permission/policy and authoritative approved API origin are unavailable. Do not infer approval from names, localhost defaults or prior Admin access. No R2 request was attempted. No existing account/content/database/storage object was touched. No real-content/Learning E2E was started.
+
+Listener inventory (`Get-NetTCPConnection -State Listen`, restricted to 3000/3001/3100/3101/3102) found existing web listener 3000, PID 28576; task ports and API 3001 had no listener. `Invoke-WebRequest -Uri http://localhost:3000 -Method Head -UseBasicParsing -TimeoutSec 5` returned **200**. A read-only OPTIONS request to `http://localhost:3001/api/v1/health` with Origin `http://localhost:3000` and requested GET was unavailable; private exception text was suppressed. This was a local API-origin probe, not R2 CORS verification. Source defaults corroborate local web `http://localhost:3000` and API `http://localhost:3001/api/v1`, but effective private/running API configuration was not inspected. No local web/API service was started/stopped or reconfigured.
+
+### Narrow fixes and harness audit
+
+The existing smoke uses one random 256-bit namespace under an explicit `vocastep-smoke/` prefix, conditional signed PUT, HEAD metadata, unsigned GET denial and bounded signed GET comparison. Keys remain in memory; only the run's exact key is eligible for finally deletion and post-delete HEAD 404. No listing, mass cleanup, Prisma or editorial writes occur. Production mode/unintended endpoint/prefix/config fail closed; raw SDK/network errors and signed URLs are suppressed. No unsafe harness was run against a real service.
+
+A concrete Prompt 20 conflict was found: `scripts/media-smoke-r2.ts` automatically loaded real `.env` after enable. Removed that import/load; the command now uses process configuration only, preserving the eight existing names and all SDK/application contracts. `src/media/r2-smoke-command.spec.ts` adds an offline regression that makes a dotenv import fail and checks the command passes the existing process object directly to mocked storage. No new config names, secret store, packages, frontend/CORS/product changes or deployment changes.
+
+### Checks actually executed
+
+| Command/check executed | Actual result and scope |
+| --- | --- |
+| `git status --short`, `git diff --stat`, `git branch --show-current` | Clean initial tree, main. Final diff contains only the four files below; index remains unchanged. |
+| PowerShell `[Environment]::GetEnvironmentVariable(name, 'Process')` presence-only loop | All required names MISSING as tabulated above. No private environment-file inspection. |
+| `Get-NetTCPConnection -State Listen` filtered to 3000/3001/3100/3101/3102 | Existing web 3000/PID 28576 preserved before/after; API 3001 and test ports had no listeners. |
+| `Invoke-WebRequest -Uri http://localhost:3000 -Method Head -UseBasicParsing -TimeoutSec 5` | PASS, HTTP 200 from existing local web; not browser/R2 evidence. |
+| `Invoke-WebRequest -Uri http://localhost:3001/api/v1/health -Method Options -Headers @{ Origin='http://localhost:3000'; 'Access-Control-Request-Method'='GET' } -UseBasicParsing -TimeoutSec 5` | Unavailable; no running API-origin verification, no secret-bearing exception output. |
+| `pnpm media:smoke:r2` | BLOCKED, exit 1 with sanitized missing/invalid explicit-config message. Executed with absent process opt-in; never contacted R2 or read `.env`. |
+| `pnpm --filter @vocastep/api test --testPathPatterns=media` | PASS, 62/62 across five offline suites; fake repository/storage, offline SDK signing and process-only command regression. |
+| `pnpm --filter @vocastep/api test:e2e --testPathPatterns=media` | PASS, 22/22 fake-provider/repository HTTP cases. No real database, account or cloud request. |
+| `pnpm validate` | Final PASS, exit 0: valid Prisma schema, six offline migration artifacts, formatting/lint/strict types, 163 API unit tests, complete HTTP regression, 29 web core tests, API and web production builds. |
+| `pnpm --filter @vocastep/api exec eslint scripts/media-smoke-r2.ts --max-warnings=0` | PASS, exit 0; covers command outside normal source/test lint glob. |
+| `git diff --check` | PASS after final documentation/line-ending update; no trailing whitespace. |
+| Real R2 PUT/HEAD/signed GET/unsigned denial/delete/HEAD-404 | BLOCKED / NOT RUN. No intended account, dedicated test bucket or credential proof available. Objects created 0; cleanup NOT_NEEDED. |
+| Real browser OPTIONS/PUT/private GET and restricted-origin policy | BLOCKED / NOT RUN. No R2 configuration/dashboard/policy evidence; no browser trace/HAR or signed URL captured. |
+| DB tests, standalone browser regression, MySQL 8.4, production/deploy, real-content/Learning E2E | NOT RUN. No database/frontend/CORS behavior changed, so browser regression not required; web core/build checked in validate. |
+
+Validation was invoked through a temporary Python child-process wrapper running the installed pnpm CLI with an inherited temporary Node preload. The preload denies private `.env`/`.env.*` reads (examples excluded) before framework configuration loaders run, including Prisma/Nest/Next; it contains no secrets and was deleted by TemporaryDirectory cleanup. Only child NODE_OPTIONS was extended; the parent/current/local configuration was not changed. No persistent test/secret mechanism was added. This preserves Prompt 20's no-real-env-read rule while executing the existing checks. The ordinary validation scripts still load local environment files in normal developer use; the wrapper was specific to this task.
+
+Interim failures: the first preload path used Windows backslashes and failed before launching tests; normalized to forward slashes. The first direct-pnpm targeted invocation forwarded an extra `--`, yielding no matched tests; corrected commands above passed without weakening assertions. Initial validate found TS2344 (`jest.requireActual<unknown>`); changed its harmless test return type to `object`, and final validate passed. One exploratory source path did not exist and was corrected. These were local harness/test issues, not R2 failures.
+
+Changed files and reasons (no files deleted):
+
+- `apps/api/scripts/media-smoke-r2.ts`: remove dotenv auto-read; use process-only configuration as required by Prompt 20.
+- `apps/api/src/media/r2-smoke-command.spec.ts` (new): guard against restoring dotenv loading; verify process configuration reaches mocked smoke without network or file access.
+- `docs/MEDIA_STORAGE.md`: process-only setup, exact current missing names, verified local-origin versus unverified API-origin distinction, manual restricted CORS steps, live evidence/cleanup requirements and BLOCKED state.
+- `docs/IMPLEMENTATION_PLAN.md`: current preflight, command results, scope/cleanup/remaining blockers and this file inventory.
+
+
+### Setup required before real phases B/C
+
+Follow the expanded [MEDIA_STORAGE.md](./MEDIA_STORAGE.md) checklist: owner confirms the intended account, private test bucket/prefix without production data, scoped credentials and disabled public aliases; supply the eight required names privately to the command process, never chat/shell arguments/repository. Do not read or edit real `.env` as a workaround. No authenticated Cloudflare dashboard or external CORS-editing authorization was established in this task.
+
+Confirm exact approved origin. The reachable local candidate is `http://localhost:3000`; effective API `WEB_ORIGIN` must be verified by the operator. Bucket CORS needs the exact origin, `PUT`/`GET`, `Content-Type` and `x-amz-meta-sha256`, no wildcard and no application bearer/cookies. Exposed headers may be empty. Browser-managed Content-Length must not be set by script. Node HEAD/conditional If-None-Match do not require browser CORS. Test a real browser at the approved origin for actual preflight/transfer/private GET and a controlled disallowed-origin case; inspect the authorized bucket policy for broader rules. Do not persist signed capabilities in HAR/trace/screenshots/console or raw reports. Node storage PASS alone cannot prove browser CORS or editorial integration.
+
+Objects created: **0**; exact-key deletion and absence check: **NOT RUN**, cleanup **NOT_NEEDED**. No fixture cleanup claim is made for unexecuted cloud operations. No database/isolated DB suite, browser suite or real Learning run was needed for command-only changes. Existing user services/configuration were preserved. No `.env`, secrets, credentials, account/content/media, schema/migrations, dependency/lockfile, CI/deployment, Git index/branch/history, commit or push was changed. Final file inventory and check results are recorded above.
+
+## Prompt 21 - Real content and five-activity Learning E2E (2026-10-19)
+
+**Full real-browser Learning journey: BLOCKED / NOT RUN.** Fresh local read-only API checks and all existing regressions passed. See [REAL_LEARNING_E2E.md](./REAL_LEARNING_E2E.md) for current prerequisites, per-activity matrix, static media integration conflict, exact check scope and cleanup limits. Prior Prompt 13/19/20 results remain historical.
+
+### Fresh preflight and actual verification
+
+- Inspected `E:\Project\VocaStep`, branch `main`, Git status/diff/index, requested specifications, current Learning/auth/content/media source and existing test/safety workflows. Preserved the four pre-existing Prompt 20 changes; no staged files.
+- Existing web HEAD at `http://localhost:3000`: 200. API `http://localhost:3001/api/v1` health and CEFR: 200. Anonymous auth/me, Learning session GET and Admin media GET: 401 UNAUTHORIZED. Auth-enabled guard path observed; successful learner login and authenticated database persistence remain unverified.
+- Fresh public topic queries at all seven CEFR levels: HTTP 200, `meta.total=0`, empty data for each. No eligible topic slug/level selected, no preview/media fetch or playback attempted. These are API-visible totals, not direct SQL counts. Database engine/version/selected schema and approved-media counts were not inspected this run; MariaDB 10.4.32 in earlier reports is historical.
+- No approved private STUDENT test session or author-maintained real-topic answer manifest was supplied. Prior existing-Admin authorization cannot satisfy the learner role. No account, content or media was created/approved/published to get past these gates.
+- Agent process-only inventory found the five auth/DB/web configuration names and all eight existing storage-smoke names absent; no values/private environment files were read. This does not describe the running API's private environment. Real R2 operations and browser storage CORS remain BLOCKED / NOT RUN. API CORS header probes allowed exact localhost:3000 with credentials; Node header inspection does not prove browser/media policy enforcement.
+
+| Command/check actually executed | Final outcome and scope |
+| --- | --- |
+| `node apps/web/test/real-api-read-smoke.cjs` | PASS, exit 0: 13 assertions through actual frontend API client and real loopback HTTP, no mocks/writes |
+| Inline Node fetch probe via `node -` | Exit 0; five safe health/CEFR/auth/Learning/Admin GETs plus seven topic GETs; current statuses/totals above |
+| `pnpm --filter @vocastep/web test:e2e` | PASS, exit 0: 69/69 Chromium regressions. Admin/storage mocked; LearningService HTTP with in-memory persistence, no real DB/media provider |
+| `pnpm validate` | PASS, exit 0: valid Prisma schema, six offline migration artifacts, formatting/lint/strict types, 163 API unit + 296 HTTP/safety + 29 web core tests, API/web production builds |
+| `git diff --check` after documentation update | PASS, exit 0 |
+| Final listener/index/scope inspection | Test ports 3100-3102 and smoke ports 3111-3112 free; web/DB listeners remain; API 3001 no longer listening and health unavailable, PID 16680 absent; no staged changes |
+| Focused real Learning suite, authenticated five activities, real submit/score/resume/retry/history/secrecy | BLOCKED / NOT RUN: prerequisites missing; no dedicated real suite exists and none was fabricated |
+| DB suites/write-capable real-api-smoke, real R2 smoke/CORS, Oracle MySQL 8.4, production/deployment | NOT RUN. Do not substitute temporary synthetic DB fixtures or historical smoke results for a real approved-content browser journey |
+
+Browser and validate ran sequentially through the temporary child-process environment-file read guard described in Prompt 20. The temporary secret-free Node preload was removed afterward; parent/private configuration unchanged. Validate restored the ordinary web build after the browser test build. Final API availability was unavailable despite successful earlier reads; no API stop/kill/restart was issued, and the disappearance cause (including any interaction with regenerated/build artifacts) was not established. Re-establish the owner-managed API and rerun readiness before a real journey. No failed assertion/build/lint/typecheck remained; negative HTTP tests emitted expected sanitized exception logs. No product fix or new harness was needed under the explicit BLOCKED completion path.
+
+### Integration issue and required next setup
+
+Static source comparison found managed media approval creates `/api/v1/media-assets/<id>` URLs without extensions (CUID IDs), while Learning `safeGameUrl` requires opaque hexadecimal/hyphen filenames with media extensions. Gateway approval/publication alone therefore does not establish Learning eligibility. This is a concrete source-level mismatch, not a newly executed failing real journey. No backend gate was weakened or source changed; review/reconcile this contract with answer-secrecy and media-authorization tests before selecting managed gateway assets for Learning.
+
+The next run needs privately verified local/test API/database/storage targets, an existing authorized STUDENT session, an editor-published topic/known level with at least five distinct eligible same-level published senses and approved licensed image/audio, and an author-maintained answer manifest. Verify actual browser media fetch/playback/CORS before running the full opt-in real suite. Use exact existing activity enums AUDIO_TO_WORD, WORD_TO_IMAGE, AUDIO_TO_IMAGE, FILL_IN, DICTATION; FILL_IN is WHOLE_WORD. Retain authoritative server receipts, distinct retry history and frozen initial score; never extract hidden answers for fixtures.
+
+Prompt 21 changed only `docs/REAL_LEARNING_E2E.md` (new) and this appended plan entry. Existing Prompt 20 source/test/media documentation changes remain intact. No real sessions/attempts/answers/accounts/content/storage objects created; cleanup NOT_NEEDED, cloud deletion NOT RUN. No before/after SQL row-count claim is made. No source/schema/migration, dependency/lockfile, real env/secret, bucket/CORS, CI/deployment or Git index/history/remote change; no install/stage/commit/push. Only ignored build/generated/test artifacts were refreshed.
+
+## Prompt 22 - Diagnose R2 environment and local media connectivity (2026-10-19)
+
+### Confirmed causes and delivered changes
+
+- **Environment-loading defect confirmed/fixed:** all twelve media variables already exist non-empty in private `apps/api/.env`, and existing API/media/smoke validators accept the effective config. The earlier process-only smoke could not see them. Root `.env` is absent. Normal filtered Nest scripts run in `apps/api`; Nest reads cwd `.env` then process overrides. Standalone smoke now explicitly parses only the API workspace file, then process overrides (even false/empty), with no environment/file writes or root fallback. The user's existing true opt-in and permitted prefix enable testing; neither was set by the agent. Prompt 22 explicitly supersedes Prompt 20's no-env-read/process-only restriction.
+- **R2 smoke assertion defect confirmed/fixed:** actual unsigned S3 GET returns 400 / InvalidArgument with the exact fixed message Authorization. Old smoke accepted only 401/403/404. Accept that exact bounded-parsed R2 authentication response; unrelated 400/public 200 still fail. Added allowlisted operation/class/code/status diagnostics, bounded error parsing and independent signed-read verification; no raw provider message, request ID, key, credentials or signed URL output.
+- **Real R2 final PASS**, exit 0: PUT, HEAD metadata, signed GET exact bytes, unsigned authentication denial, DELETE exact key and HEAD 404. Three live invocations each used one new random object under the user's safe smoke prefix; all three cleanup PASS, zero retained. First two reported false-negative privacy-check FAIL before the narrow fix. No list/bucket/token/CORS operation, app media row or DB write.
+- **Separate public URL configuration mismatch remains:** effective MEDIA_PUBLIC_BASE_URL identifies r2.dev rather than the HTTPS API gateway base ending `/api/v1/media-assets`. Existing HTTPS syntax validator accepts it, but it does not implement the gateway route appended during approval. Do not confuse public delivery routing with working private S3 connectivity. Owner must configure the actual reachable HTTPS API gateway privately and restart their API; `.env` was not edited. No claim about the alias's enabled/public state is made.
+- **Extensionless Learning URL conflict fixed:** exact configured API gateway + managed upload's independent random 30-hex asset ID can use stored reviewed/approved media type/MIME and verified-key/SHA/scope/size metadata. Legacy external extensionful URL rules, lexical filtering, independent IDs/prefixes, MIME/signature/auth checks and existing URLs remain. The prior report's CUID assumption was corrected: managed upload explicitly reserves a random hex ID instead of using the schema default. Create/resume receive the gateway config; focused tests reject spoofed origins, unsupported MIME, absent review/config and unsafe metadata. No schema/migration/data change.
+
+### Actual checks and final states
+
+| Command/check actually executed | Outcome and limits |
+| --- | --- |
+| Private metadata-only Node inventory / validators, name comparison, SDK version/config review | All twelve names from API file, defined/non-empty. No name mismatch. API/media config valid; account R2 HTTPS format, auto region, S3-shaped keys and safe user opt-in/prefix. Values/hosts/bucket/keys not printed. Installed AWS client/presigner 3.1152.0; no upgrade |
+| `pnpm --filter @vocastep/api exec ts-node --project tsconfig.db.json scripts/media-diagnostics.ts` | Exit 1 readiness result: API/media/smoke validators valid, but gatewayPathValid=false and publicR2AliasConfigured=true. Zero network operations; diagnostic does not enable smoke |
+| `pnpm media:smoke:r2` (three live invocations) | First FAIL at unsigned GET with cleanup PASS; second FAIL with redacted 400/InvalidArgument evidence and cleanup PASS; final PASS all storage/denial/cleanup operations. Three owned objects all removed |
+| Inline unsigned absent-key GET | 400/InvalidArgument corroborated Authorization classification; bounded safe metadata only, no object created |
+| `pnpm --filter @vocastep/api test --testPathPatterns=media` | Initial PASS, 66/66 offline tests before later additions |
+| `pnpm --filter @vocastep/api test '--testPathPatterns=media\|learning.engine'` | PASS, 97/97 offline unit cases; metadata/URL regressions and fake SDK/fetch, not live R2 |
+| `pnpm --filter @vocastep/api test:e2e '--testPathPatterns=media\|learning.e2e'` | PASS, 65/65 offline HTTP cases with memory repositories; managed gateway create/start/resume, no key disclosure and MIME rejection |
+| `pnpm --filter @vocastep/web test:e2e` | PASS, 69/69 Chromium regressions. Admin/storage mocks and in-memory Learning, no real R2/database |
+| `pnpm validate` | Final PASS, exit 0: valid Prisma schema/six offline migration artifacts, format/lint/strict types, **189/189 API unit, 297/297 HTTP/safety, 29/29 web core**, both production builds. Earlier runs passed 186 and 188 unit before diagnostic confidentiality/HTTP-rejection tests were completed |
+| `pnpm --filter @vocastep/api exec eslint scripts/media-smoke-r2.ts scripts/media-diagnostics.ts --max-warnings=0` | PASS, exit 0, explicitly covers scripts outside normal lint glob |
+| `node apps/web/test/real-api-read-smoke.cjs` after build | FAIL at levels because user API no longer listened. Not hidden or counted as a product-client PASS |
+| `pnpm --filter @vocastep/api start:prod` under temporary output-capturing process supervisor | PASS: actual startup/health 200 with existing private config; seven fresh public topic GETs 200 and total 0 each. Captured startup output remained in memory; owned server stopped in finally |
+| Restricted listener/process inventory, Git status/diff/branch/index and final protected-file check | User web/DB retained; no staged files, no unrelated source/config/DB writes. Prior REAL_LEARNING_E2E report unchanged; private API env changed externally during the task window (see final snapshot below) |
+| `git diff --check` after final docs | PASS, exit 0 |
+| Real browser CORS/Admin upload/preview, full real Learning E2E, DB suite/migration, MySQL8.4/production | BLOCKED / NOT RUN as appropriate: no connected authorized test browser/session or eligible published topic; no direct DB verification/mutation authorized |
+
+The two focused test regexes above were passed as **single arguments containing `|`**, never as PowerShell pipelines. Reproduction in PowerShell is `pnpm --filter @vocastep/api test '--testPathPatterns=media|learning.engine'` and `pnpm --filter @vocastep/api test:e2e '--testPathPatterns=media|learning.e2e'`. Regression/validate commands ran through the temporary secret-free child Node preload denying private env reads, removed afterward. Explicit environment diagnosis/live storage/controlled API startup privately read the authorized existing file. Browser suite ran before validate so final web build uses ordinary config. Expected negative-test exception logs and NO_COLOR warning did not fail tests.
+
+API health was 200 initially (PID10820), dev child later PID2632, then unavailable after validation/build while a Nest watch parent remained. Old exit output is unavailable: relation to dist regeneration/deleteOutDir is plausible but **not confirmed**; no invented R2/DB-startup root cause. A controlled documented start succeeded with the same config and no R2 operation on health. **Final port3001 stopped** after stopping only the owned test process tree; no persistent server left. Owner can run `pnpm dev:api` normally. Browser test ports3100-3102 are free; web3000 and DB3306 remain. Real browser CORS remains BLOCKED/NOT RUN despite server-side storage PASS. Required actual upload CORS is exact approved web origin, PUT/GET, Content-Type/x-amz-meta-sha256; no wildcard or application bearer/cookies. Cloudflare configuration was unchanged.
+
+### Files, remaining owner setup and safety
+
+Full source/commands/details and the per-variable source/validation table are in [MEDIA_STORAGE.md](./MEDIA_STORAGE.md#prompt-22---environment-diagnosis-and-real-r2-verification-2026-10-19). Changed files this prompt:
+
+- `apps/api/scripts/media-smoke-r2.ts`: API workspace env loader and safe operation diagnostics.
+- `apps/api/scripts/media-diagnostics.ts` (new): metadata-only readiness/source/gateway report; no network.
+- `apps/api/src/media/r2-smoke-environment.ts`, `r2-smoke-environment.spec.ts`, `r2-diagnostics-command.spec.ts` (new): precedence/missing-file/opt-in refusal and confidential diagnostic output tests.
+- `apps/api/src/media/r2-smoke.ts`, `r2-smoke.spec.ts`, existing untracked `r2-smoke-command.spec.ts`: bounded redaction, exact R2 unsigned-auth response, independent reads, privacy/collision/cleanup regressions and updated command expectation.
+- `apps/api/src/learning/learning.engine.ts`, `learning.engine.spec.ts`, `learning.service.ts`: trusted managed gateway metadata validation and config propagation, unchanged external contract.
+- `apps/api/test/learning.e2e-spec.ts`, `apps/api/test/support/learning-fixture.ts`: offline managed asset fixture and create/start/resume/serialization/MIME regression.
+- `docs/MEDIA_STORAGE.md`, `docs/LEARNING_API.md`, this plan: current config/URL contracts, fresh live evidence, limits and file inventory.
+
+No source file deleted; initial five modified/untracked Prompt20/21 files preserved with only authorized loader/test/media-doc reconciliation and plan append. REAL_LEARNING_E2E remains a historical unchanged report. Owner follow-up: correct public gateway configuration privately, use normal API startup, and provide the existing authorized test browser/session for separate CORS/Admin verification. Real Learning still additionally needs published eligible content and its authorized answer manifest; no content was fabricated for this task.
+
+No real env/credential value was printed or changed. No production request, direct DB connection/migration/mutation, account creation, approval/publication or Learning write. No dependency/lockfile, schema/migration, Cloudflare bucket/token/CORS, CI/deployment, Git index/history/remote change; no install/stage/commit/push. Only three scoped live smoke objects were written and exactly cleaned, plus ignored generated/build/test artifacts. No persistent task server retained.
+
+### Final external-edit snapshot (supersedes initial API/config readiness)
+
+Final protected-file comparison found private `apps/api/.env` changed during execution, although the agent issued no env write; actor not established. Never restore/overwrite it. It now has a gateway-shaped loopback **HTTP** public base rather than the initial r2.dev alias. Metadata-only diagnostics still show twelve defined/non-empty names from that file, but API/media/smoke validation fails specifically at **MEDIA_PUBLIC_BASE_URL**, which must use HTTPS. Current diagnostic exit 1 correctly reports this field; no secret or URL value is printed.
+
+The final controlled `pnpm --filter @vocastep/api start:prod` exits 1 before listening, with captured-output classification proving the MEDIA_PUBLIC_BASE_URL HTTPS validation error. **Latest API health: BLOCKED; final port3001 stopped.** The earlier successful controlled startup/health reflects the earlier valid config only. No R2 request is made during startup or after discovering the edit. **Last actual R2 storage smoke PASS with cleanup PASS; current smoke readiness BLOCKED** until owner privately supplies a valid HTTPS API gateway. No validation, MIME or access rule was weakened for HTTP. Browser CORS remains BLOCKED/NOT RUN.
+
+The final diagnostics test adds HTTP gateway rejection without value disclosure. Validation runs in a child environment that blocks private env reads, so its success proves source/regression/build quality, not current local configuration readiness. The agent made no actual-env edit and preserved the externally changed file. All three earlier owned storage objects were cleaned before this change; no object remains from the diagnostic task.
+
+One interim controlled startup overlapped validation rebuilding dist and exited 1 without a classified config error; it is not root-cause evidence. After validate completed, the final controlled startup independently reproduced the named HTTPS error, with no MODULE_NOT_FOUND or EADDRINUSE. Final diagnostics invalid-field reporting is tested without private values.
+
+## Prompt 23 - Local Media URL Configuration and API Recovery (2026-10-19)
+
+Scoped repair in `E:\Project\VocaStep`, branch `main`. Preserved the 17 initially modified/untracked Prompt 20-22 files; this entry supersedes the previous **current** startup blocker without rewriting those historical observations. No new learning feature, content publication or database workflow was started.
+
+### Outcome and acceptance evidence
+
+| Required item | Status | Current evidence / limits |
+| --- | --- | --- |
+| 1. Previous startup root cause | PASS | Fresh initial diagnostics exited 1 specifically at `MEDIA_PUBLIC_BASE_URL`: existing development loopback HTTP gateway was rejected by unconditional HTTPS validation. Twelve configured names present/non-empty, gateway path correct, no public R2 alias. Post-fix diagnostics exit 0 with all contracts/path valid. This does not diagnose the separate disappearance of an interim process |
+| 2. URL responsibilities | PASS | Private `MEDIA_STORAGE_ENDPOINT` always HTTPS; `MEDIA_PUBLIC_BASE_URL` is this API gateway ending `/api/v1/media-assets`, joined with 30-hex asset ID, never storage key/public bucket alias. `WEB_ORIGIN` controls API CORS; `NEXT_PUBLIC_API_BASE_URL` connects web to API. External HTTPS media retain their contract |
+| 3. Development/production regression | PASS | Only exact development mode/effective default permits configured literal localhost/127.0.0.1/[::1] HTTP gateway. Remote HTTP and test/production HTTP rejected; path/encoding/slash/credentials/query/fragment (including bare delimiters) covered. Managed metadata, review, MIME, scope/signature/auth requirements preserved; production Next builds remain HTTPS-only |
+| 4. Full validation and relevant counts | PASS | Final `pnpm validate` exit 0: valid Prisma schema/six migration artifacts offline, format, lint, strict types, **212/212 API unit**, **300/300 HTTP/safety**, **33/33 web core**, both builds. Separate scripts ESLint exit 0. Chromium regression **69/69**, mocked Admin/storage and in-memory Learning; no real DB/storage evidence from those tests |
+| 5. API startup, health, Swagger and listener | PASS | Controlled post-build `pnpm --filter @vocastep/api start:prod` with existing dev config: listener3001, health200 with exact envelope, Swagger UI/JSON200, actual frontend API-client read smoke13/13. Owned process stopped in finally; **final3001 stopped**, existing web3000/DB3306 retained. In-process HTTP tests check dev Swagger200/prod404 and health200; production deployment NOT RUN |
+| 6. Live R2 smoke and cleanup | PASS | One fresh `pnpm media:smoke:r2` exit0 with PUT/HEAD/exact signed GET/unsigned denial/DELETE/HEAD404. Exactly one run-owned temporary object, cleanup PASS, none retained. Existing explicit enable/prefix and validated credentials only; no bucket listing or app rows |
+| 7. Browser CORS | BLOCKED / NOT RUN | No real-origin browser signed PUT/private GET or authenticated Admin session used. Server-side R2 and mocked browser success are insufficient. Required owner-reviewed shape documented; no CORS defect asserted or setting changed |
+| 8. Changes/docs | PASS | Source, focused tests, non-secret API example and documents listed below; prior work preserved, no deletions. `git diff --check` final result recorded below |
+| 9. Safety | PASS | Actual API env unchanged against task-start comparison; root env absent. Package/lockfile and historical REAL_LEARNING_E2E report unchanged. No DB/schema/migration/data/account/publication/production/deployment/Cloudflare change, no install/stage/commit/push, no unrelated process stopped |
+
+### Commands actually run and temporal limits
+
+- `pnpm --filter @vocastep/api exec ts-node --project tsconfig.db.json scripts/media-diagnostics.ts`: initial exit1 at named field; post-fix/final exit0, twelve names sourced from API file and valid, zero network. Values/credentials never printed.
+- Focused unit regex `config|publication|content|learning.engine`: 134/134 PASS; HTTP regex `media|content|learning.e2e`: 87/87 PASS; web core33/33 PASS before final additions. Regexes passed as single arguments, not shell pipelines.
+- `pnpm media:smoke:r2`: one actual invocation this task, PASS with exact owned-object cleanup; previous Prompt22's three objects are separate historical evidence.
+- `pnpm --filter @vocastep/web test:e2e`: 69/69 PASS. Ran before final empty-query/fragment hardening; final API/core validation covers that small follow-up. No browser dependency install or real session used.
+- Initial `pnpm validate` failed lint at `media-settings.ts` unknown-value stringification and `learning.engine.ts` unnecessary assertion. Both fixed. **Final `pnpm validate` exit0**, exact counts above. `pnpm --filter @vocastep/api exec eslint scripts/media-smoke-r2.ts scripts/media-diagnostics.ts --max-warnings=0` also exit0. Expected negative-test exception logs and NO_COLOR warning were non-failing.
+- Regression/full validation ran through a temporary secret-free Node env-file read guard in child processes; removed afterward. Normal API loader unchanged. Live checks privately used the existing normal API file; no env write.
+- Listener inventories: initial3001 absent; later an independently started Node/PID12300 responded (health/Swagger200 and `node apps/web/test/real-api-read-smoke.cjs`13/13 PASS), then disappeared. Subsequent read probe unavailable/client failed at levels. Cause not established; dist rebuild overlapped but is not confirmed cause. No task stop action targeted PID12300.
+- After successful final build and a fresh free-port check, controlled documented API startup succeeded and the same read smoke again passed13/13, exit0. In-memory sanitized supervisor verified health/Swagger/listener then stopped only its own process tree. Final3001 absent; web3000/PID28576 and DB3306/PID27836 retained; test3100-3102 free. No persistent task server retained.
+
+### Files changed by Prompt 23
+
+These are this prompt's changes relative to its start, not a claim that all current Git dirt originated here:
+
+- New `apps/api/src/config/media-url.ts` and `media-url.spec.ts`: narrow gateway policy, canonical base/ID joining, malformed and mode regressions, managed publication/catalogue/Learning propagation.
+- `apps/api/src/config/media-settings.ts`: mode-aware gateway configuration/error; private remote endpoint stays HTTPS.
+- `apps/api/src/admin/admin.service.ts`, `publication.service.ts`: safe gateway builder and configured managed-only development allowance.
+- `apps/api/src/content/content.repository.ts`, `content.service.ts`, `content.spec.ts`: internally select asset ID/provider to verify the exact gateway; public projection excludes storage/provider/private keys; existing approval/accessibility preserved.
+- `apps/api/src/learning/learning.engine.ts`, `learning.service.ts`: pass existing runtime mode into trusted managed asset path; preserve Prompt22 extensionless eligibility/lexical safeguards.
+- `apps/api/test/media.e2e-spec.ts`, `app.e2e-spec.ts`: fake-provider/memory managed approval/catalogue/gateway bytes, dev/prod health/Swagger regressions. No real DB/storage from these tests.
+- New `apps/web/src/lib/media-url.ts`, `apps/web/test/media-url-core.spec.ts`; `apps/web/src/lib/learning.ts`, `components/media-preview.tsx`, `features/admin/admin-controls.tsx`: shared development-only exact API gateway rendering, unchanged external/manual HTTPS and signed-transfer rules. No visual redesign.
+- `apps/api/.env.example`: non-secret comments on endpoint/gateway/mode/env-loading distinction. Actual env untouched.
+- `docs/MEDIA_STORAGE.md`, `LOCAL_DATABASE.md`, `FRONTEND.md`, `LEARNING_API.md`, this plan: current contracts/local startup, actual verification and explicit mocked/live limits. Historical dated Prompt20-22 notes and REAL_LEARNING_E2E report preserved.
+
+The initial smoke loader/diagnostic/R2 tests, Learning fixture/spec and REAL_LEARNING_E2E dirty files were retained; they were not rewritten as part of this prompt. No source deleted. No package/lockfile, migration/schema, CI/deployment or actual secret file edit.
+
+### Remaining verification and next concrete action
+
+Use the existing owner-managed `pnpm dev:api` and `pnpm dev:web` for a persistent local HTTP gateway session. Separately verify real browser R2 CORS from the actual configured web origin with the authorized test bucket/prefix and exact-object cleanup; supply an authorized existing Admin session privately for later app upload/preview validation. Do not send credentials in chat. The required CORS shape is exact approved origin, PUT/GET and Content-Type/x-amz-meta-sha256; no bucket setting change was attempted or proven necessary in this run. Real Learning E2E, approved content preparation and publication remain separate tasks; no feature/content work continued here.
+
+Final whitespace check: `git diff --check` PASS, exit 0, after normalizing the edited non-secret API example to LF. The first diff-check reported CRLF as trailing whitespace in its six new comment lines; corrected without changing settings. Untracked source whitespace was checked separately because ordinary diff-check omits it. The plan ends with one LF and no trailing whitespace.

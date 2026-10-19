@@ -18,6 +18,7 @@ import { MemoryLearningRepository } from './support/memory-learning.repository';
 import {
   assertNoAnswerMaterial,
   learningTopic,
+  managedLearningTopic,
 } from './support/learning-fixture';
 
 type SessionView = Awaited<ReturnType<LearningService['create']>>;
@@ -35,7 +36,16 @@ const routes = [
 
 describe('Learning API with real service, guards and serializers (offline)', () => {
   let app: INestApplication<App>;
-  const config = authEnvironment();
+  const gateway = 'https://api.example.test/api/v1/media-assets';
+  const config = authEnvironment({
+    MEDIA_STORAGE_PROVIDER: 's3',
+    MEDIA_STORAGE_ENDPOINT: 'https://storage.example.invalid',
+    MEDIA_STORAGE_REGION: 'auto',
+    MEDIA_STORAGE_BUCKET: 'synthetic-test-bucket',
+    MEDIA_STORAGE_ACCESS_KEY_ID: 'a'.repeat(32),
+    MEDIA_STORAGE_SECRET_ACCESS_KEY: 'b'.repeat(64),
+    MEDIA_PUBLIC_BASE_URL: gateway,
+  });
   const auth = new MemoryAuthRepository(),
     repository = new MemoryLearningRepository();
   const tokens = new Map<string, string>();
@@ -121,6 +131,30 @@ describe('Learning API with real service, guards and serializers (offline)', () 
   });
   afterAll(async () => {
     await app.close();
+  });
+  it('uses configured gateway metadata for extensionless session create/start/resume without leaking keys', async () => {
+    repository.topic = managedLearningTopic(gateway);
+    const session = await create();
+    const attempt = await start(session.id);
+    const resumed = data<AttemptView>(
+      await call('get', `attempts/${attempt.id}`).expect(200),
+    );
+    expect(resumed).toEqual(attempt);
+    expect(attempt.questions[0].prompt.audio?.url).toMatch(
+      /\/api\/v1\/media-assets\/[a-f0-9]{30}$/,
+    );
+    assertNoAnswerMaterial(attempt);
+    const serialized = JSON.stringify(attempt);
+    for (const field of [
+      'storageScope',
+      'storageProvider',
+      'sha256',
+      'mimeType',
+    ])
+      expect(serialized).not.toContain(field);
+    repository.topic.vocabulary[0].vocabularySense.imageMedia!.mimeType =
+      'image/svg+xml';
+    await call('get', `attempts/${attempt.id}`).expect(422);
   });
   it.each(routes)('anonymous %s %s returns401', async (method, route) => {
     await call(method, route, {}, 'ANONYMOUS').expect(401);
