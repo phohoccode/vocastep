@@ -24,6 +24,7 @@ import { RosterPanel } from './roster-panel';
 import { AttendanceSessionsPanel } from './attendance/attendance-sessions-panel';
 import {
   ArrowLeft,
+  BarChart3,
   Pencil,
   Archive,
   ArchiveRestore,
@@ -223,6 +224,17 @@ export function TeacherClassroomDetailPage({
 
           {/* Action buttons */}
           <div className="flex flex-wrap items-center gap-2 pt-2 sm:pt-0">
+            <Button
+              asChild
+              variant="outline"
+              className="gap-1.5 text-xs h-9 bg-primary/5 text-primary border-primary/20 hover:bg-primary/10"
+            >
+              <Link href={`/teacher/reports?classroomId=${classroom.id}`}>
+                <BarChart3 aria-hidden className="size-3.5" />
+                <span>Xem báo cáo</span>
+              </Link>
+            </Button>
+
             <Button
               type="button"
               variant="outline"

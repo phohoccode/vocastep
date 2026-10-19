@@ -546,3 +546,130 @@ export interface AttendanceQuery {
   limit?: number;
   status?: AttendanceSessionStatus;
 }
+
+// Teacher Reports Types (Prompt 31A & 31B)
+export interface ReportPeriodView {
+  from: string;
+  toExclusive: string;
+  asOf: string;
+  timezone: 'UTC';
+}
+
+export interface ReportAssignmentMetrics {
+  availability: 'AVAILABLE';
+  recipients: number;
+  completed: number;
+  overdue: number;
+  scoredRecipients: number;
+  completionPercent: number | null;
+  averageBestPercent: number | null;
+}
+
+export interface ReportAttendanceMetrics {
+  availability: 'AVAILABLE';
+  opportunities: number;
+  present: number;
+  late: number;
+  absent: number;
+  excused: number;
+  unmarked: number;
+  attendancePercent: number | null;
+}
+
+export interface ReportAttendanceSummary extends ReportAttendanceMetrics {
+  sessions: number;
+}
+
+export interface ReportLearningMetrics {
+  availability: 'AVAILABLE';
+  startedRuns: number;
+  completedRuns: number;
+  scoredRuns: number;
+  totalScore: number | null;
+  maxScore: number | null;
+  accuracyPercent: number | null;
+}
+
+export interface ReportUnavailable {
+  availability: 'UNAVAILABLE';
+  reason: 'SELF_STUDY_NOT_CLASS_ATTRIBUTABLE';
+}
+
+export interface ReportSummaryView {
+  period: ReportPeriodView;
+  classroomCount: number;
+  learnerCount: number;
+  assignments: ReportAssignmentMetrics;
+  attendance: ReportAttendanceSummary;
+  learning: ReportLearningMetrics;
+  selfStudy: ReportUnavailable;
+}
+
+export interface ReportStudentIdentity {
+  id: string;
+  displayName: string;
+}
+
+export interface ReportStudentItem {
+  student: ReportStudentIdentity;
+  period: ReportPeriodView;
+  assignments: ReportAssignmentMetrics;
+  attendance: ReportAttendanceMetrics;
+  learning: ReportLearningMetrics;
+}
+
+export interface ReportAssignmentIdentity {
+  id: string;
+  title: string;
+  status: 'PUBLISHED' | 'ARCHIVED';
+  dueAt: string | null;
+  publishedAt: string;
+}
+
+export interface ReportAssignmentItem extends ReportAssignmentMetrics {
+  assignment: ReportAssignmentIdentity;
+  period: ReportPeriodView;
+}
+
+export interface ReportMeetingIdentity {
+  id: string;
+  title: string;
+  status: 'OPEN' | 'CLOSED';
+  startsAt: string;
+}
+
+export interface ReportAttendanceItem extends ReportAttendanceMetrics {
+  session: ReportMeetingIdentity;
+  period: ReportPeriodView;
+}
+
+export interface ReportTopicIdentity {
+  id: string;
+  title: string;
+}
+
+export interface ReportLearningItem {
+  topic: ReportTopicIdentity;
+  level: CefrCode;
+  activityType: LearningActivityType;
+  period: ReportPeriodView;
+  completedAttempts: number;
+  scoredAttempts: number;
+  totalScore: number | null;
+  maxScore: number | null;
+  accuracyPercent: number | null;
+}
+
+export interface ReportPeriodQuery {
+  from?: string;
+  to?: string;
+}
+
+export interface ReportOverviewQuery extends ReportPeriodQuery {
+  classroomId?: string;
+}
+
+export interface ReportLearningQuery extends ReportPeriodQuery {
+  level?: CefrCode;
+  topicId?: string;
+}

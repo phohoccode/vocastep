@@ -36,6 +36,14 @@ import type {
   CreateAttendanceInput,
   MarkAttendanceInput,
   AttendanceQuery,
+  ReportSummaryView,
+  ReportStudentItem,
+  ReportAssignmentItem,
+  ReportAttendanceItem,
+  ReportLearningItem,
+  ReportPeriodQuery,
+  ReportOverviewQuery,
+  ReportLearningQuery,
 } from './types';
 import {
   arrayOf,
@@ -80,6 +88,13 @@ import {
   isAttendanceDetailView,
   isStudentAttendanceHistoryItem,
 } from './attendance-contracts';
+import {
+  isReportSummaryView,
+  isReportStudentItem,
+  isReportAssignmentItem,
+  isReportAttendanceItem,
+  isReportLearningItem,
+} from './report-contracts';
 
 const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3001/api/v1'
@@ -767,6 +782,128 @@ export const api = {
     return request<StudentAttendanceHistoryItem[]>(
       `/student/attendance?page=${page}&limit=${limit}`,
       arrayOf(isStudentAttendanceHistoryItem),
+      {},
+      token,
+    );
+  },
+
+  // Teacher Reports (Prompt 31A & 31B)
+  teacherReportOverview(token: string, query?: ReportOverviewQuery) {
+    const params = new URLSearchParams();
+    if (query?.classroomId) params.set('classroomId', query.classroomId);
+    if (query?.from) params.set('from', query.from);
+    if (query?.to) params.set('to', query.to);
+    const qs = params.toString();
+    return request<ReportSummaryView>(
+      `/teacher/reports/overview${qs ? `?${qs}` : ''}`,
+      isReportSummaryView,
+      {},
+      token,
+    );
+  },
+  classroomReportSummary(
+    token: string,
+    classroomId: string,
+    query?: ReportPeriodQuery,
+  ) {
+    const params = new URLSearchParams();
+    if (query?.from) params.set('from', query.from);
+    if (query?.to) params.set('to', query.to);
+    const qs = params.toString();
+    return request<ReportSummaryView>(
+      `/classrooms/${encodeURIComponent(classroomId)}/reports/summary${qs ? `?${qs}` : ''}`,
+      isReportSummaryView,
+      {},
+      token,
+    );
+  },
+  classroomReportStudents(
+    token: string,
+    classroomId: string,
+    query?: ReportPeriodQuery & { page?: number; limit?: number },
+  ) {
+    const params = new URLSearchParams();
+    if (query?.page !== undefined) params.set('page', String(query.page));
+    if (query?.limit !== undefined) params.set('limit', String(query.limit));
+    if (query?.from) params.set('from', query.from);
+    if (query?.to) params.set('to', query.to);
+    const qs = params.toString();
+    return request<ReportStudentItem[]>(
+      `/classrooms/${encodeURIComponent(classroomId)}/reports/students${qs ? `?${qs}` : ''}`,
+      arrayOf(isReportStudentItem),
+      {},
+      token,
+    );
+  },
+  classroomReportStudentDetail(
+    token: string,
+    classroomId: string,
+    studentId: string,
+    query?: ReportPeriodQuery,
+  ) {
+    const params = new URLSearchParams();
+    if (query?.from) params.set('from', query.from);
+    if (query?.to) params.set('to', query.to);
+    const qs = params.toString();
+    return request<ReportStudentItem>(
+      `/classrooms/${encodeURIComponent(classroomId)}/reports/students/${encodeURIComponent(studentId)}${qs ? `?${qs}` : ''}`,
+      isReportStudentItem,
+      {},
+      token,
+    );
+  },
+  classroomReportAssignments(
+    token: string,
+    classroomId: string,
+    query?: ReportPeriodQuery & { page?: number; limit?: number },
+  ) {
+    const params = new URLSearchParams();
+    if (query?.page !== undefined) params.set('page', String(query.page));
+    if (query?.limit !== undefined) params.set('limit', String(query.limit));
+    if (query?.from) params.set('from', query.from);
+    if (query?.to) params.set('to', query.to);
+    const qs = params.toString();
+    return request<ReportAssignmentItem[]>(
+      `/classrooms/${encodeURIComponent(classroomId)}/reports/assignments${qs ? `?${qs}` : ''}`,
+      arrayOf(isReportAssignmentItem),
+      {},
+      token,
+    );
+  },
+  classroomReportAttendance(
+    token: string,
+    classroomId: string,
+    query?: ReportPeriodQuery & { page?: number; limit?: number },
+  ) {
+    const params = new URLSearchParams();
+    if (query?.page !== undefined) params.set('page', String(query.page));
+    if (query?.limit !== undefined) params.set('limit', String(query.limit));
+    if (query?.from) params.set('from', query.from);
+    if (query?.to) params.set('to', query.to);
+    const qs = params.toString();
+    return request<ReportAttendanceItem[]>(
+      `/classrooms/${encodeURIComponent(classroomId)}/reports/attendance${qs ? `?${qs}` : ''}`,
+      arrayOf(isReportAttendanceItem),
+      {},
+      token,
+    );
+  },
+  classroomReportLearning(
+    token: string,
+    classroomId: string,
+    query?: ReportLearningQuery & { page?: number; limit?: number },
+  ) {
+    const params = new URLSearchParams();
+    if (query?.page !== undefined) params.set('page', String(query.page));
+    if (query?.limit !== undefined) params.set('limit', String(query.limit));
+    if (query?.from) params.set('from', query.from);
+    if (query?.to) params.set('to', query.to);
+    if (query?.level) params.set('level', query.level);
+    if (query?.topicId) params.set('topicId', query.topicId);
+    const qs = params.toString();
+    return request<ReportLearningItem[]>(
+      `/classrooms/${encodeURIComponent(classroomId)}/reports/learning${qs ? `?${qs}` : ''}`,
+      arrayOf(isReportLearningItem),
       {},
       token,
     );

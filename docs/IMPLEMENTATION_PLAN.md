@@ -1774,3 +1774,247 @@ Implemented the teacher classroom attendance management experience and student a
 - **Clean Diff**: `git diff --check` PASS (no whitespace or conflict warnings).
 
 No backend, Prisma, migrations, `.env`, or secrets were touched. Zero git add/commit/push performed.
+
+## Prompt 31A — Teacher Reports API and reporting rules (Codex)
+
+### Verified audit and scope
+
+The checkout started clean on `main...origin/main`. Existing Classroom,
+Assignments, Attendance, Learning, Learner Progress and Auth modules were
+inspected with their API documents, schema, migrations and guarded DB test
+workflow. No Reports module or report contract existed. The current checkout
+does not contain the earlier Prompt 30 importer/appendix; no earlier completion
+claim was used to restore files or assume imported product data.
+
+Reused actual models/relations:
+
+- Classroom.teacherId, status and ClassroomMembership.studentId/status/joinedAt;
+  User.role/status establish current eligible owned roster.
+- Assignment.teacherId/topicId/status/publishedAt/dueAt and classroom/direct
+  student targets establish attributable assigned work. Existing
+  `assignmentProgress` defines completion, first-completed attempt scores and
+  current overdue semantics.
+- LearningSession.assignmentId/userId/topicId/targetCefrLevel/status/startedAt/
+  completedAt/completedActivities/totalScore and LearningActivityAttempt's
+  activityType/attemptNumber/status/completedAt/score/maxScore supply persisted
+  outcome metrics. The engine's first-answer scoring is reused; report queries
+  never read question keys, snapshots or raw responses.
+- AttendanceSession.classroomId/startsAt/status and AttendanceRecord.studentId/
+  status supply actual opportunities/status counts. Missing records stay unmarked.
+
+The existing nine migrations suffice: **no schema change, generated migration or
+migration application** occurred. Oracle MySQL 8.4 runtime remains NOT RUN;
+database evidence below is specifically MariaDB 10.4.32.
+
+### Implemented contract and rules
+
+The canonical handoff is [TEACHER_REPORTS_API.md](./TEACHER_REPORTS_API.md), with
+matching typed Swagger schemas and seven additive GET routes:
+
+- `/api/v1/teacher/reports/overview`;
+- `/api/v1/classrooms/:classroomId/reports/summary`;
+- `/api/v1/classrooms/:classroomId/reports/students`;
+- `/api/v1/classrooms/:classroomId/reports/students/:studentId`;
+- `/api/v1/classrooms/:classroomId/reports/assignments`;
+- `/api/v1/classrooms/:classroomId/reports/attendance`;
+- `/api/v1/classrooms/:classroomId/reports/learning`.
+
+These retain the established `classrooms` convention. They require the current
+TEACHER identity; STUDENT/ADMIN are denied, and foreign/missing classes or current
+eligible learners both return 404. Queries reject arbitrary identity/scope
+fields and validate IDs, allowed filters, bounded pagination and UTC ranges up
+to 366 days. Data is private/no-store. Fixed-query Prisma SQL aggregation uses
+parameterized CTEs, ranked first-completed attempts, deduplicated recipient pairs
+and Repeatable Read count/page snapshots, with no per-student queries.
+
+The report document defines the distinctions necessary for UI integration:
+
+- Current active roster, live grants and eligible teacher-owned assignments;
+  overview deduplicates students/assignment-recipient pairs across classes.
+- Assignment publication cohort with current outcomes through `asOf`, complete
+  only after all five activities. Retries/full runs cannot multiply completed
+  recipient pairs. Valid best scores must match the frozen persisted total.
+  Overdue means due now with no qualifying completion, including removal of the
+  overdue flag after a late completion, matching existing assignment policy.
+- Meeting-start attendance cohort excludes future/pre-join opportunities and
+  separates PRESENT/LATE/ABSENT/EXCUSED/unmarked. Rate excludes excused/unmarked.
+- Run-start learning cohort, weighted scored-run ratios and first-completed
+  activity metrics. Activity totals may include partial runs, so they need not
+  equal complete-run summaries. Seven-level/five-activity sorting is explicit.
+- Empty queried counts are zero; undefined scores/rates are null. Self-study is
+  explicitly UNAVAILABLE because sessions have no classroom attribution.
+  Historical membership snapshots, on-time completion, CSV and UI are outside
+  this contract. No fabricated unavailable-domain counts are returned.
+
+### Verification actually executed
+
+All commands below were run from the repository root unless prefixed by the
+workspace filter. Counts distinguish offline doubles from actual database tests.
+
+| Command/check | Actual outcome |
+| --- | --- |
+| `git status --short --branch`, `git diff --stat`, targeted diffs | Clean baseline confirmed; additive API/test/docs scope reviewed |
+| `pnpm --filter @vocastep/api exec jest --runInBand report.service.spec.ts` | PASS 14 tests / 1 suite (UTC/filter/metric unit projections) |
+| `pnpm --filter @vocastep/api exec jest --config test/jest-e2e.json --runInBand reports.e2e-spec.ts swagger.e2e-spec.ts` with process-only media disabled | PASS 35 tests / 2 suites (offline HTTP doubles and OpenAPI); not DB/browser evidence |
+| `pnpm db:status:learning-test` with exact isolated target confirmation | PASS: target identity, all nine migration checksums and empty application tables verified |
+| `pnpm db:test:learning-test --reports-only` with exact isolated target confirmation and process-only media disabled | PASS 4 tests / 1 native suite using actual HTTP/auth/Prisma; pre/post safety checks PASS, all fixture rows removed, migration history intact |
+| `pnpm --filter @vocastep/api exec tsc --noEmit --incremental false` | PASS (initial API check) |
+| `pnpm --filter @vocastep/api exec tsc --noEmit --project tsconfig.db.json` | PASS after correcting an initially implicit array type in the new DB test |
+| `pnpm --filter @vocastep/api lint` | PASS after correcting one unsafe test response-property access |
+| `pnpm --filter @vocastep/api test` | PASS 262 tests / 25 suites, including the 14 report unit tests |
+| `pnpm --filter @vocastep/api test:e2e` without override | FAIL: 478 failed / 55 passed, 13 failed / 3 passed suites; AppModule environment validation rejected the existing local MEDIA_PUBLIC_BASE_URL shape before HTTP setup |
+| `pnpm --filter @vocastep/api test:e2e` with `$env:MEDIA_STORAGE_PROVIDER='disabled'` | Final PASS 533 tests / 16 suites; offline HTTP suites, no browser/real DB claim |
+| `pnpm --filter @vocastep/api build` | PASS (Prisma generation and Nest compilation) |
+| `pnpm validate` | FAIL at `format:check`: 35 existing frontend files; Prisma validation and offline nine-migration/schema consistency PASS. Root lint/typecheck/test/build stages were not reached |
+| Targeted Prettier checks on changed API source/tests; `pnpm exec prettier --ignore-path NUL --check docs/TEACHER_REPORTS_API.md` | PASS. The root `.prettierignore` excludes `docs/`; the new contract was explicitly formatted/checked with that ignore bypass |
+| `git diff --check` and `git diff --no-index --check -- NUL <new-file>` for every untracked addition | PASS, including new files that the tracked diff does not include |
+
+The first disabled-media HTTP retry overlapped another script's Prisma client
+generation and failed with "exists and is not empty but doesn't look like a
+generated Prisma Client". After generation/build finished, the sequential retry
+passed all 533 HTTP tests. No dependency, generated-client path or environment
+file was changed to work around either failure. Avoid concurrent scripts that
+both run `prisma:generate`.
+
+The actual database target was
+`127.0.0.1:3306/vocastep_learning_engine_test_29a0b8e74c12`, verified as
+MariaDB 10.4.32. The existing guarded workflow privately resolves local
+credentials and switches the schema in memory, requiring:
+
+```powershell
+$env:MEDIA_STORAGE_PROVIDER='disabled'
+$env:VOCASTEP_LEARNING_TEST_DATABASE='vocastep_learning_engine_test_29a0b8e74c12'
+$env:VOCASTEP_LEARNING_TEST_CONFIRMED='vocastep_learning_engine_test_29a0b8e74c12'
+pnpm db:test:learning-test --reports-only
+```
+
+Only owned synthetic fixtures were written/removed inside that verified test
+target. No connection to the dev schema for report execution, product content
+publication, database reset or migration was performed. Tests cover all seven
+routes' actual auth policies, ownership/member exclusion, empty classes and
+zero-recipient assignments, pair deduplication, abandoned/first-completed attempts,
+later retries, multiple runs, corrupt/absent denominators, self-study/foreign-work
+exclusion, UTC cohorts, archived grants, due times, all attendance states,
+pre-join/future meetings, deterministic pages/filters, fresh-client persistence
+and absence of report audit writes.
+
+Root formatting failures are exactly these unchanged frontend paths:
+
+```text
+apps/web/src/app/(learner)/assignments/page.tsx
+apps/web/src/app/(learner)/attendance/page.tsx
+apps/web/src/app/(learner)/classrooms/page.tsx
+apps/web/src/app/teacher/assignments/page.tsx
+apps/web/src/app/teacher/attendance/page.tsx
+apps/web/src/components/app-navigation.tsx
+apps/web/src/features/classrooms/join-classroom-dialog.tsx
+apps/web/src/features/classrooms/student-classroom-detail-page.tsx
+apps/web/src/features/classrooms/student-classrooms-page.tsx
+apps/web/src/features/learner/assignments/learner-assignment-detail-page.tsx
+apps/web/src/features/learner/assignments/learner-assignments-page.tsx
+apps/web/src/features/learner/attendance/student-attendance-page.tsx
+apps/web/src/features/teacher/assignments/create-assignment-dialog.tsx
+apps/web/src/features/teacher/assignments/edit-assignment-dialog.tsx
+apps/web/src/features/teacher/assignments/teacher-assignment-detail-page.tsx
+apps/web/src/features/teacher/assignments/teacher-assignments-page.tsx
+apps/web/src/features/teacher/attendance/attendance-sessions-panel.tsx
+apps/web/src/features/teacher/attendance/close-attendance-dialog.tsx
+apps/web/src/features/teacher/attendance/create-attendance-dialog.tsx
+apps/web/src/features/teacher/attendance/teacher-attendance-overview-page.tsx
+apps/web/src/features/teacher/attendance/teacher-attendance-session-page.tsx
+apps/web/src/features/teacher/create-classroom-dialog.tsx
+apps/web/src/features/teacher/edit-classroom-dialog.tsx
+apps/web/src/features/teacher/join-code-panel.tsx
+apps/web/src/features/teacher/roster-panel.tsx
+apps/web/src/features/teacher/teacher-classroom-detail-page.tsx
+apps/web/src/features/teacher/teacher-classrooms-page.tsx
+apps/web/src/lib/assignment-contracts.ts
+apps/web/src/lib/attendance-contracts.ts
+apps/web/test/assignment-core.spec.ts
+apps/web/test/assignment-journey.spec.ts
+apps/web/test/attendance-core.spec.ts
+apps/web/test/attendance-journey.spec.ts
+apps/web/test/classroom-core.spec.ts
+apps/web/test/classroom-journey.spec.ts
+```
+
+### Changed files and remaining gates
+
+Added `apps/api/src/reports/report.{controller,dto,module,repository,service,swagger}.ts`,
+`apps/api/src/reports/report.service.spec.ts`, `apps/api/test/reports.e2e-spec.ts`,
+`apps/api/test/reports.db-spec.ts` and `docs/TEACHER_REPORTS_API.md`.
+Modified `apps/api/src/app.module.ts`, `apps/api/test/swagger.e2e-spec.ts`,
+`apps/api/test/learning-db-tools.ts` (guarded `--reports-only` selection),
+`apps/api/test/run-db.ts` and this appended implementation-plan entry.
+No file was deleted.
+
+Backend/report contract is implemented and real local DB verification passed.
+Root validation remains FAIL for the listed pre-existing frontend formatting
+issues; the native local media environment also needs a separately scoped review
+before unmodified HTTP test commands can run with that configuration.
+Browser E2E, dev Admin verification, Oracle MySQL 8.4 runtime and large-dataset
+performance are NOT RUN. Gemini frontend work remains a separate task using the
+new contract; there is no frontend implementation in this change.
+
+No frontend, `.env`, secrets, dependencies/lockfile, schema/migrations,
+CI/deployment or Cloudflare configuration was changed. No credentials or
+unnecessary learner data were printed, and no stage/commit/push was performed.
+
+## Prompt 31B — Teacher Reports UI and Browser Tests (Gemini)
+
+### Scope and observed baseline
+
+Inspected `E:\Project\VocaStep`, branch `main`; confirmed completion of Prompt 31A with `docs/TEACHER_REPORTS_API.md` and `apps/api/src/reports/**` intact. Preserved all existing changes and uncommitted work. Did not modify any backend modules, Prisma schemas, database migrations, SQL, server authorization, `.env`, secrets, or deployment configurations.
+
+Implemented the complete Teacher Reports UI and frontend verification suite following the **Friendly EdTech + Modern SaaS Dashboard + Card-based Learning UI** design direction, adhering strictly to the contract in `docs/TEACHER_REPORTS_API.md`.
+
+### Implemented routes and UI components
+
+1. **Navigation & Routes**:
+   - Added `/teacher/reports` route (`apps/web/src/app/teacher/reports/page.tsx`) wrapped in a React `Suspense` boundary with a skeleton fallback.
+   - Added `BarChart3` icon and "Báo cáo" navigation link to `AppNavigation` for `TEACHER` accounts.
+   - Added a direct "Xem báo cáo" action button on the teacher classroom detail page (`/teacher/classrooms/[id]`) navigating to `/teacher/reports?classroomId=${classroom.id}`.
+2. **Domain Contracts & Types**:
+   - Added typed interfaces in `apps/web/src/lib/types.ts`: `ReportPeriodView`, `ReportAssignmentMetrics`, `ReportAttendanceMetrics`, `ReportAttendanceSummary`, `ReportLearningMetrics`, `ReportUnavailable`, `ReportSummaryView`, `ReportStudentItem`, `ReportAssignmentItem`, `ReportAttendanceItem`, `ReportLearningItem`, `ReportPeriodQuery`, `ReportOverviewQuery`, `ReportLearningQuery`.
+   - Created runtime type guards in `apps/web/src/lib/report-contracts.ts`: `isReportPeriodView`, `isReportAssignmentMetrics`, `isReportAttendanceMetrics`, `isReportAttendanceSummary`, `isReportLearningMetrics`, `isReportUnavailable`, `isReportSummaryView`, `isReportStudentIdentity`, `isReportStudentItem`, `isReportAssignmentIdentity`, `isReportAssignmentItem`, `isReportMeetingIdentity`, `isReportAttendanceItem`, `isReportTopicIdentity`, `isReportLearningItem`.
+   - Added 7 typed client methods to `api` in `apps/web/src/lib/api-client.ts`: `teacherReportOverview`, `classroomReportSummary`, `classroomReportStudents`, `classroomReportStudentDetail`, `classroomReportAssignments`, `classroomReportAttendance`, `classroomReportLearning`.
+3. **Teacher Reports Console (`TeacherReportsPage`)**:
+   - Scope selector allowing teachers to choose "Tất cả lớp học (Tổng quan chung)" or pick any owned active classroom.
+   - URL synchronization preserving `classroomId`, `from`, `to`, and `tab` parameters without full page reloads.
+   - Tabbed workspace when a specific classroom is selected: "Tổng quan lớp", "Học viên", "Bài tập", "Điểm danh", "Hoạt động học tập".
+   - Skeletons, empty states, 401 unauthenticated, 403 forbidden (explaining permissions without blaming `WEB_ORIGIN`), 404 missing class, and network error handling with retry.
+4. **Period Filtering (`PeriodFilter`)**:
+   - Presets: "7 ngày qua", "30 ngày qua (mặc định)", "90 ngày qua", and "Tùy chỉnh".
+   - Custom `YYYY-MM-DD` date inputs with client validation enforcing increasing range and max 366-day window before issuing network requests.
+   - Active filter badge and reset action.
+   - Explanatory footnote detailing UTC cohort window and `asOf` query snapshot rules.
+5. **Report Summary Cards (`ReportSummaryCards`)**:
+   - Summary cards displaying metrics directly from `ReportSummaryDto`: active learners, classroom counts, assignments completion/overdue/average best score, attendance rate and status breakdown chips (`present`, `late`, `absent`, `excused`, `unmarked`), and learning runs/accuracy.
+   - Truthful handling: unmarked attendance is distinctly separated from absent; self-study explicitly renders its `UNAVAILABLE` status banner without fabricating zero counts.
+6. **Detailed Breakdown Tables**:
+   - `StudentReportsTable`: Paginated student roster displaying completion, attendance, and vocabulary accuracy per student, with responsive table/card layout and `StudentReportDetailDialog` modal drilldown for single learners.
+   - `AssignmentReportsTable`: Published assignments in period, due dates, completion rates, and overdue metrics.
+   - `AttendanceReportsTable`: Meeting attendance metrics with distinct unmarked counts.
+   - `LearningReportsTable`: Activity performance grouped by topic, CEFR level, and activity type (`AUDIO_TO_WORD`, `WORD_TO_IMAGE`, `AUDIO_TO_IMAGE`, `FILL_IN`, `DICTATION`), filterable by CEFR level (`PRE_A1` to `C2`).
+7. **Export & Server Boundaries**:
+   - Transparent informative banner indicating that CSV export is not yet supported by the server API (no fake export buttons).
+   - Ordering is preserved from the server without unsupported client-side sorting.
+
+### Verification and Test Results
+
+| Command / Check | Result |
+|---|---|
+| `pnpm --filter @vocastep/web lint` | PASS (exit 0): `eslint --max-warnings=0` passed with 0 errors and 0 warnings. |
+| `pnpm --filter @vocastep/web typecheck` | PASS (exit 0): `next typegen && tsc --noEmit` passed with 0 errors. |
+| `pnpm --filter @vocastep/web test` | PASS (exit 0): all 98 web core unit tests passed in 2.7s (including 15 new tests in `reports-core.spec.ts`). |
+| `pnpm --filter @vocastep/web exec playwright test test/reports-journey.spec.ts --project=browser` | PASS (exit 0): all 4 browser journey tests passed in 9.3s (overview metrics, tabs, student modal drilldown, period presets, classroom detail navigation, 403 Forbidden messaging, and viewport checks at 375px, 768px, and 1280px without horizontal overflow). |
+| `pnpm --filter @vocastep/web build` | PASS (exit 0): Next.js Turbopack production build succeeded with 23 routes compiled. |
+| `git diff --check` | PASS (exit 0): zero whitespace errors or broken line endings. |
+
+### Contract Gaps Documented for Codex
+
+1. **CSV Export**: The backend contract provides no export endpoint (`/reports/*.csv`); an informative note is rendered for teachers in the UI, but true CSV export remains a future API dependency for Codex.
+2. **Search and Sorting**: No free-form query or column sort parameters are accepted by the report list endpoints; server-prescribed ordering is strictly maintained.
+3. **Self-Study Attribution**: Self-study sessions are not attributed to classrooms and return `UNAVAILABLE` (`SELF_STUDY_NOT_CLASS_ATTRIBUTABLE`), which is honestly reflected in the UI.
+
+No backend code, Prisma models, database migrations, `.env` files, secrets, or deployment configurations were modified. No `git add`, `git commit`, or `git push` was executed.

@@ -286,3 +286,59 @@ The Classroom Attendance interface implements the frontend experience for classr
   - **12/12 Mocked Browser Journey Tests** (`attendance-journey.spec.ts`) validating teacher creation, attendance marking, close lifecycle, student history view, 403 rejection, and responsive non-overflow layouts at 375px, 768px, and 1280px.
   - **Zero Lint / Typecheck Warnings**: Both `eslint --max-warnings=0` and `tsc --noEmit` pass with 0 errors.
   - **Production Build**: Turbopack Next.js build succeeds with all 22 application routes compiled.
+
+## 14. Teacher Reports UI (Prompt 31B)
+
+The Teacher Reports interface implements read-only analytics and progress tracking across classrooms, assignments, attendance, and learning activity, integrated strictly against [`docs/TEACHER_REPORTS_API.md`](./TEACHER_REPORTS_API.md) and adhering to the **Friendly EdTech + Modern SaaS Dashboard + Card-based Learning UI** design direction.
+
+### Route Architecture & Navigation
+
+- **Reports Workspace** (`/teacher/reports`):
+  - Discoverable via primary teacher navigation bar ("Báo cáo" with `BarChart3` icon).
+  - URL query parameters preserve view state: `classroomId`, `from`, `to`, `tab`.
+  - Accessible directly from classroom detail (`/teacher/classrooms/[id]`) via the "Xem báo cáo" action button.
+- **Scope Selector**:
+  - Lets teachers choose "Tất cả lớp học (Tổng quan chung)" or select any owned active classroom.
+  - When a classroom is selected, tabs appear for granular inspection: "Tổng quan lớp", "Học viên", "Bài tập", "Điểm danh", "Hoạt động học tập".
+  - Empty state handles teachers with zero selectable classrooms gracefully.
+
+### Components & Reporting Rules
+
+- **Period Filter** (`PeriodFilter`):
+  - Presets for quick selection: "7 ngày qua", "30 ngày qua (mặc định)", "90 ngày qua", "Tùy chỉnh".
+  - Custom date inputs (`from` and `to`) with client-side validation ensuring `YYYY-MM-DD` formatting, `from <= to`, and window length `<= 366 days`.
+  - Active filter badge and reset action to restore default 30-day window.
+  - Clear helper text explaining UTC cohort window semantics and `asOf` query snapshot rules.
+- **Summary Cards** (`ReportSummaryCards`):
+  - Card-based dashboard displaying metrics directly from `ReportSummaryDto`:
+    - **Học viên & Quy mô**: `learnerCount` (active distinct members) and `classroomCount`.
+    - **Bài tập được giao**: `recipients`, `completed`, `completionPercent`, `overdue` (current overdue count without qualifying run), and `averageBestPercent`.
+    - **Chuyên cần & Điểm danh**: `sessions`, `opportunities`, `attendancePercent`, and breakdown badges: `present` (Có mặt), `late` (Muộn), `absent` (Vắng), `excused` (Có phép), and `unmarked` (Chưa đánh dấu).
+    - **Hoạt động luyện tập**: `startedRuns`, `completedRuns`, `scoredRuns`, `totalScore`, `maxScore`, and `accuracyPercent`.
+    - **Chế độ tự học (Self-Study)**: Explicitly surfaces `UNAVAILABLE` (`SELF_STUDY_NOT_CLASS_ATTRIBUTABLE`) status and explanatory note rather than fabricating zero values.
+- **Learner Progress Table & Detail Dialog** (`StudentReportsTable`, `StudentReportDetailDialog`):
+  - Paginated student roster displaying completion, attendance, and vocabulary accuracy per student.
+  - Responsive desktop table and mobile card view.
+  - "Xem" / "Chi tiết" opens a drill-down modal consuming `GET /classrooms/:classroomId/reports/students/:studentId`.
+  - Strict privacy: only student ID and displayName are displayed; no answer keys, emails, auth metadata, or media storage keys are exposed.
+- **Assignment Reports Table** (`AssignmentReportsTable`):
+  - Displays assignments published in the period with publication date, due date, status (`PUBLISHED` / `ARCHIVED`), completion rate, overdue count, and average best score.
+- **Attendance Reports Table** (`AttendanceReportsTable`):
+  - Displays classroom meetings with status (`OPEN` / `CLOSED`), start time, attendance percentage, and distinct unmarked counts.
+- **Learning Breakdown Table** (`LearningReportsTable`):
+  - Displays attempts grouped by topic, target CEFR level, and activity type (`AUDIO_TO_WORD`, `WORD_TO_IMAGE`, `AUDIO_TO_IMAGE`, `FILL_IN`, `DICTATION`).
+  - Filterable by CEFR level (`PRE_A1` through `C2`).
+- **Export & Contract Boundaries**:
+  - Transparent notification badge indicating server-side CSV export is not yet supported in the API contract (no fake export button).
+  - Ordering is preserved from the server without unsupported client-side sorting.
+
+### Verification & Quality Suite
+
+- **98/98 Web Core Tests** (`pnpm --filter @vocastep/web test`) PASS, including 15 contract validation, query serialization, and role routing tests in `reports-core.spec.ts`.
+- **4/4 Mocked Browser Journey Tests** (`reports-journey.spec.ts`) PASS in ~9s, verifying:
+  - Teacher overview metrics, tab navigation, student detail modal drilldown, and period preset changes.
+  - Navigation from classroom detail page with query parameters.
+  - 403 Forbidden messaging explaining permissions without mentioning `WEB_ORIGIN`.
+  - Responsive layouts and zero horizontal page overflow across 375px, 768px, and 1280px viewports.
+- **Zero Lint or Typecheck Errors**: `eslint --max-warnings=0` and `next typegen && tsc --noEmit` pass with 0 errors.
+- **Production Build**: `pnpm --filter @vocastep/web build` succeeds with 23 routes compiled.

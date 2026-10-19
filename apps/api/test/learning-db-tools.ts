@@ -17,7 +17,11 @@ async function main(): Promise<void> {
   if (!['create', 'migrate', 'status', 'test'].includes(mode))
     throw new LearningTestSafetyError('Expected isolated learning DB command.');
   const mediaOnly = process.argv[3] === '--media-only';
-  if (process.argv.length > (mediaOnly && mode === 'test' ? 4 : 3))
+  const reportsOnly = process.argv[3] === '--reports-only';
+  if (
+    process.argv.length >
+    ((mediaOnly || reportsOnly) && mode === 'test' ? 4 : 3)
+  )
     throw new LearningTestSafetyError(
       'Unexpected isolated database command option.',
     );
@@ -96,7 +100,11 @@ async function main(): Promise<void> {
         [
           '--require',
           require.resolve('ts-node/register'),
-          mediaOnly ? 'test/media.db-spec.ts' : 'test/run-db.ts',
+          mediaOnly
+            ? 'test/media.db-spec.ts'
+            : reportsOnly
+              ? 'test/reports.db-spec.ts'
+              : 'test/run-db.ts',
         ],
         {
           stdio: 'inherit',
