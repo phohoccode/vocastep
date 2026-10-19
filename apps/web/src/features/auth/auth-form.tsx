@@ -17,7 +17,15 @@ import {
 } from '@/components/ui';
 import { api, ApiClientError } from '@/lib/api-client';
 import { safeNextPath } from '@/lib/safe-next';
-import { CheckCircle2, Eye, EyeOff, LockKeyhole, Mail } from 'lucide-react';
+import {
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  LockKeyhole,
+  Mail,
+  Sparkles,
+  User,
+} from 'lucide-react';
 
 export function AuthForm({ register = false }: { register?: boolean }) {
   const {
@@ -110,32 +118,40 @@ export function AuthForm({ register = false }: { register?: boolean }) {
   if (status === 'loading' || status === 'authenticated')
     return <Loading>Đang kiểm tra phiên đăng nhập…</Loading>;
   const nextQuery = next ? `?next=${encodeURIComponent(next)}` : '';
+
   return (
-    <div className="mx-auto w-full max-w-md space-y-6">
-      <header className="space-y-3">
-        <p className="text-sm font-semibold text-primary">
-          Bắt đầu hành trình từ vựng
-        </p>
-        <h1 className="text-2xl font-bold sm:text-3xl">
+    <div className="w-full space-y-5">
+      <header className="space-y-2.5 text-left mb-6">
+        <div className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary-soft/80 px-3 py-1 text-xs font-semibold text-primary">
+          <Sparkles aria-hidden className="size-3.5 text-primary" />
+          <span>Bắt đầu hành trình từ vựng</span>
+        </div>
+        <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
           {register ? 'Tạo tài khoản VocaStep' : 'Chào mừng bạn trở lại'}
         </h1>
-        <p className="text-text-muted">
+        <p className="text-sm text-text-muted leading-relaxed">
           {register
             ? 'Một tài khoản học viên để khám phá từ vựng theo mục tiêu của bạn.'
             : 'Đăng nhập để chọn trình độ và khám phá các chủ đề.'}
         </p>
       </header>
+
       {!register && search.get('registered') === '1' && (
-        <p role="status" className="rounded-control bg-primary-soft p-4">
-          Tạo tài khoản thành công. Hãy đăng nhập để tiếp tục.
-        </p>
+        <div
+          role="status"
+          className="mb-5 flex items-center gap-3 rounded-xl border border-success/30 bg-success/10 p-4 text-sm font-medium text-success"
+        >
+          <CheckCircle2 aria-hidden className="size-5 shrink-0" />
+          <span>Tạo tài khoản thành công. Hãy đăng nhập để tiếp tục.</span>
+        </div>
       )}
+
       {logoutNotice && (
         <div
-          className="space-y-3 rounded-control bg-accent-soft p-4"
+          className="mb-5 space-y-3 rounded-xl border border-accent/40 bg-accent-soft/80 p-4 text-sm text-accent-foreground"
           role="status"
         >
-          <p>{logoutNotice}</p>
+          <p className="font-medium">{logoutNotice}</p>
           {logoutNotice !== 'Đã đăng xuất.' && (
             <Button
               type="button"
@@ -155,24 +171,34 @@ export function AuthForm({ register = false }: { register?: boolean }) {
           )}
         </div>
       )}
+
       {(error || sessionError) && (
-        <ErrorNotice error={error ?? sessionError} auth />
+        <div className="mb-5">
+          <ErrorNotice error={error ?? sessionError} auth />
+        </div>
       )}
+
       {Object.keys(fieldErrors).length > 0 && (
-        <p role="alert" className="text-sm text-error">
+        <p role="alert" className="mb-4 text-sm font-semibold text-error">
           Vui lòng kiểm tra các trường được đánh dấu.
         </p>
       )}
-      <form onSubmit={submit} noValidate className="space-y-5">
+
+      <form onSubmit={submit} noValidate className="space-y-4">
         {register && (
-          <div className="space-y-2">
-            <Label className="block font-medium" htmlFor="displayName">
-              Tên hiển thị
+          <div className="space-y-1.5">
+            <Label
+              className="flex items-center gap-2 font-medium text-foreground text-sm"
+              htmlFor="displayName"
+            >
+              <User aria-hidden className="size-4 text-primary" />
+              <span>Tên hiển thị</span>
             </Label>
             <Input
               className={inputClass}
               id="displayName"
               name="displayName"
+              placeholder="Ví dụ: Minh Anh"
               autoComplete="nickname"
               required
               maxLength={100}
@@ -183,25 +209,30 @@ export function AuthForm({ register = false }: { register?: boolean }) {
               }
             />
             {fieldErrors.displayName && (
-              <p id="displayName-error" className="text-sm text-error">
+              <p
+                id="displayName-error"
+                className="text-xs font-medium text-error"
+              >
                 {fieldErrors.displayName}
               </p>
             )}
           </div>
         )}
-        <div className="space-y-2">
+
+        <div className="space-y-1.5">
           <Label
-            className="flex items-center gap-2 space-y-0 font-medium"
+            className="flex items-center gap-2 font-medium text-foreground text-sm"
             htmlFor="email"
           >
-            <Mail aria-hidden />
-            Email
+            <Mail aria-hidden className="size-4 text-primary" />
+            <span>Email</span>
           </Label>
           <Input
             className={inputClass}
             id="email"
             name="email"
             type="email"
+            placeholder="ten@example.com"
             autoComplete="email"
             inputMode="email"
             autoCapitalize="none"
@@ -213,91 +244,100 @@ export function AuthForm({ register = false }: { register?: boolean }) {
             aria-describedby={fieldErrors.email ? 'email-error' : undefined}
           />
           {fieldErrors.email && (
-            <p id="email-error" className="text-sm text-error">
+            <p id="email-error" className="text-xs font-medium text-error">
               {fieldErrors.email}
             </p>
           )}
         </div>
-        <div className="space-y-2">
+
+        <div className="space-y-1.5">
           <Label
-            className="flex items-center gap-2 space-y-0 font-medium"
+            className="flex items-center gap-2 font-medium text-foreground text-sm"
             htmlFor="password"
           >
-            <LockKeyhole aria-hidden />
-            Mật khẩu
+            <LockKeyhole aria-hidden className="size-4 text-primary" />
+            <span>Mật khẩu</span>
           </Label>
-          <Input
-            className={inputClass}
-            id="password"
-            name="password"
-            type={showPassword ? 'text' : 'password'}
-            autoComplete={register ? 'new-password' : 'current-password'}
-            required
-            minLength={register ? 12 : 1}
-            maxLength={128}
-            disabled={pending}
-            aria-invalid={!!fieldErrors.password}
-            aria-describedby={
-              fieldErrors.password
-                ? 'password-error'
-                : register
-                  ? 'password-hint'
-                  : undefined
-            }
-          />
-          <Button
-            type="button"
-            className="min-h-11 text-sm font-medium text-primary"
-            aria-controls="password"
-            variant="ghost"
-            aria-pressed={showPassword}
-            onClick={() => setShowPassword(!showPassword)}
-          >
-            {showPassword ? (
-              <>
-                <EyeOff aria-hidden /> Ẩn mật khẩu
-              </>
-            ) : (
-              <>
-                <Eye aria-hidden /> Hiện mật khẩu
-              </>
-            )}
-          </Button>
+          <div className="relative">
+            <Input
+              className={`${inputClass} pr-28`}
+              id="password"
+              name="password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete={register ? 'new-password' : 'current-password'}
+              required
+              minLength={register ? 12 : 1}
+              maxLength={128}
+              disabled={pending}
+              aria-invalid={!!fieldErrors.password}
+              aria-describedby={
+                fieldErrors.password
+                  ? 'password-error'
+                  : register
+                    ? 'password-hint'
+                    : undefined
+              }
+            />
+            <Button
+              type="button"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-8 h-8 px-2.5 text-xs font-medium text-primary hover:bg-primary-soft/60 rounded-md"
+              aria-controls="password"
+              variant="ghost"
+              aria-pressed={showPassword}
+              onClick={() => setShowPassword(!showPassword)}
+            >
+              {showPassword ? (
+                <>
+                  <EyeOff aria-hidden className="size-3.5 mr-1" /> Ẩn mật khẩu
+                </>
+              ) : (
+                <>
+                  <Eye aria-hidden className="size-3.5 mr-1" /> Hiện mật khẩu
+                </>
+              )}
+            </Button>
+          </div>
           {register && (
-            <p id="password-hint" className="text-sm text-text-muted">
+            <p id="password-hint" className="text-xs text-text-muted">
               12–128 ký tự. Bạn có thể dùng một cụm từ dễ nhớ.
             </p>
           )}
           {fieldErrors.password && (
-            <p id="password-error" className="text-sm text-error">
+            <p id="password-error" className="text-xs font-medium text-error">
               {fieldErrors.password}
             </p>
           )}
         </div>
-        <Button
-          type="submit"
-          className={`${primaryButton} w-full`}
-          disabled={pending}
-        >
-          {pending ? (
-            'Đang xử lý…'
-          ) : (
-            <>
-              <CheckCircle2 aria-hidden />{' '}
-              {register ? 'Tạo tài khoản' : 'Đăng nhập'}
-            </>
-          )}
-        </Button>
+
+        <div className="pt-2">
+          <Button
+            type="submit"
+            className={`${primaryButton} w-full text-base font-semibold shadow-xs hover:shadow-sm`}
+            disabled={pending}
+          >
+            {pending ? (
+              'Đang xử lý…'
+            ) : (
+              <>
+                <CheckCircle2 aria-hidden className="size-4" />{' '}
+                {register ? 'Tạo tài khoản' : 'Đăng nhập'}
+              </>
+            )}
+          </Button>
+        </div>
       </form>
-      <p className="text-sm text-text-muted">
-        {register ? 'Đã có tài khoản? ' : 'Chưa có tài khoản? '}
-        <Link
-          className="inline-flex min-h-11 items-center font-semibold text-primary underline underline-offset-4"
-          href={(register ? '/login' : '/register') + nextQuery}
-        >
-          {register ? 'Đăng nhập' : 'Đăng ký'}
-        </Link>
-      </p>
+
+      <div className="mt-6 border-t border-border/60 pt-4 text-center">
+        <p className="text-sm text-text-muted">
+          {register ? 'Đã có tài khoản? ' : 'Chưa có tài khoản? '}
+          <Link
+            className="inline-flex min-h-11 items-center font-bold text-primary underline underline-offset-4 hover:text-primary-hover"
+            href={(register ? '/login' : '/register') + nextQuery}
+          >
+            {register ? 'Đăng nhập' : 'Đăng ký'}
+          </Link>
+        </p>
+      </div>
     </div>
   );
 }

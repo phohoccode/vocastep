@@ -6,6 +6,7 @@ import { useAuth } from './auth-provider';
 import { Loading } from './ui';
 import { Brand } from './brand';
 import { AppNavigation } from './app-navigation';
+import { Sparkles } from 'lucide-react';
 
 export function LearnerShell({ children }: { children: React.ReactNode }) {
   const { status, user, logout } = useAuth();
@@ -30,32 +31,56 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-6xl flex-col px-5 sm:px-8">
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border py-5">
-        <Brand />
-        {status === 'authenticated' && (
-          <AppNavigation
-            isAdmin={user.role === 'ADMIN'}
-            name={user.displayName}
-            busy={signingOut}
-            onLogout={() => void signOut()}
-          />
-        )}
+    <div className="flex min-h-screen flex-col bg-background selection:bg-primary/10 selection:text-primary">
+      <header className="sticky top-0 z-40 w-full border-b border-border/60 bg-background/85 backdrop-blur-md transition-all">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
+          <Brand />
+          {status === 'authenticated' && (
+            <AppNavigation
+              isAdmin={user.role === 'ADMIN'}
+              name={user.displayName}
+              busy={signingOut}
+              onLogout={() => void signOut()}
+            />
+          )}
+        </div>
       </header>
-      <main id="main-content" className="min-w-0 flex-1 py-8 sm:py-12">
+
+      <main
+        id="main-content"
+        className="mx-auto w-full max-w-6xl min-w-0 flex-1 px-5 py-8 sm:px-8 sm:py-10"
+      >
         {status === 'authenticated' ? (
           <>
-            <p className="mb-6 break-words text-sm text-text-muted">
-              Xin chào, {user.displayName}
-            </p>
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-2 border-b border-border/40 pb-4">
+              <p className="flex items-center gap-2 text-sm font-medium text-text-muted">
+                <Sparkles aria-hidden className="size-4 text-accent" />
+                <span>
+                  Xin chào,{' '}
+                  <strong className="font-semibold text-foreground">
+                    {user.displayName}
+                  </strong>
+                </span>
+              </p>
+            </div>
             {children}
           </>
         ) : (
           <Loading>Đang kiểm tra phiên đăng nhập…</Loading>
         )}
       </main>
-      <footer className="border-t border-border py-6 text-sm text-text-muted">
-        VocaStep · A Vocabulary Learning Platform
+
+      <footer className="border-t border-border/60 bg-surface/50 py-8 text-sm text-text-muted">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-5 text-center sm:flex-row sm:px-8 sm:text-left">
+          <div className="flex items-center gap-2">
+            <span className="font-bold text-foreground">VocaStep</span>
+            <span>·</span>
+            <span>A Vocabulary Learning Platform</span>
+          </div>
+          <p className="text-xs text-text-muted">
+            Học từ vựng tiếng Anh theo mục tiêu CEFR chuẩn quốc tế.
+          </p>
+        </div>
       </footer>
     </div>
   );

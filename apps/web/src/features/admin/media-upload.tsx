@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { UploadCloud, RotateCcw } from 'lucide-react';
+import { UploadCloud, RotateCcw, FileAudio, FileImage } from 'lucide-react';
 import { useAuth } from '@/components/auth-provider';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
 import { AdminError } from './admin-controls';
+import { inputClass, primaryButton, secondaryButton } from '@/components/ui';
 import {
   fileChecksum,
   putFile,
@@ -38,7 +39,9 @@ export function MediaUpload({ onUploaded }: { onUploaded: () => void }) {
   const lock = useRef(false);
   const abort = useRef<AbortController | undefined>(undefined);
   const fileInput = useRef<HTMLInputElement>(null);
+
   useEffect(() => () => abort.current?.abort(), []);
+
   async function operation(run: () => Promise<void>) {
     if (lock.current) return;
     lock.current = true;
@@ -53,6 +56,7 @@ export function MediaUpload({ onUploaded }: { onUploaded: () => void }) {
       setBusy(false);
     }
   }
+
   function select(value: File | undefined) {
     setSuccess(false);
     setError(undefined);
@@ -75,6 +79,7 @@ export function MediaUpload({ onUploaded }: { onUploaded: () => void }) {
     }
     setFile(value);
   }
+
   async function upload(form: HTMLFormElement) {
     if (!file || !limits) return;
     await operation(async () => {
@@ -141,40 +146,56 @@ export function MediaUpload({ onUploaded }: { onUploaded: () => void }) {
       onUploaded();
     });
   }
+
   return (
     <Card asChild>
       <section
         aria-label="Tải tệp media"
-        className="min-w-0 space-y-4 p-4 sm:p-6"
+        className="min-w-0 space-y-5 rounded-2xl border border-border/80 bg-surface p-6 sm:p-7 shadow-xs"
       >
-        <h2 className="text-xl font-semibold">Tải tệp ảnh / âm thanh</h2>
-        <p>
-          Upload chỉ tạo bản nháp. Quản trị viên vẫn phải kiểm tra nội dung và
-          quyền sử dụng trước khi duyệt.
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 pb-4">
+          <div>
+            <h2 className="text-xl font-bold tracking-tight text-foreground">
+              Tải tệp ảnh / âm thanh
+            </h2>
+            <p className="text-sm text-text-muted mt-1 leading-relaxed">
+              Upload chỉ tạo bản nháp. Quản trị viên vẫn phải kiểm tra nội dung
+              và quyền sử dụng trước khi duyệt.
+            </p>
+          </div>
+        </div>
+
         {!limits ? (
           <Button
             disabled={busy}
+            className={`${primaryButton} gap-2`}
             onClick={() =>
               operation(async () => {
                 setLimits((await session.authenticated(uploadApi.limits)).data);
               })
             }
           >
-            <UploadCloud aria-hidden />
-            Mở tải tệp
+            <UploadCloud aria-hidden className="size-4" />
+            <span>Mở tải tệp</span>
           </Button>
         ) : (
           <>
-            <p id={`${prefix}-limits`} className="text-sm text-text-muted">
-              {limits.imageTypes.join(', ')}: tối đa{' '}
-              {(limits.imageBytes / 1048576).toFixed(1)} MiB.{' '}
-              {limits.audioTypes.join(', ')}: tối đa{' '}
-              {(limits.audioBytes / 1048576).toFixed(1)} MiB.
-            </p>
+            <div className="rounded-xl border border-border/50 bg-muted/30 p-3.5">
+              <p
+                id={`${prefix}-limits`}
+                className="text-xs text-text-muted leading-relaxed"
+              >
+                <strong className="text-foreground">Định dạng hỗ trợ:</strong>{' '}
+                {limits.imageTypes.join(', ')} (tối đa{' '}
+                {(limits.imageBytes / 1048576).toFixed(1)} MiB) ·{' '}
+                {limits.audioTypes.join(', ')} (tối đa{' '}
+                {(limits.audioBytes / 1048576).toFixed(1)} MiB).
+              </p>
+            </div>
+
             <form
               aria-label="Upload media"
-              className="space-y-4"
+              className="space-y-5"
               onSubmit={(e) => {
                 e.preventDefault();
                 void upload(e.currentTarget);
@@ -184,19 +205,28 @@ export function MediaUpload({ onUploaded }: { onUploaded: () => void }) {
                 disabled={busy || hasAttempt}
                 className="min-w-0 space-y-4"
               >
-                <Label htmlFor={`${prefix}-file`}>Tệp ảnh hoặc âm thanh</Label>
-                <Input
-                  ref={fileInput}
-                  id={`${prefix}-file`}
-                  type="file"
-                  accept={[...limits.imageTypes, ...limits.audioTypes].join(
-                    ',',
-                  )}
-                  required={!file}
-                  aria-describedby={`${prefix}-limits ${prefix}-feedback`}
-                  aria-invalid={!!error}
-                  onChange={(e) => select(e.target.files?.[0])}
-                />
+                <div className="space-y-1.5">
+                  <Label
+                    htmlFor={`${prefix}-file`}
+                    className="text-sm font-semibold text-foreground"
+                  >
+                    Tệp ảnh hoặc âm thanh
+                  </Label>
+                  <Input
+                    ref={fileInput}
+                    id={`${prefix}-file`}
+                    type="file"
+                    className={`${inputClass} file:mr-4 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-primary/10 file:text-primary hover:file:bg-primary/20`}
+                    accept={[...limits.imageTypes, ...limits.audioTypes].join(
+                      ',',
+                    )}
+                    required={!file}
+                    aria-describedby={`${prefix}-limits ${prefix}-feedback`}
+                    aria-invalid={!!error}
+                    onChange={(e) => select(e.target.files?.[0])}
+                  />
+                </div>
+
                 <div className="grid gap-4 sm:grid-cols-2">
                   {(
                     [
@@ -238,8 +268,11 @@ export function MediaUpload({ onUploaded }: { onUploaded: () => void }) {
                       },
                     ] as const
                   ).map((field) => (
-                    <div key={field.name} className="min-w-0 space-y-2">
-                      <Label htmlFor={`${prefix}-${field.name}`}>
+                    <div key={field.name} className="min-w-0 space-y-1.5">
+                      <Label
+                        htmlFor={`${prefix}-${field.name}`}
+                        className="text-sm font-semibold text-foreground"
+                      >
                         {field.label}
                         {field.required ? ' *' : ''}
                       </Label>
@@ -248,28 +281,45 @@ export function MediaUpload({ onUploaded }: { onUploaded: () => void }) {
                         name={field.name}
                         required={field.required}
                         maxLength={field.max}
+                        className={inputClass}
                       />
                     </div>
                   ))}
                 </div>
               </fieldset>
+
               {file && (
-                <p className="break-all">
-                  Đã chọn: {file.name} · {file.size} bytes
-                </p>
+                <div className="flex items-center gap-2 rounded-xl border border-primary/20 bg-primary-soft/50 p-3 text-xs font-medium text-primary">
+                  {file.type.startsWith('image/') ? (
+                    <FileImage aria-hidden className="size-4 shrink-0" />
+                  ) : (
+                    <FileAudio aria-hidden className="size-4 shrink-0" />
+                  )}
+                  <span className="break-all">
+                    Đã chọn: <strong>{file.name}</strong> · {file.size} bytes
+                  </span>
+                </div>
               )}
-              <div className="flex flex-wrap gap-3">
-                <Button disabled={busy || !file} type="submit">
-                  <UploadCloud aria-hidden />
-                  {error && hasAttempt
-                    ? 'Thử lại an toàn'
-                    : 'Tải lên & xác minh'}
+
+              <div className="flex flex-wrap gap-3 pt-2">
+                <Button
+                  disabled={busy || !file}
+                  type="submit"
+                  className={`${primaryButton} gap-2`}
+                >
+                  <UploadCloud aria-hidden className="size-4" />
+                  <span>
+                    {error && hasAttempt
+                      ? 'Thử lại an toàn'
+                      : 'Tải lên & xác minh'}
+                  </span>
                 </Button>
                 {(ticket || hasAttempt) && (
                   <Button
                     variant="outline"
                     disabled={busy}
                     type="button"
+                    className={secondaryButton}
                     onClick={() =>
                       operation(async () => {
                         if (ticket)
@@ -288,58 +338,85 @@ export function MediaUpload({ onUploaded }: { onUploaded: () => void }) {
                 )}
               </div>
             </form>
-            {busy && <Progress value={progress} aria-label="Tiến độ upload" />}
+            {busy && (
+              <div className="space-y-1.5 pt-2">
+                <div className="flex justify-between text-xs text-text-muted">
+                  <span>Tiến độ tải lên</span>
+                  <span>{progress}%</span>
+                </div>
+                <Progress
+                  value={progress}
+                  aria-label="Tiến độ upload"
+                  className="h-2"
+                />
+              </div>
+            )}
           </>
         )}
-        <div id={`${prefix}-feedback`} aria-live="polite">
+
+        <div id={`${prefix}-feedback`} aria-live="polite" className="space-y-2">
           {status && (
-            <p role="status" className={success ? 'font-semibold' : ''}>
+            <p
+              role="status"
+              className={`text-sm ${success ? 'font-bold text-success' : 'text-text-muted'}`}
+            >
               {status}
             </p>
           )}
           {error ? (
-            <>
-              <p role="alert">
+            <div className="space-y-2">
+              <p role="alert" className="text-sm font-semibold text-error">
                 {error instanceof Error
                   ? error.message
                   : 'Không hoàn tất được upload. Hãy thử lại hoặc hủy phiên.'}
               </p>
               <AdminError error={error} />
-            </>
+            </div>
           ) : null}
         </div>
-        <Button
-          variant="outline"
-          disabled={busy}
-          onClick={() =>
-            operation(async () => {
-              setRecovery(
-                (await session.authenticated(uploadApi.outstanding)).data,
-              );
-            })
-          }
-        >
-          <RotateCcw aria-hidden />
-          Tìm phiên upload cần dọn
-        </Button>
+
+        <div className="border-t border-border/50 pt-4">
+          <Button
+            variant="outline"
+            disabled={busy}
+            className={`${secondaryButton} gap-2 text-xs`}
+            onClick={() =>
+              operation(async () => {
+                setRecovery(
+                  (await session.authenticated(uploadApi.outstanding)).data,
+                );
+              })
+            }
+          >
+            <RotateCcw aria-hidden className="size-3.5" />
+            <span>Tìm phiên upload cần dọn</span>
+          </Button>
+        </div>
+
         {recovery && (
-          <div className="space-y-3">
-            <p>
+          <div className="space-y-3 rounded-xl border border-border/60 bg-muted/20 p-4">
+            <p className="text-xs text-text-muted leading-relaxed">
               Chỉ hủy tệp tạm thuộc tài khoản hiện tại. Với URL PUT còn hiệu
               lực, có thể cần dọn lại sau khi hết hạn.
             </p>
             {recovery.length === 0 ? (
-              <p>Không có phiên cần dọn.</p>
+              <p className="text-xs font-medium text-text-muted">
+                Không có phiên cần dọn.
+              </p>
             ) : (
               recovery.map((i) => (
-                <div key={i.id} className="flex flex-wrap items-center gap-3">
-                  <span className="break-all">
+                <div
+                  key={i.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/40 bg-surface p-3 text-xs"
+                >
+                  <span className="break-all font-mono text-text-muted">
                     {i.id} · {i.cancelled ? 'Đã hủy' : 'Chưa hoàn tất'} · hết
                     hạn {new Date(i.expiresAt).toLocaleString('vi-VN')}
                   </span>
                   <Button
                     disabled={busy}
                     variant="outline"
+                    className={`${secondaryButton} text-xs h-8 min-h-8`}
                     onClick={() =>
                       operation(async () => {
                         await session.authenticated((t) =>

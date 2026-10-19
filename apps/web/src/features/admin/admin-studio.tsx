@@ -1,7 +1,6 @@
 'use client';
 
 import { Card } from '@/components/ui/card';
-
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -10,10 +9,9 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { useCallback, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Filter, FolderPlus, ImagePlay, Pencil } from 'lucide-react';
+import { Filter, FolderPlus, ImagePlay, Pencil, ArrowLeft } from 'lucide-react';
 import { useAuth } from '@/components/auth-provider';
 import {
-  cardClass,
   EmptyState,
   inputClass,
   Loading,
@@ -85,12 +83,17 @@ export function AdminStudio({ path }: { path: string[] }) {
     return <EntryEditor id={path[1]} />;
   if (path.length === 1 && path[0] === 'media') return <MediaStudio />;
   return (
-    <>
-      <h1 className="text-2xl font-bold">404 — Không tìm thấy trang</h1>
+    <div className="space-y-5 py-8 text-center">
+      <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
+        404 — Không tìm thấy trang
+      </h1>
+      <p className="text-sm text-text-muted">
+        Đường dẫn không tồn tại trong Content Studio.
+      </p>
       <Link className={secondaryButton} href="/admin/content">
         Trở về Content Studio
       </Link>
-    </>
+    </div>
   );
 }
 
@@ -107,86 +110,118 @@ function Topics() {
     [call, query],
   );
   const result = useResource(load, 'admin-topics');
+
   return (
     <div className="space-y-6">
-      <PageHeading step="Content Studio" title="Chủ đề từ vựng">
-        <p>
-          Biên tập nội dung thật; duyệt media và xuất bản là các thao tác riêng
-          biệt.
-        </p>
-      </PageHeading>
-      <Link className={primaryButton} href="/admin/content/topics/new">
-        <FolderPlus aria-hidden />
-        Tạo chủ đề
-      </Link>
-      <form
-        className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const data = new FormData(event.currentTarget);
-          setQuery({
-            search: String(data.get('search') ?? '').trim(),
-            level: String(data.get('level') ?? ''),
-            status: String(data.get('status') ?? ''),
-            page: 1,
-          });
-        }}
-      >
-        <Label>
-          Tìm tên / mô tả
-          <Input name="search" maxLength={100} className={inputClass} />
-        </Label>
-        <Label>
-          CEFR
-          <NativeSelect name="level" className={inputClass}>
-            <option value="">Tất cả</option>
-            {CEFR_CODES.map((level) => (
-              <option key={level}>{level}</option>
-            ))}
-          </NativeSelect>
-        </Label>
-        <Label>
-          Trạng thái
-          <NativeSelect name="status" className={inputClass}>
-            <option value="">Tất cả</option>
-            {['DRAFT', 'PUBLISHED', 'ARCHIVED'].map((status) => (
-              <option key={status}>{status}</option>
-            ))}
-          </NativeSelect>
-        </Label>
-        <Button className={`${secondaryButton} self-end`}>
-          <Filter aria-hidden />
-          Lọc chủ đề
-        </Button>
-      </form>
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/50 pb-5">
+        <PageHeading step="Content Studio" title="Chủ đề từ vựng">
+          <p>
+            Biên tập nội dung thật; duyệt media và xuất bản là các thao tác
+            riêng biệt.
+          </p>
+        </PageHeading>
+
+        <Link
+          className={`${primaryButton} gap-2 shadow-xs`}
+          href="/admin/content/topics/new"
+        >
+          <FolderPlus aria-hidden className="size-4" />
+          <span>Tạo chủ đề</span>
+        </Link>
+      </div>
+
+      {/* Filter Toolbar */}
+      <Card asChild>
+        <form
+          className="grid gap-4 rounded-2xl border border-border/70 bg-surface/90 p-5 shadow-xs sm:grid-cols-2 lg:grid-cols-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const data = new FormData(event.currentTarget);
+            setQuery({
+              search: String(data.get('search') ?? '').trim(),
+              level: String(data.get('level') ?? ''),
+              status: String(data.get('status') ?? ''),
+              page: 1,
+            });
+          }}
+        >
+          <Label className="space-y-1.5 text-xs font-bold uppercase tracking-wider text-text-muted">
+            Tìm tên / mô tả
+            <Input name="search" maxLength={100} className={inputClass} />
+          </Label>
+          <Label className="space-y-1.5 text-xs font-bold uppercase tracking-wider text-text-muted">
+            CEFR
+            <NativeSelect name="level" className={inputClass}>
+              <option value="">Tất cả</option>
+              {CEFR_CODES.map((level) => (
+                <option key={level}>{level}</option>
+              ))}
+            </NativeSelect>
+          </Label>
+          <Label className="space-y-1.5 text-xs font-bold uppercase tracking-wider text-text-muted">
+            Trạng thái
+            <NativeSelect name="status" className={inputClass}>
+              <option value="">Tất cả</option>
+              {['DRAFT', 'PUBLISHED', 'ARCHIVED'].map((status) => (
+                <option key={status}>{status}</option>
+              ))}
+            </NativeSelect>
+          </Label>
+          <Button className={`${secondaryButton} self-end gap-2`}>
+            <Filter aria-hidden className="size-4" />
+            <span>Lọc chủ đề</span>
+          </Button>
+        </form>
+      </Card>
+
       <ResourceState {...result} retry={result.retry} />
+
       {result.data && (
         <>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-5 md:grid-cols-2">
             {result.data.data.length === 0 ? (
-              <EmptyState>Chưa có chủ đề phù hợp.</EmptyState>
+              <div className="col-span-full">
+                <EmptyState>Chưa có chủ đề phù hợp.</EmptyState>
+              </div>
             ) : (
               result.data.data.map((topic) => (
                 <Card asChild key={topic.id}>
-                  <article className={`${cardClass} min-w-0 space-y-3`}>
-                    <h2 className="break-words text-xl font-semibold">
-                      {topic.title}
-                    </h2>
-                    <StatusBadge status={topic.status} />
-                    <p>
-                      {topic.cefrLevel} · {topic.vocabularyCount ?? '—'} nghĩa
-                      được liên kết
-                    </p>
-                    <p className="break-all text-sm text-text-muted">
-                      {topic.slug}
-                    </p>
-                    <Link
-                      className={secondaryButton}
-                      href={`/admin/content/topics/${encodeURIComponent(topic.id)}`}
-                    >
-                      <Pencil aria-hidden />
-                      Biên tập chủ đề
-                    </Link>
+                  <article className="flex flex-col justify-between space-y-4 rounded-2xl border border-border/80 bg-surface p-6 shadow-xs transition-all hover:border-primary/40 hover:shadow-card">
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <h2 className="break-words text-xl font-bold tracking-tight text-foreground">
+                          {topic.title}
+                        </h2>
+                        <StatusBadge status={topic.status} />
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
+                        <span className="rounded-md bg-primary/10 px-2 py-0.5 font-bold text-primary">
+                          {topic.cefrLevel}
+                        </span>
+                        <span>·</span>
+                        <span>
+                          {topic.vocabularyCount ?? '—'} nghĩa được liên kết
+                        </span>
+                      </div>
+
+                      <p className="break-all font-mono text-xs text-text-muted">
+                        Slug: {topic.slug}
+                      </p>
+                    </div>
+
+                    <div className="border-t border-border/40 pt-3">
+                      <Link
+                        className={`${secondaryButton} w-full justify-between text-sm font-semibold`}
+                        href={`/admin/content/topics/${encodeURIComponent(topic.id)}`}
+                      >
+                        <span className="flex items-center gap-2">
+                          <Pencil aria-hidden className="size-4 text-primary" />
+                          Biên tập chủ đề
+                        </span>
+                        <span className="text-xs text-text-muted">Sửa →</span>
+                      </Link>
+                    </div>
                   </article>
                 </Card>
               ))
@@ -198,7 +233,8 @@ function Topics() {
           />
         </>
       )}
-      <p className="text-sm text-text-muted">
+
+      <p className="text-xs text-text-muted leading-relaxed">
         API lưu audit cho các thao tác, nhưng chưa có endpoint đọc lịch sử
         audit. Danh sách không cung cấp chỉ số sẵn sàng media.
       </p>
@@ -225,6 +261,7 @@ function TopicEditor({ id }: { id: string }) {
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
+
   async function action(operation: () => Promise<unknown>) {
     if (lock.current) return;
     lock.current = true;
@@ -245,34 +282,51 @@ function TopicEditor({ id }: { id: string }) {
       setBusy(false);
     }
   }
+
   const topic = result.data;
+
   return (
     <div className="space-y-6">
-      <Link className={secondaryButton} href="/admin/content">
-        Về danh sách chủ đề
+      <Link className={`${secondaryButton} gap-1.5`} href="/admin/content">
+        <ArrowLeft aria-hidden className="size-4" />
+        <span>Về danh sách chủ đề</span>
       </Link>
+
       <PageHeading
         step="Content Studio / Chủ đề"
         title={id === 'new' ? 'Tạo chủ đề' : 'Biên tập chủ đề'}
       />
+
       {id !== 'new' && <ResourceState {...result} retry={result.retry} />}
       {feedback && (
-        <p role="status" className="text-success">
+        <p
+          role="status"
+          className="rounded-xl border border-success/30 bg-success/10 p-4 text-sm font-semibold text-success"
+        >
           {feedback}
         </p>
       )}
       <AdminError error={error} />
+
       {(id === 'new' || topic) && (
         <>
           {topic && (
-            <div className="space-y-3">
-              <StatusBadge status={topic.status} />
-              <p className="break-all text-sm">ID: {topic.id}</p>
-              <p>
+            <Card className="space-y-4 rounded-2xl border border-border/80 bg-surface/90 p-6 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/40 pb-3">
+                <div className="flex items-center gap-3">
+                  <StatusBadge status={topic.status} />
+                  <span className="font-mono text-xs text-text-muted">
+                    ID: {topic.id}
+                  </span>
+                </div>
+              </div>
+
+              <p className="text-xs text-text-muted leading-relaxed">
                 Gỡ xuất bản trước khi sửa chủ đề, liên kết hoặc thứ tự. Nội dung
                 đã lưu trữ không thể sửa qua API hiện tại.
               </p>
-              <div className="flex flex-wrap gap-3">
+
+              <div className="flex flex-wrap gap-2.5 pt-1">
                 <ConfirmAction
                   label="Xuất bản chủ đề"
                   disabled={busy || topic.status !== 'DRAFT'}
@@ -310,8 +364,9 @@ function TopicEditor({ id }: { id: string }) {
                   }
                 />
               </div>
-            </div>
+            </Card>
           )}
+
           <EditorForm
             key={topic ? `${id}-${topic.updatedAt}` : 'new'}
             title="Thông tin chủ đề"
@@ -344,6 +399,7 @@ function TopicEditor({ id }: { id: string }) {
                 );
             }}
           />
+
           {topic && (
             <TopicVocabulary
               key={`${topic.id}-${topic.updatedAt}-${topic.vocabulary?.map((item) => `${item.vocabularySenseId}:${item.displayOrder}:${item.note}`).join(',')}`}
@@ -369,17 +425,28 @@ function TopicVocabulary({
 }) {
   const call = useAdmin();
   const disabled = busy || topic.status !== 'DRAFT';
+
   return (
-    <section className="space-y-5">
-      <h2 className="text-2xl font-semibold">Nghĩa trong chủ đề</h2>
-      <p>
-        Mỗi liên kết trỏ tới một nghĩa cụ thể, không phải toàn bộ từ. Thứ tự
-        phải duy nhất (0–100000); đổi chỗ bằng một vị trí tạm chưa dùng rồi lưu
-        từng bước. Máy chủ kiểm tra CEFR và xung đột.
-      </p>
-      <Link href="/admin/content/entries" className={secondaryButton}>
-        Tìm / tạo từ và lấy ID nghĩa
-      </Link>
+    <section className="space-y-6 border-t border-border/60 pt-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight text-foreground">
+            Nghĩa trong chủ đề
+          </h2>
+          <p className="text-xs text-text-muted mt-1 leading-relaxed max-w-xl">
+            Mỗi liên kết trỏ tới một nghĩa cụ thể, không phải toàn bộ từ. Thứ tự
+            phải duy nhất (0–100000); đổi chỗ bằng một vị trí tạm chưa dùng rồi
+            lưu từng bước. Máy chủ kiểm tra CEFR và xung đột.
+          </p>
+        </div>
+        <Link
+          href="/admin/content/entries"
+          className={`${secondaryButton} text-xs`}
+        >
+          Tìm / tạo từ và lấy ID nghĩa
+        </Link>
+      </div>
+
       <EditorForm
         title="Liên kết nghĩa có sẵn"
         fields={[
@@ -402,64 +469,80 @@ function TopicVocabulary({
           action(() => call((token) => adminApi.attach(token, topic.id, input)))
         }
       />
+
       {topic.vocabulary?.length === 0 && (
-        <p>
+        <p className="rounded-xl border border-border/60 bg-muted/30 p-4 text-sm text-text-muted">
           Chưa có nghĩa được liên kết. Máy chủ sẽ từ chối xuất bản khi chưa đủ
           điều kiện.
         </p>
       )}
+
       {topic.vocabulary?.map((link) => (
-        <article key={link.vocabularySenseId} className="space-y-3">
-          <p className="break-words font-semibold">
-            {link.vocabularySense?.entry?.headword ?? 'Nghĩa'} —{' '}
-            {link.vocabularySense?.meaningVi} ·{' '}
-            {link.vocabularySense?.cefrLevel}
-          </p>
-          <p className="break-all text-sm">
-            ID nghĩa: {link.vocabularySenseId} · Ảnh:{' '}
-            {link.vocabularySense?.imageMedia?.status ?? 'chưa có'} · Audio:{' '}
-            {link.vocabularySense?.entry?.pronunciationAudio?.status ??
-              'chưa có'}
-          </p>
-          <EditorForm
-            title={`Thứ tự / ghi chú ${link.vocabularySense?.meaningVi ?? link.vocabularySenseId}`}
-            fields={[
-              {
-                name: 'displayOrder',
-                label: 'Thứ tự',
-                kind: 'order',
-                required: true,
-              },
-              { name: 'note', label: 'Ghi chú', max: 255 },
-            ]}
-            initial={{ ...link }}
-            disabled={disabled}
-            onSave={(input) =>
-              action(() =>
-                call((token) =>
-                  adminApi.association(
-                    token,
-                    topic.id,
-                    link.vocabularySenseId,
-                    input,
+        <Card asChild key={link.vocabularySenseId}>
+          <article className="space-y-4 rounded-2xl border border-border/80 bg-surface p-6 shadow-xs">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border/40 pb-3">
+              <p className="break-words text-lg font-bold text-foreground">
+                {link.vocabularySense?.entry?.headword ?? 'Nghĩa'} —{' '}
+                <span className="text-primary">
+                  {link.vocabularySense?.meaningVi}
+                </span>{' '}
+                ·{' '}
+                <span className="rounded bg-muted px-2 py-0.5 text-xs font-semibold text-text-muted">
+                  {link.vocabularySense?.cefrLevel}
+                </span>
+              </p>
+            </div>
+
+            <p className="break-all font-mono text-xs text-text-muted">
+              ID nghĩa: {link.vocabularySenseId} · Ảnh:{' '}
+              {link.vocabularySense?.imageMedia?.status ?? 'chưa có'} · Audio:{' '}
+              {link.vocabularySense?.entry?.pronunciationAudio?.status ??
+                'chưa có'}
+            </p>
+
+            <EditorForm
+              title={`Thứ tự / ghi chú ${link.vocabularySense?.meaningVi ?? link.vocabularySenseId}`}
+              fields={[
+                {
+                  name: 'displayOrder',
+                  label: 'Thứ tự',
+                  kind: 'order',
+                  required: true,
+                },
+                { name: 'note', label: 'Ghi chú', max: 255 },
+              ]}
+              initial={{ ...link }}
+              disabled={disabled}
+              onSave={(input) =>
+                action(() =>
+                  call((token) =>
+                    adminApi.association(
+                      token,
+                      topic.id,
+                      link.vocabularySenseId,
+                      input,
+                    ),
                   ),
-                ),
-              )
-            }
-          />
-          <ConfirmAction
-            label={`Bỏ liên kết ${link.vocabularySense?.meaningVi ?? link.vocabularySenseId}`}
-            description="Chỉ bỏ liên kết khỏi chủ đề; không xóa từ hoặc nghĩa."
-            disabled={disabled}
-            onConfirm={() =>
-              action(() =>
-                call((token) =>
-                  adminApi.detach(token, topic.id, link.vocabularySenseId),
-                ),
-              )
-            }
-          />
-        </article>
+                )
+              }
+            />
+
+            <div className="pt-1">
+              <ConfirmAction
+                label={`Bỏ liên kết ${link.vocabularySense?.meaningVi ?? link.vocabularySenseId}`}
+                description="Chỉ bỏ liên kết khỏi chủ đề; không xóa từ hoặc nghĩa."
+                disabled={disabled}
+                onConfirm={() =>
+                  action(() =>
+                    call((token) =>
+                      adminApi.detach(token, topic.id, link.vocabularySenseId),
+                    ),
+                  )
+                }
+              />
+            </div>
+          </article>
+        </Card>
       ))}
     </section>
   );
@@ -474,6 +557,7 @@ function Entries() {
     [call, query],
   );
   const result = useResource(load, 'admin-entries');
+
   return (
     <div className="space-y-6">
       <PageHeading step="Content Studio" title="Từ & nghĩa">
@@ -482,6 +566,7 @@ function Entries() {
           viên cung cấp.
         </p>
       </PageHeading>
+
       <EditorForm
         title="Tạo từ mới"
         fields={entryFields}
@@ -492,63 +577,115 @@ function Entries() {
           router.push(`/admin/content/entries/${encodeURIComponent(data.id)}`);
         }}
       />
-      <form
-        className="flex flex-wrap items-end gap-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const data = new FormData(event.currentTarget);
-          setQuery({
-            search: String(data.get('search') ?? ''),
-            status: String(data.get('status') ?? ''),
-            page: 1,
-          });
-        }}
-      >
-        <Label>
-          Tìm từ
-          <Input className={inputClass} name="search" maxLength={100} />
-        </Label>
-        <Label>
-          Trạng thái từ
-          <NativeSelect className={inputClass} name="status">
-            <option value="">Tất cả</option>
-            {['DRAFT', 'PUBLISHED', 'ARCHIVED'].map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </NativeSelect>
-        </Label>
-        <Button className={secondaryButton}>
-          <Filter aria-hidden />
-          Lọc từ
-        </Button>
-      </form>
+
+      <Card asChild>
+        <form
+          className="flex flex-wrap items-end gap-4 rounded-2xl border border-border/70 bg-surface/90 p-5 shadow-xs"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const data = new FormData(event.currentTarget);
+            setQuery({
+              search: String(data.get('search') ?? ''),
+              status: String(data.get('status') ?? ''),
+              page: 1,
+            });
+          }}
+        >
+          <div className="space-y-1.5 min-w-44 flex-1">
+            <Label
+              htmlFor="entries-filter-search"
+              className="text-xs font-bold uppercase tracking-wider text-text-muted"
+            >
+              Tìm từ
+            </Label>
+            <Input
+              id="entries-filter-search"
+              className={inputClass}
+              name="search"
+              maxLength={100}
+              placeholder="Nhập từ hoặc cụm từ…"
+            />
+          </div>
+          <div className="space-y-1.5 min-w-36">
+            <Label
+              htmlFor="entries-filter-status"
+              className="text-xs font-bold uppercase tracking-wider text-text-muted"
+            >
+              Trạng thái từ
+            </Label>
+            <NativeSelect
+              id="entries-filter-status"
+              className={inputClass}
+              name="status"
+            >
+              <option value="">Tất cả</option>
+              {['DRAFT', 'PUBLISHED', 'ARCHIVED'].map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </NativeSelect>
+          </div>
+          <Button className={`${secondaryButton} gap-2`}>
+            <Filter aria-hidden className="size-4" />
+            <span>Lọc từ</span>
+          </Button>
+        </form>
+      </Card>
+
       <ResourceState {...result} retry={result.retry} />
+
       {result.data && (
         <>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-5 md:grid-cols-2">
             {result.data.data.length === 0 ? (
-              <EmptyState>Chưa có từ phù hợp.</EmptyState>
+              <div className="col-span-full">
+                <EmptyState>Chưa có từ phù hợp.</EmptyState>
+              </div>
             ) : (
               result.data.data.map((entry) => (
                 <Card asChild key={entry.id}>
-                  <article className={`${cardClass} min-w-0 space-y-3`}>
-                    <h2 className="break-words text-xl font-semibold">
-                      {entry.headword}
-                    </h2>
-                    <StatusBadge status={entry.status} />
-                    <ul>
-                      {entry.senses?.map((sense) => (
-                        <li className="break-words" key={sense.id}>
-                          {sense.meaningVi} · {sense.cefrLevel} · ID: {sense.id}
-                        </li>
-                      ))}
-                    </ul>
-                    <Link
-                      className={secondaryButton}
-                      href={`/admin/content/entries/${encodeURIComponent(entry.id)}`}
-                    >
-                      Biên tập từ & nghĩa
-                    </Link>
+                  <article className="flex flex-col justify-between space-y-4 rounded-2xl border border-border/80 bg-surface p-6 shadow-xs transition-all hover:border-primary/40 hover:shadow-card">
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <h2
+                          className="break-words text-xl font-bold tracking-tight text-foreground"
+                          lang="en"
+                        >
+                          {entry.headword}
+                        </h2>
+                        <StatusBadge status={entry.status} />
+                      </div>
+
+                      <ul className="space-y-1.5 rounded-xl border border-border/40 bg-muted/30 p-3 text-xs text-text-muted">
+                        {entry.senses?.length ? (
+                          entry.senses.map((sense) => (
+                            <li className="break-words" key={sense.id}>
+                              <strong className="text-foreground">
+                                {sense.meaningVi}
+                              </strong>{' '}
+                              · {sense.cefrLevel} ·{' '}
+                              <span className="font-mono text-[10px] opacity-70">
+                                ID: {sense.id}
+                              </span>
+                            </li>
+                          ))
+                        ) : (
+                          <li>Chưa có nghĩa liên kết</li>
+                        )}
+                      </ul>
+                    </div>
+
+                    <div className="border-t border-border/40 pt-3">
+                      <Link
+                        className={`${secondaryButton} w-full justify-between text-sm font-semibold`}
+                        href={`/admin/content/entries/${encodeURIComponent(entry.id)}`}
+                      >
+                        <span className="flex items-center gap-1.5">
+                          <Pencil aria-hidden className="size-4 text-primary" />
+                          Biên tập từ & nghĩa
+                        </span>
+                        <span className="text-xs text-text-muted">Sửa →</span>
+                      </Link>
+                    </div>
                   </article>
                 </Card>
               ))
@@ -574,6 +711,7 @@ function EntryEditor({ id }: { id: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const lock = useRef(false);
+
   async function action(operation: () => Promise<unknown>) {
     if (lock.current) return;
     lock.current = true;
@@ -591,22 +729,31 @@ function EntryEditor({ id }: { id: string }) {
       setBusy(false);
     }
   }
+
   return (
     <div className="space-y-6">
-      <Link className={secondaryButton} href="/admin/content/entries">
-        Về danh sách từ
+      <Link
+        className={`${secondaryButton} gap-1.5`}
+        href="/admin/content/entries"
+      >
+        <ArrowLeft aria-hidden className="size-4" />
+        <span>Về danh sách từ</span>
       </Link>
+
       <PageHeading
         step="Content Studio / Từ & nghĩa"
         title="Biên tập từ & nghĩa"
       />
+
       <ResourceState {...result} retry={result.retry} />
       <AdminError error={error} />
-      <p>
+
+      <p className="text-xs text-text-muted leading-relaxed">
         Gỡ xuất bản tất cả chủ đề đang dùng nội dung trước khi sửa hoặc lưu trữ.
         Máy chủ sẽ trả danh sách phụ thuộc khi bị chặn. Chỉnh sửa đưa từ/nghĩa
         về DRAFT; không tự xuất bản.
       </p>
+
       {result.data && (
         <EntryForms
           key={`${id}-${result.data.updatedAt}-${result.data.senses?.map((s) => `${s.id}:${s.updatedAt}`).join(',')}`}
@@ -629,59 +776,81 @@ function EntryForms({
   action: (operation: () => Promise<unknown>) => Promise<void>;
 }) {
   const call = useAdmin();
+
   return (
-    <>
-      <StatusBadge status={entry.status} />
-      <p className="break-all text-sm">ID từ: {entry.id}</p>
-      <EditorForm
-        title="Thông tin từ"
-        fields={[
-          ...entryFields,
-          {
-            name: 'pronunciationAudioId',
-            label: 'ID audio phát âm (trống để bỏ liên kết)',
-            kind: 'id',
-            nullable: true,
-          },
-        ]}
-        initial={{ ...entry }}
-        disabled={busy}
-        onSave={(input) =>
-          action(() =>
-            call((token) => adminApi.patchEntry(token, entry.id, input)),
-          )
-        }
-      />
-      <ConfirmAction
-        label="Lưu trữ từ"
-        description="Lưu trữ từ và giữ nghĩa/lịch sử. Chủ đề phụ thuộc phải được gỡ xuất bản trước."
-        disabled={busy || entry.status === 'ARCHIVED'}
-        onConfirm={() =>
-          action(() => call((token) => adminApi.archiveEntry(token, entry.id)))
-        }
-      />
-      <EditorForm
-        title="Thêm nghĩa mới"
-        fields={senseFields}
-        disabled={busy || entry.status === 'ARCHIVED'}
-        onSave={(input) =>
-          action(() =>
-            call((token) => adminApi.createSense(token, entry.id, input)),
-          )
-        }
-      />
-      {!entry.senses?.length && (
-        <p>Chưa có nghĩa. Mỗi nghĩa sẽ có CEFR và ảnh riêng.</p>
-      )}
-      {entry.senses?.map((sense) => (
-        <SenseForm
-          key={`${sense.id}-${sense.updatedAt}`}
-          sense={sense}
-          busy={busy}
-          action={action}
+    <div className="space-y-6">
+      <Card className="space-y-4 rounded-2xl border border-border/80 bg-surface/90 p-6 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/40 pb-3">
+          <div className="flex items-center gap-3">
+            <StatusBadge status={entry.status} />
+            <span className="font-mono text-xs text-text-muted">
+              ID từ: {entry.id}
+            </span>
+          </div>
+        </div>
+
+        <EditorForm
+          title="Thông tin từ"
+          fields={[
+            ...entryFields,
+            {
+              name: 'pronunciationAudioId',
+              label: 'ID audio phát âm (trống để bỏ liên kết)',
+              kind: 'id',
+              nullable: true,
+            },
+          ]}
+          initial={{ ...entry }}
+          disabled={busy}
+          onSave={(input) =>
+            action(() =>
+              call((token) => adminApi.patchEntry(token, entry.id, input)),
+            )
+          }
         />
-      ))}
-    </>
+
+        <div className="pt-2">
+          <ConfirmAction
+            label="Lưu trữ từ"
+            description="Lưu trữ từ và giữ nghĩa/lịch sử. Chủ đề phụ thuộc phải được gỡ xuất bản trước."
+            disabled={busy || entry.status === 'ARCHIVED'}
+            onConfirm={() =>
+              action(() =>
+                call((token) => adminApi.archiveEntry(token, entry.id)),
+              )
+            }
+          />
+        </div>
+      </Card>
+
+      <div className="space-y-6 border-t border-border/60 pt-6">
+        <EditorForm
+          title="Thêm nghĩa mới"
+          fields={senseFields}
+          disabled={busy || entry.status === 'ARCHIVED'}
+          onSave={(input) =>
+            action(() =>
+              call((token) => adminApi.createSense(token, entry.id, input)),
+            )
+          }
+        />
+
+        {!entry.senses?.length && (
+          <p className="rounded-xl border border-border/60 bg-muted/30 p-4 text-sm text-text-muted">
+            Chưa có nghĩa. Mỗi nghĩa sẽ có CEFR và ảnh riêng.
+          </p>
+        )}
+
+        {entry.senses?.map((sense) => (
+          <SenseForm
+            key={`${sense.id}-${sense.updatedAt}`}
+            sense={sense}
+            busy={busy}
+            action={action}
+          />
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -695,38 +864,55 @@ function SenseForm({
   action: (operation: () => Promise<unknown>) => Promise<void>;
 }) {
   const call = useAdmin();
+
   return (
-    <section className="space-y-3">
-      <StatusBadge status={sense.status} />
-      <p className="break-all text-sm">ID nghĩa để liên kết: {sense.id}</p>
-      <EditorForm
-        title={`Nghĩa: ${sense.meaningVi}`}
-        fields={[
-          ...senseFields,
-          {
-            name: 'imageMediaId',
-            label: 'ID ảnh (trống để bỏ liên kết)',
-            kind: 'id',
-            nullable: true,
-          },
-        ]}
-        initial={{ ...sense }}
-        disabled={busy}
-        onSave={(input) =>
-          action(() =>
-            call((token) => adminApi.patchSense(token, sense.id, input)),
-          )
-        }
-      />
-      <ConfirmAction
-        label={`Lưu trữ nghĩa ${sense.meaningVi}`}
-        description="Giữ lại nghĩa và lịch sử, nhưng ngừng sử dụng trong nội dung xuất bản. Máy chủ kiểm tra các chủ đề phụ thuộc."
-        disabled={busy || sense.status === 'ARCHIVED'}
-        onConfirm={() =>
-          action(() => call((token) => adminApi.archiveSense(token, sense.id)))
-        }
-      />
-    </section>
+    <Card asChild>
+      <section className="space-y-4 rounded-2xl border border-border/80 bg-surface p-6 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/40 pb-3">
+          <StatusBadge status={sense.status} />
+          <span className="font-mono text-xs text-text-muted">
+            ID nghĩa: {sense.id}
+          </span>
+        </div>
+
+        <p className="break-all font-mono text-xs text-text-muted">
+          ID nghĩa để liên kết: {sense.id}
+        </p>
+
+        <EditorForm
+          title={`Nghĩa: ${sense.meaningVi}`}
+          fields={[
+            ...senseFields,
+            {
+              name: 'imageMediaId',
+              label: 'ID ảnh (trống để bỏ liên kết)',
+              kind: 'id',
+              nullable: true,
+            },
+          ]}
+          initial={{ ...sense }}
+          disabled={busy}
+          onSave={(input) =>
+            action(() =>
+              call((token) => adminApi.patchSense(token, sense.id, input)),
+            )
+          }
+        />
+
+        <div className="pt-2">
+          <ConfirmAction
+            label={`Lưu trữ nghĩa ${sense.meaningVi}`}
+            description="Giữ lại nghĩa và lịch sử, nhưng ngừng sử dụng trong nội dung xuất bản. Máy chủ kiểm tra các chủ đề phụ thuộc."
+            disabled={busy || sense.status === 'ARCHIVED'}
+            onConfirm={() =>
+              action(() =>
+                call((token) => adminApi.archiveSense(token, sense.id)),
+              )
+            }
+          />
+        </div>
+      </section>
+    </Card>
   );
 }
 
@@ -741,6 +927,7 @@ function MediaStudio() {
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
+
   async function action(operation: () => Promise<unknown>) {
     if (lock.current) return;
     lock.current = true;
@@ -755,6 +942,7 @@ function MediaStudio() {
       setBusy(false);
     }
   }
+
   return (
     <div className="space-y-6">
       <PageHeading step="Content Studio" title="Media & duyệt metadata">
@@ -764,17 +952,20 @@ function MediaStudio() {
           để xuất bản.
         </p>
       </PageHeading>
-      <p>
+
+      <p className="text-xs text-text-muted leading-relaxed">
         Tải được media không chứng minh quyền sử dụng. Người quản trị phải kiểm
         tra nội dung, nguồn, ghi công và giấy phép, rồi duyệt riêng. Lưu
         metadata không đồng nghĩa với duyệt.
       </p>
+
       <MediaUpload
         onUploaded={() => {
           result.retry();
           setRevision((value) => value + 1);
         }}
       />
+
       <EditorForm
         key={`create-${revision}`}
         title="Tạo metadata media"
@@ -787,54 +978,79 @@ function MediaStudio() {
           action(() => call((token) => adminApi.createMedia(token, input)))
         }
       />
-      <form
-        className="flex flex-wrap items-end gap-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const data = new FormData(event.currentTarget);
-          setQuery({
-            type: String(data.get('type') ?? ''),
-            status: String(data.get('status') ?? ''),
-            page: 1,
-          });
-        }}
-      >
-        <Label>
-          Loại
-          <NativeSelect name="type" className={inputClass}>
-            <option value="">Tất cả</option>
-            <option>IMAGE</option>
-            <option>AUDIO</option>
-          </NativeSelect>
-        </Label>
-        <Label>
-          Trạng thái media
-          <NativeSelect name="status" className={inputClass}>
-            <option value="">Tất cả</option>
-            <option>DRAFT</option>
-            <option>APPROVED</option>
-            <option>ARCHIVED</option>
-          </NativeSelect>
-        </Label>
-        <Button className={secondaryButton}>
-          <Filter aria-hidden />
-          Lọc media
-        </Button>
-      </form>
+
+      <Card asChild>
+        <form
+          className="flex flex-wrap items-end gap-4 rounded-2xl border border-border/70 bg-surface/90 p-5 shadow-xs"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const data = new FormData(event.currentTarget);
+            setQuery({
+              type: String(data.get('type') ?? ''),
+              status: String(data.get('status') ?? ''),
+              page: 1,
+            });
+          }}
+        >
+          <div className="space-y-1.5 min-w-36">
+            <Label
+              htmlFor="media-filter-type"
+              className="text-xs font-bold uppercase tracking-wider text-text-muted"
+            >
+              Loại
+            </Label>
+            <NativeSelect
+              id="media-filter-type"
+              name="type"
+              className={inputClass}
+            >
+              <option value="">Tất cả</option>
+              <option>IMAGE</option>
+              <option>AUDIO</option>
+            </NativeSelect>
+          </div>
+          <div className="space-y-1.5 min-w-36">
+            <Label
+              htmlFor="media-filter-status"
+              className="text-xs font-bold uppercase tracking-wider text-text-muted"
+            >
+              Trạng thái media
+            </Label>
+            <NativeSelect
+              id="media-filter-status"
+              name="status"
+              className={inputClass}
+            >
+              <option value="">Tất cả</option>
+              <option>DRAFT</option>
+              <option>APPROVED</option>
+              <option>ARCHIVED</option>
+            </NativeSelect>
+          </div>
+          <Button className={`${secondaryButton} gap-2`}>
+            <Filter aria-hidden className="size-4" />
+            <span>Lọc media</span>
+          </Button>
+        </form>
+      </Card>
+
       <ResourceState {...result} retry={result.retry} />
+
       {result.data && (
         <>
           {result.data.data.length === 0 && (
             <EmptyState>Chưa có media phù hợp.</EmptyState>
           )}
-          {result.data.data.map((media) => (
-            <MediaCard
-              key={`${media.id}-${media.updatedAt}`}
-              media={media}
-              busy={busy}
-              action={action}
-            />
-          ))}
+          <div className="space-y-6">
+            {result.data.data.map((media) => (
+              <MediaCard
+                key={`${media.id}-${media.updatedAt}`}
+                media={media}
+                busy={busy}
+                action={action}
+              />
+            ))}
+          </div>
           <Pagination
             {...result.data.meta}
             onPage={(page) => setQuery({ ...query, page })}
@@ -861,6 +1077,7 @@ function MediaCard({
   const [previewBusy, setPreviewBusy] = useState(false);
   const [previewError, setPreviewError] = useState<unknown>();
   const url = safeMediaUrl(media.publicUrl) ?? privateUrl;
+
   async function loadPreview() {
     if (previewBusy) return;
     setPreviewBusy(true);
@@ -878,84 +1095,107 @@ function MediaCard({
       setPreviewBusy(false);
     }
   }
+
   return (
     <Card asChild>
-      <article className="min-w-0 space-y-4 rounded-panel border border-border p-4 sm:p-6">
-        <h2 className="break-all text-xl font-semibold">
-          {media.type} · {media.id}
-        </h2>
-        <StatusBadge status={media.status} />
-        <p>
-          Người duyệt: {media.reviewedById ?? 'Chưa duyệt'} · Thời điểm (giờ địa
-          phương):{' '}
-          {media.reviewedAt ? (
-            <time dateTime={media.reviewedAt}>
-              {new Date(media.reviewedAt).toLocaleString('vi-VN')}
-            </time>
-          ) : (
-            '—'
-          )}
-        </p>
+      <article className="min-w-0 space-y-5 rounded-2xl border border-border/80 bg-surface p-6 sm:p-7 shadow-xs">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border/40 pb-4">
+          <div className="space-y-1">
+            <h2 className="break-all text-xl font-bold tracking-tight text-foreground">
+              {media.type} · {media.id}
+            </h2>
+            <p className="text-xs text-text-muted">
+              Người duyệt:{' '}
+              <strong className="text-foreground">
+                {media.reviewedById ?? 'Chưa duyệt'}
+              </strong>{' '}
+              · Thời điểm:{' '}
+              {media.reviewedAt ? (
+                <time dateTime={media.reviewedAt}>
+                  {new Date(media.reviewedAt).toLocaleString('vi-VN')}
+                </time>
+              ) : (
+                '—'
+              )}
+            </p>
+          </div>
+          <StatusBadge status={media.status} />
+        </div>
+
         {media.rejectionReason && (
-          <p className="break-words">
+          <div className="rounded-xl border border-error/30 bg-error/10 p-3.5 text-xs text-error font-medium">
             Lý do từ chối / thu hồi: {media.rejectionReason}
-          </p>
+          </div>
         )}
-        <p className="break-all text-sm">
-          URL: {media.publicUrl ?? 'Chưa có'} · Storage key:{' '}
-          {media.storageKey ?? 'Chưa có'}
-        </p>
-        <p className="break-words">
-          Nguồn: {media.source ?? 'Chưa có'} · Ghi công:{' '}
-          {media.attribution ?? 'Chưa có'} · Giấy phép:{' '}
-          {media.license ?? 'Chưa có'}
-        </p>
-        <p className="text-sm text-text-muted">
+
+        <div className="grid gap-2 text-xs text-text-muted font-mono rounded-xl border border-border/50 bg-muted/20 p-3.5">
+          <p className="break-all">
+            URL: {media.publicUrl ?? 'Chưa có'} · Storage key:{' '}
+            {media.storageKey ?? 'Chưa có'}
+          </p>
+          <p className="break-words font-sans">
+            Nguồn: {media.source ?? 'Chưa có'} · Ghi công:{' '}
+            {media.attribution ?? 'Chưa có'} · Giấy phép:{' '}
+            {media.license ?? 'Chưa có'}
+          </p>
+        </div>
+
+        <p className="text-xs text-text-muted">
           Xem trước sẽ kết nối tới máy chủ chứa media. Không xác minh giấy phép
           hoặc độ phù hợp bằng thao tác tải.
         </p>
+
         <AdminError error={previewError} />
+
         {failed && (
-          <p role="status">
+          <p role="status" className="text-xs font-semibold text-error">
             Không tải được media. Kiểm tra URL và quyền truy cập.
           </p>
         )}
+
         {!url && !media.storageProvider ? (
-          <p>Không thể xem trước: thiếu URL HTTPS an toàn.</p>
+          <p className="text-xs text-text-muted">
+            Không thể xem trước: thiếu URL HTTPS an toàn.
+          </p>
         ) : !preview || failed ? (
           <Button
-            className={secondaryButton}
+            className={`${secondaryButton} gap-2 text-xs`}
             disabled={previewBusy}
             onClick={() => void loadPreview()}
           >
-            <ImagePlay aria-hidden />
-            {failed
-              ? 'Thử lại bản xem trước'
-              : media.storageProvider
-                ? 'Tải bản xem trước riêng tư'
-                : 'Tải bản xem trước'}
+            <ImagePlay aria-hidden className="size-4" />
+            <span>
+              {failed
+                ? 'Thử lại bản xem trước'
+                : media.storageProvider
+                  ? 'Tải bản xem trước riêng tư'
+                  : 'Tải bản xem trước'}
+            </span>
           </Button>
         ) : media.type === 'IMAGE' ? (
-          <>
+          <div className="overflow-hidden rounded-xl border border-border/60 bg-muted/30 p-2 max-w-sm">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={privateUrl ?? url ?? undefined}
               alt={media.altText || 'Media đang chờ biên tập mô tả'}
               referrerPolicy="no-referrer"
-              className="max-h-64 max-w-full rounded-control object-contain"
+              className="max-h-64 max-w-full rounded-lg object-contain mx-auto"
               onError={() => setFailed(true)}
             />
-          </>
+          </div>
         ) : (
-          <audio
-            controls
-            preload="metadata"
-            aria-label={`Nghe thử media ${media.id}`}
-            src={privateUrl ?? url ?? undefined}
-            onError={() => setFailed(true)}
-            className="w-full max-w-md"
-          />
+          <div className="rounded-xl border border-border/60 bg-surface p-3 max-w-md">
+            <audio
+              controls
+              preload="metadata"
+              aria-label={`Nghe thử media ${media.id}`}
+              src={privateUrl ?? url ?? undefined}
+              onError={() => setFailed(true)}
+              className="w-full"
+            />
+          </div>
         )}
+
         <EditorForm
           title={`Metadata ${media.id}`}
           fields={
@@ -976,12 +1216,14 @@ function MediaCard({
             )
           }
         />
-        <p className="text-sm">
+
+        <p className="text-xs text-text-muted leading-relaxed">
           APPROVED không thể sửa trực tiếp: cần từ chối/thu hồi trước, gỡ xuất
           bản các chủ đề phụ thuộc, sửa về DRAFT rồi duyệt lại. ARCHIVED kèm lý
           do là trạng thái từ chối của API.
         </p>
-        <div className="flex flex-wrap gap-3">
+
+        <div className="flex flex-wrap gap-2.5 pt-2">
           <ConfirmAction
             label={`Duyệt media ${media.id}`}
             disabled={busy || media.status !== 'DRAFT'}

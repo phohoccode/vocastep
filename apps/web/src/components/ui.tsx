@@ -20,15 +20,18 @@ import { Card } from '@/components/ui/card';
 // Semantic links and domain containers use the same source/variants as controls.
 export const primaryButton = buttonVariants();
 export const secondaryButton = buttonVariants({ variant: 'outline' });
-export const inputClass = 'bg-surface';
+export const inputClass =
+  'bg-surface border-border/80 shadow-xs transition-colors focus-visible:border-primary focus-visible:ring-primary/20';
 // Retained layout alias for domain containers composed with Card asChild.
-export const cardClass = 'p-6';
+export const cardClass = 'p-6 sm:p-7 shadow-xs border-border/70';
 
 export function EmptyState({ children }: { children: React.ReactNode }) {
   return (
-    <Card className="flex flex-col items-center gap-3 py-8 text-center text-text-muted">
-      <Inbox aria-hidden className="text-primary" />
-      <div>{children}</div>
+    <Card className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-border/80 bg-surface/60 py-12 text-center text-text-muted shadow-none">
+      <span className="flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+        <Inbox aria-hidden className="size-6" />
+      </span>
+      <div className="max-w-md text-sm leading-relaxed">{children}</div>
     </Card>
   );
 }
@@ -39,15 +42,30 @@ export function Loading({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="space-y-5 py-8" role="status" aria-live="polite">
-      <p className="flex items-center gap-3 text-text-muted">
-        <LoaderCircle aria-hidden className="motion-safe:animate-spin" />
-        {children}
-      </p>
+    <div className="space-y-6 py-8" role="status" aria-live="polite">
+      <div className="flex items-center gap-3 text-sm font-medium text-text-muted">
+        <LoaderCircle
+          aria-hidden
+          className="text-primary motion-safe:animate-spin"
+        />
+        <span>{children}</span>
+      </div>
       <div aria-hidden className="grid gap-4 sm:grid-cols-3">
-        <Skeleton className="h-24 rounded-panel" />
-        <Skeleton className="h-24 rounded-panel" />
-        <Skeleton className="h-24 rounded-panel" />
+        <div className="space-y-3 rounded-2xl border border-border/60 bg-surface/50 p-5">
+          <Skeleton className="h-5 w-24 rounded-md" />
+          <Skeleton className="h-8 w-full rounded-md" />
+          <Skeleton className="h-4 w-3/4 rounded-md" />
+        </div>
+        <div className="space-y-3 rounded-2xl border border-border/60 bg-surface/50 p-5">
+          <Skeleton className="h-5 w-24 rounded-md" />
+          <Skeleton className="h-8 w-full rounded-md" />
+          <Skeleton className="h-4 w-3/4 rounded-md" />
+        </div>
+        <div className="space-y-3 rounded-2xl border border-border/60 bg-surface/50 p-5">
+          <Skeleton className="h-5 w-24 rounded-md" />
+          <Skeleton className="h-8 w-full rounded-md" />
+          <Skeleton className="h-4 w-3/4 rounded-md" />
+        </div>
       </div>
     </div>
   );
@@ -88,22 +106,30 @@ export function ErrorNotice({
   return (
     <Alert
       variant="destructive"
-      className="space-y-3 rounded-control border border-error bg-surface p-4"
+      className="space-y-3 rounded-xl border border-error/20 bg-error/5 p-5 shadow-xs"
     >
-      <CircleAlert aria-hidden />
-      <p className="font-medium text-error">{errorMessage(error, auth)}</p>
-      {error instanceof ApiClientError &&
-        error.requestId &&
-        /^[A-Za-z0-9._:-]{1,100}$/.test(error.requestId) && (
-          <p className="break-all text-sm text-text-muted">
-            Mã hỗ trợ: {error.requestId}
+      <div className="flex items-start gap-3">
+        <CircleAlert aria-hidden className="mt-0.5 text-error shrink-0" />
+        <div className="space-y-1">
+          <p className="font-semibold text-error">
+            {errorMessage(error, auth)}
           </p>
-        )}
+          {error instanceof ApiClientError &&
+            error.requestId &&
+            /^[A-Za-z0-9._:-]{1,100}$/.test(error.requestId) && (
+              <p className="break-all font-mono text-xs text-text-muted">
+                Mã hỗ trợ: {error.requestId}
+              </p>
+            )}
+        </div>
+      </div>
       {onRetry && (
-        <Button type="button" className={secondaryButton} onClick={onRetry}>
-          <RotateCcw aria-hidden />
-          Thử lại
-        </Button>
+        <div className="pt-1">
+          <Button type="button" className={secondaryButton} onClick={onRetry}>
+            <RotateCcw aria-hidden />
+            Thử lại
+          </Button>
+        </div>
       )}
     </Alert>
   );
@@ -119,14 +145,21 @@ export function PageHeading({
   children?: React.ReactNode;
 }) {
   return (
-    <header className="mb-8 max-w-3xl space-y-4">
-      <Badge variant="secondary" className="gap-2 px-3 py-2">
-        <Sparkles aria-hidden />
-        {step}
+    <header className="mb-8 max-w-3xl space-y-3">
+      <Badge
+        variant="secondary"
+        className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary-soft/80 px-3 py-1 text-xs font-semibold text-primary shadow-2xs"
+      >
+        <Sparkles aria-hidden className="size-3.5 text-primary" />
+        <span>{step}</span>
       </Badge>
-      <h1 className="break-words text-2xl font-bold sm:text-3xl">{title}</h1>
+      <h1 className="break-words text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl lg:text-4xl">
+        {title}
+      </h1>
       {children && (
-        <div className="leading-relaxed text-text-muted">{children}</div>
+        <div className="leading-relaxed text-text-muted text-base sm:text-lg">
+          {children}
+        </div>
       )}
     </header>
   );
@@ -146,13 +179,15 @@ export function Pagination({
   return (
     <nav
       aria-label="Phân trang"
-      className="mt-8 flex flex-wrap items-center justify-between gap-4"
+      className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-border/60 pt-6"
     >
       <p className="text-sm text-text-muted">
-        {total} mục · Trang {page} / {Math.max(1, totalPages)}
+        <span className="font-medium text-foreground">{total}</span> mục · Trang{' '}
+        <span className="font-medium text-foreground">{page}</span> /{' '}
+        {Math.max(1, totalPages)}
       </p>
       {totalPages > 1 && (
-        <div className="flex gap-3">
+        <div className="flex items-center gap-2">
           <Button
             type="button"
             className={secondaryButton}
@@ -180,10 +215,13 @@ export function Pagination({
 export function BackToTopics() {
   return (
     <Link
-      className="mb-6 inline-flex min-h-11 items-center text-primary underline underline-offset-4"
+      className="group mb-6 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary transition-colors hover:text-primary-hover"
       href="/topics"
     >
-      <ArrowLeft aria-hidden />
+      <ArrowLeft
+        aria-hidden
+        className="transition-transform group-hover:-translate-x-1"
+      />
       Trở về chủ đề
     </Link>
   );

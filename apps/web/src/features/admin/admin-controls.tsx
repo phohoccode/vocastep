@@ -2,7 +2,6 @@
 import { browserMediaUrl } from '@/lib/media-url';
 
 import { Card } from '@/components/ui/card';
-
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -31,16 +30,12 @@ import {
   ShieldCheck,
   Undo2,
   XCircle,
+  AlertTriangle,
 } from 'lucide-react';
 import { ApiClientError } from '@/lib/api-client';
 import type { AdminInput } from '@/lib/admin-api';
 import { CEFR_CODES } from '@/lib/types';
-import {
-  cardClass,
-  inputClass,
-  primaryButton,
-  secondaryButton,
-} from '@/components/ui';
+import { inputClass, primaryButton, secondaryButton } from '@/components/ui';
 
 export interface Field {
   name: string;
@@ -124,13 +119,23 @@ export function StatusBadge({ status }: { status: string }) {
     APPROVED: 'APPROVED · Đã duyệt',
     ARCHIVED: 'ARCHIVED · Lưu trữ / từ chối',
   };
+
+  const statusStyles: Record<string, string> = {
+    DRAFT: 'bg-amber-500/10 text-amber-700 border-amber-300/60',
+    PUBLISHED: 'bg-emerald-500/10 text-emerald-700 border-emerald-300/60',
+    APPROVED: 'bg-blue-500/10 text-blue-700 border-blue-300/60',
+    ARCHIVED: 'bg-slate-500/10 text-slate-700 border-slate-300/60',
+  };
+
   return (
     <Badge
       variant="secondary"
-      className="h-auto whitespace-normal px-3 py-2 text-sm"
+      className={`inline-flex items-center gap-1.5 h-auto whitespace-normal rounded-lg border px-3 py-1.5 text-xs font-bold ${
+        statusStyles[status] ?? 'bg-muted text-text-muted border-border'
+      }`}
     >
-      <Icon aria-hidden />
-      {label[status] ?? status}
+      <Icon aria-hidden className="size-3.5 shrink-0" />
+      <span>{label[status] ?? status}</span>
     </Badge>
   );
 }
@@ -156,31 +161,45 @@ export function AdminError({ error }: { error: unknown }) {
   return (
     <Alert
       variant="destructive"
-      className="space-y-2 rounded-control border border-error bg-surface p-4 text-error"
+      className="space-y-2 rounded-xl border border-error/20 bg-error/5 p-4 text-error shadow-2xs"
     >
-      <CircleAlert aria-hidden />
-      <p>{message}</p>
-      {known && <p className="text-sm">Mã lỗi: {error.code}</p>}
-      {known &&
-        [400, 409, 422].includes(status) &&
-        error.details.length > 0 && (
-          <ul className="list-inside list-disc break-words">
-            {error.details.map((item, i) => (
-              <li key={i}>
-                <strong>{item.field}</strong>:{' '}
-                {item.messages.join(' ') || item.codes.join(', ')}
-                {item.messages.length > 0 && item.codes.length > 0 && (
-                  <span className="text-sm"> ({item.codes.join(', ')})</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      {known &&
-        error.requestId &&
-        /^[A-Za-z0-9._:-]{1,100}$/.test(error.requestId) && (
-          <p className="break-all text-sm">Mã hỗ trợ: {error.requestId}</p>
-        )}
+      <div className="flex items-start gap-2.5">
+        <CircleAlert
+          aria-hidden
+          className="mt-0.5 size-4 shrink-0 text-error"
+        />
+        <div className="space-y-1 text-sm leading-relaxed">
+          <p className="font-semibold text-error">{message}</p>
+          {known && (
+            <p className="text-xs text-text-muted">Mã lỗi: {error.code}</p>
+          )}
+          {known &&
+            [400, 409, 422].includes(status) &&
+            error.details.length > 0 && (
+              <ul className="list-inside list-disc text-xs text-error space-y-0.5 pt-1">
+                {error.details.map((item, i) => (
+                  <li key={i}>
+                    <strong>{item.field}</strong>:{' '}
+                    {item.messages.join(' ') || item.codes.join(', ')}
+                    {item.messages.length > 0 && item.codes.length > 0 && (
+                      <span className="text-text-muted">
+                        {' '}
+                        ({item.codes.join(', ')})
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          {known &&
+            error.requestId &&
+            /^[A-Za-z0-9._:-]{1,100}$/.test(error.requestId) && (
+              <p className="break-all font-mono text-[11px] text-text-muted">
+                Mã hỗ trợ: {error.requestId}
+              </p>
+            )}
+        </div>
+      </div>
     </Alert>
   );
 }
@@ -212,6 +231,7 @@ export function ConfirmAction({
             : ShieldCheck;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+
   return (
     <Dialog
       open={open}
@@ -221,25 +241,28 @@ export function ConfirmAction({
     >
       <DialogTrigger asChild>
         <Button
-          className={secondaryButton}
+          className={`${secondaryButton} gap-1.5`}
           disabled={disabled || busy}
           onClick={() => {
             setError(null);
           }}
         >
-          <Icon aria-hidden />
-          {label}
+          <Icon aria-hidden className="size-4" />
+          <span>{label}</span>
         </Button>
       </DialogTrigger>
       <DialogContent
         showCloseButton={false}
+        className="rounded-2xl border-border/80 bg-surface p-6 shadow-card"
         onInteractOutside={(event) => event.preventDefault()}
         onEscapeKeyDown={(event) => {
           if (busy) event.preventDefault();
         }}
       >
-        <DialogTitle className="text-xl font-semibold">{label}</DialogTitle>
-        <DialogDescription className="leading-relaxed">
+        <DialogTitle className="text-xl font-bold tracking-tight text-foreground">
+          {label}
+        </DialogTitle>
+        <DialogDescription className="text-sm text-text-muted leading-relaxed">
           {description}
         </DialogDescription>
         <AdminError error={error} />
@@ -259,10 +282,11 @@ export function ConfirmAction({
               setBusy(false);
             }
           }}
+          className="space-y-4"
         >
           {reason && (
-            <Label className="my-4 block space-y-2">
-              Lý do từ chối / thu hồi
+            <Label className="my-2 block space-y-1.5 text-sm font-semibold">
+              <span>Lý do từ chối / thu hồi</span>
               <Textarea
                 name="reason"
                 required
@@ -272,7 +296,7 @@ export function ConfirmAction({
               />
             </Label>
           )}
-          <div className="mt-5 flex flex-wrap gap-3">
+          <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
             <Button
               type="button"
               className={secondaryButton}
@@ -324,6 +348,7 @@ export function EditorForm({
   const leaveTrigger = useRef<HTMLElement | null>(null);
   const router = useRouter();
   const prefix = useId();
+
   useEffect(() => {
     if (!dirty) return;
     const before = (event: BeforeUnloadEvent) => {
@@ -348,12 +373,13 @@ export function EditorForm({
       document.removeEventListener('click', click, true);
     };
   }, [dirty]);
+
   return (
     <>
       <Card asChild>
         <form
           noValidate
-          className={`${cardClass} space-y-5`}
+          className="space-y-6 rounded-2xl border border-border/80 bg-surface p-6 sm:p-8 shadow-xs"
           aria-label={title}
           onSubmit={async (event) => {
             event.preventDefault();
@@ -443,8 +469,22 @@ export function EditorForm({
             }
           }}
         >
-          <h2 className="text-xl font-semibold">{title}</h2>
-          <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 pb-4">
+            <h2 className="text-xl font-bold tracking-tight text-foreground">
+              {title}
+            </h2>
+            {dirty && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">
+                <AlertTriangle
+                  aria-hidden
+                  className="size-3.5 text-amber-600"
+                />
+                Có thay đổi chưa lưu
+              </span>
+            )}
+          </div>
+
+          <div className="grid min-w-0 gap-5 sm:grid-cols-2">
             {fields.map((field) => {
               const errorDetails =
                 error instanceof ApiClientError
@@ -474,8 +514,11 @@ export function EditorForm({
                 },
               };
               return (
-                <div key={field.name} className="min-w-0 space-y-2">
-                  <Label className="block font-medium" htmlFor={props.id}>
+                <div key={field.name} className="min-w-0 space-y-1.5">
+                  <Label
+                    className="block text-sm font-semibold text-foreground"
+                    htmlFor={props.id}
+                  >
                     {field.label}
                     {field.required ? ' *' : ''}
                   </Label>
@@ -501,7 +544,10 @@ export function EditorForm({
                     />
                   )}
                   {errorDetails.length > 0 && (
-                    <p id={`${props.id}-error`} className="text-sm text-error">
+                    <p
+                      id={`${props.id}-error`}
+                      className="text-xs font-semibold text-error"
+                    >
                       {errorDetails.flatMap((item) => item.messages).join(' ')}
                     </p>
                   )}
@@ -509,23 +555,36 @@ export function EditorForm({
               );
             })}
           </div>
+
           <AdminError error={error} />
+
           {saved && (
-            <p role="status" className="text-success">
+            <p
+              role="status"
+              className="flex items-center gap-1.5 text-sm font-semibold text-success"
+            >
+              <CheckCircle2 aria-hidden className="size-4" />
               Máy chủ đã xác nhận lưu.
             </p>
           )}
-          <Button className={primaryButton} disabled={disabled || busy}>
-            <Save aria-hidden />
-            {busy ? 'Đang lưu…' : submitLabel}
-          </Button>
-          {dirty && (
-            <span className="ml-3 text-sm text-text-muted">
-              Có thay đổi chưa lưu
-            </span>
-          )}
+
+          <div className="flex items-center gap-3 border-t border-border/50 pt-4">
+            <Button
+              className={`${primaryButton} gap-2`}
+              disabled={disabled || busy}
+            >
+              <Save aria-hidden className="size-4" />
+              <span>{busy ? 'Đang lưu…' : submitLabel}</span>
+            </Button>
+            {dirty && (
+              <span className="text-xs text-text-muted">
+                Có thay đổi chưa lưu
+              </span>
+            )}
+          </div>
         </form>
       </Card>
+
       <Dialog
         open={leaveHref !== null}
         onOpenChange={(open) => {
@@ -534,17 +593,20 @@ export function EditorForm({
       >
         <DialogContent
           showCloseButton={false}
+          className="rounded-2xl border-border/80 bg-surface p-6 shadow-card"
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             leaveTrigger.current?.focus();
           }}
         >
-          <DialogTitle>Có thay đổi chưa lưu</DialogTitle>
-          <DialogDescription>
+          <DialogTitle className="text-xl font-bold tracking-tight text-foreground">
+            Có thay đổi chưa lưu
+          </DialogTitle>
+          <DialogDescription className="text-sm text-text-muted leading-relaxed">
             Rời trang sẽ bỏ các thay đổi chưa lưu. Bạn muốn tiếp tục biên tập
             hay rời trang?
           </DialogDescription>
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap justify-end gap-3 pt-3">
             <Button
               type="button"
               variant="outline"

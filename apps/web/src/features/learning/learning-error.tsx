@@ -37,21 +37,32 @@ export function LearningError({
   return (
     <Alert
       variant="destructive"
-      className="space-y-3 rounded-control border border-error bg-surface p-4"
+      className="space-y-3 rounded-2xl border border-error/20 bg-error/5 p-5 shadow-xs"
     >
-      <CircleAlert aria-hidden />
-      <p className="font-medium text-error">{learningErrorMessage(error)}</p>
-      {error instanceof ApiClientError &&
-        error.requestId &&
-        /^[A-Za-z0-9._:-]{1,100}$/.test(error.requestId) && (
-          <p className="break-all text-sm text-text-muted">
-            Mã hỗ trợ: {error.requestId}
+      <div className="flex items-start gap-3">
+        <CircleAlert
+          aria-hidden
+          className="mt-0.5 size-5 shrink-0 text-error"
+        />
+        <div className="space-y-1">
+          <p className="font-semibold text-error text-sm leading-relaxed">
+            {learningErrorMessage(error)}
           </p>
-        )}
+          {error instanceof ApiClientError &&
+            error.requestId &&
+            /^[A-Za-z0-9._:-]{1,100}$/.test(error.requestId) && (
+              <p className="break-all font-mono text-xs text-text-muted">
+                Mã hỗ trợ: {error.requestId}
+              </p>
+            )}
+        </div>
+      </div>
       {onRetry && (
-        <Button type="button" className={secondaryButton} onClick={onRetry}>
-          <RotateCcw aria-hidden /> Tải lại trạng thái
-        </Button>
+        <div className="pt-1">
+          <Button type="button" className={secondaryButton} onClick={onRetry}>
+            <RotateCcw aria-hidden className="size-4" /> Tải lại trạng thái
+          </Button>
+        </div>
       )}
     </Alert>
   );
