@@ -10,6 +10,7 @@ const names = [
   '20261018030000_editorial_review',
   '20261019000000_learning_engine',
   '20261019010000_media_storage',
+  '20261019020000_classroom_foundation',
 ];
 const baseTables = [
   'user',
@@ -44,6 +45,8 @@ export async function inspectDatabase(
     'learningquestion',
     'answerrecord',
     'mediauploadintent',
+    'classroom',
+    'classroommembership',
   ]);
   if (tables.some(({ name }) => !allowed.has(name.toLowerCase())))
     throw new Error('Unexpected schema; operation refused.');

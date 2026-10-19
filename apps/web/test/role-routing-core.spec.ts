@@ -95,8 +95,8 @@ test.describe('Default landing resolution by role (getDefaultLandingForRole)', (
     expect(getDefaultLandingForRole('ADMIN')).toBe('/admin/content');
   });
 
-  test('TEACHER defaults to /topics (supported catalog landing)', () => {
-    expect(getDefaultLandingForRole('TEACHER')).toBe('/topics');
+  test('TEACHER defaults to /teacher/classrooms (teacher workspace landing)', () => {
+    expect(getDefaultLandingForRole('TEACHER')).toBe('/teacher/classrooms');
   });
 
   test('STUDENT with chosen level defaults to /dashboard', () => {
@@ -180,12 +180,16 @@ test.describe('Role-aware destination resolver (resolveAuthDestination)', () => 
     );
   });
 
-  test('TEACHER landing resolution: falls back safely to /topics; rejects admin and student-only paths', () => {
-    expect(resolveAuthDestination(teacherUser, null)).toBe('/topics');
-    expect(resolveAuthDestination(teacherUser, '/admin/content')).toBe(
-      '/topics',
+  test('TEACHER landing resolution: falls back safely to /teacher/classrooms; rejects admin and student-only paths', () => {
+    expect(resolveAuthDestination(teacherUser, null)).toBe(
+      '/teacher/classrooms',
     );
-    expect(resolveAuthDestination(teacherUser, '/dashboard')).toBe('/topics');
+    expect(resolveAuthDestination(teacherUser, '/admin/content')).toBe(
+      '/teacher/classrooms',
+    );
+    expect(resolveAuthDestination(teacherUser, '/dashboard')).toBe(
+      '/teacher/classrooms',
+    );
     expect(resolveAuthDestination(teacherUser, '/topics')).toBe('/topics');
   });
 });

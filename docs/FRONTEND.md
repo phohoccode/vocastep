@@ -170,3 +170,35 @@ Forms retain drafts after failed writes, warn before dirty navigation, expose fi
 ## Media URL modes (Prompt 23)
 
 The shared `src/lib/media-url.ts` helper keeps external media HTTPS-only. Only development admits HTTP at the exact loopback origin/port and `/api/v1/media-assets/<30-hex-id>` path derived from `NEXT_PUBLIC_API_BASE_URL`; remote HTTP, wrong gateways, credentials, queries and fragments are rejected. Manual external-media authoring still requires HTTPS; signed private upload/preview URLs retain their separate HTTPS policy. Next.js inlines public configuration and `NODE_ENV`: use the existing `pnpm dev:web` for local HTTP gateway media. Production builds remain HTTPS-only even on localhost. No UI tokens/components or upload/review lifecycle were changed.
+
+## 11. Teacher & Classroom UI (Prompt 26B)
+
+The Teacher and Classroom experience implements the frontend interface for the backend foundations introduced in Prompt 26A ([`CLASSROOM_API.md`](./CLASSROOM_API.md)), adhering strictly to the **Friendly EdTech + Modern SaaS Dashboard + Card-based Learning UI** design direction.
+
+### Route Architecture & Shells
+
+- `/teacher` → Redirects authenticated TEACHER to `/teacher/classrooms`.
+- `/teacher/classrooms` → Teacher workspace classroom management list (active vs archived tabs, search filter, member counts, CEFR target badges, create classroom dialog).
+- `/teacher/classrooms/[id]` → Teacher classroom detail page (classroom hero metadata, join-code management panel, student roster with removal dialog, edit classroom dialog, archive/unarchive dialogs).
+- Wrapped inside `TeacherShell`, which enforces client-side `TEACHER` role checks and displays an accessible 403 Forbidden card if accessed by non-teachers (`STUDENT` or unassigned).
+- `/classrooms` → Student "My Classrooms" list with active class memberships, teacher info, CEFR shortcuts, and join-by-code dialog.
+- `/classrooms/[id]` → Student classroom detail view with learning shortcuts, archived status notices, and teacher metadata.
+
+### Join-Code Security & Lifecycle
+
+- **Ephemeral In-Memory Plaintext Display**: The 32-character hexadecimal plaintext join code (`data.code`) is rendered exclusively from the rotation mutation response in ephemeral React component memory (`newCode` state). It is **NEVER** persisted in `localStorage`, `sessionStorage`, cookies, URL query strings, analytics, or logs.
+- **Truthful Server Status Explanation**: Because the server only stores a cryptographic SHA-256 hash, the UI honestly explains that old codes cannot be retrieved on reload or navigation, and provides an accessible "Cấp lại mã mới (Rotate Code)" flow to generate a fresh 7-day code.
+- **Clipboard Feedback**: Copy-to-clipboard uses the native Clipboard API with immediate visual confirmation ("Đã sao chép!"), falling back to accessible instructions if clipboard permissions are denied.
+- **Join Code Disable**: Teachers can explicitly deactivate join codes, clearing the active hash on the server and updating the status badge to "Chưa bật mã".
+
+### Roster Management & Lifecycle Safety
+
+- **Non-Destructive Reassurance**: Removal of student memberships clearly communicates via dialog that the student is removed from the classroom roster only; their personal learning history, attempt records, and vocabulary proficiency on VocaStep are fully preserved.
+- **Archive / Unarchive Workflow**: Archiving deactivates the classroom and revokes its join code while retaining all memberships. Unarchiving restores active status while keeping the join code disabled until explicit rotation. Both actions require confirmation through Radix-backed dialogs.
+
+### Verification Record
+
+- **59/59 Core Unit Tests** (`pnpm --filter @vocastep/web test`) PASS in ~2.2s.
+- **101/101 Browser E2E Tests** (`pnpm --filter @vocastep/web test:e2e`) PASS in ~57s, including 13 dedicated mocked browser tests in `classroom-journey.spec.ts`.
+- **Zero Lint or Typecheck Errors**: `pnpm --filter @vocastep/web lint` and `pnpm --filter @vocastep/web typecheck` pass with zero warnings/errors.
+- **Production Build**: `pnpm --filter @vocastep/web build` succeeds without issues.

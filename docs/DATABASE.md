@@ -154,3 +154,23 @@ Offline SQL consistency and schema/client generation pass. Read-only target veri
 ## Prompt 10 isolated verification
 
 The Prompt 09 execution boundary above is now resolved on the separate `127.0.0.1:3306/vocastep_learning_engine_test`, XAMPP MariaDB 10.4.32. All five immutable migrations deployed; repeat deploy and status passed with complete checksum-matching history. The native suite passed 29/29 tests, including seven Learning scenarios and live metadata/constraint inspection. MariaDB stores JSON as LONGTEXT plus JSON_VALID checks; all 11 Learning datetime columns have precision 3. No schema/SQL or lifecycle decision changed. `vocastep_dev` remains untouched; Oracle MySQL 8.4 remains unverified. See [LEARNING_DATABASE_VERIFICATION.md](./LEARNING_DATABASE_VERIFICATION.md).
+
+## Classroom foundation (Prompt 26A)
+
+`20261019020000_classroom_foundation` is a new forward migration; six historical
+artifacts remain unchanged. Classroom references the existing teacher User and
+optional CefrLevel; ClassroomMembership references the existing student User and
+class. All three foreign keys use RESTRICT/CASCADE to retain history. Composite
+unique `(classroomId,studentId)` prevents duplicate memberships, including under
+concurrent joins. Removed memberships remain stored; classes archive without
+deleting memberships or Learning history. Secure join codes store a unique
+nullable SHA-256 hash only, with enabled/expiry/rotation timestamps; no plaintext.
+Indexes cover owner/status/time and membership/student/status/time. All new
+timestamps use UTC DATETIME(3), with Prisma updatedAt handling.
+
+Seven migrations deployed and status/checksums passed on the newly created
+`vocastep_learning_engine_test_26a0c1a55e91` (MariaDB 10.4.32). Native DB suite
+passed 32/32, including actual Classroom HTTP/auth/Prisma tenant/code/concurrency
+and audit rollback tests. Post-run guard verified all 16 application tables empty.
+No shared `vocastep_dev` migration or writes occurred; Oracle MySQL 8.4 remains
+NOT RUN. See [CLASSROOM_API.md](./CLASSROOM_API.md) for lifecycle and projection.

@@ -15,6 +15,7 @@ import {
   Menu,
   ShieldCheck,
   UserRound,
+  Users,
 } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
@@ -93,11 +94,13 @@ export function AppNavigation({
         ]
       : effectiveRole === 'TEACHER'
         ? [
+            { href: '/teacher/classrooms', label: 'Lớp học', icon: Users },
             { href: '/topics', label: 'Chủ đề', icon: BookOpen },
             { href: '/levels', label: 'Trình độ', icon: GraduationCap },
           ]
         : [
             { href: '/dashboard', label: 'Tổng quan', icon: LayoutDashboard },
+            { href: '/classrooms', label: 'Lớp học', icon: Users },
             { href: '/levels', label: 'Trình độ', icon: GraduationCap },
             { href: '/topics', label: 'Chủ đề', icon: BookOpen },
           ];
@@ -176,11 +179,9 @@ export function AppNavigation({
                   Đang đăng nhập với
                 </p>
                 <p className="truncate font-semibold text-foreground">{name}</p>
-                {admin && (
-                  <span className="mt-1 inline-block rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold tracking-wider text-primary">
-                    ADMIN
-                  </span>
-                )}
+                <span className="mt-1 inline-block rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold tracking-wider text-primary">
+                  {effectiveRole === 'TEACHER' ? 'GIÁO VIÊN' : effectiveRole}
+                </span>
               </DropdownMenuLabel>
               <DropdownMenuSeparator className="my-1 border-border/60" />
               <DropdownMenuItem
@@ -234,7 +235,11 @@ export function AppNavigation({
                 {name}
               </p>
               <p className="text-xs text-text-muted">
-                {admin ? 'Quản trị viên Studio' : 'Tài khoản học viên'}
+                {effectiveRole === 'ADMIN'
+                  ? 'Quản trị viên Studio'
+                  : effectiveRole === 'TEACHER'
+                    ? 'Giáo viên'
+                    : 'Tài khoản học viên'}
               </p>
             </div>
           </div>

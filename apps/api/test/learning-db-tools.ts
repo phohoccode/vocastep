@@ -138,7 +138,7 @@ async function main(): Promise<void> {
     await assertLearningTarget(service);
     await inspectDatabase(service, 'test', false);
     console.log(
-      `PASS: isolated migration ${mode}; all six migration checksums complete, application tables empty.`,
+      `PASS: isolated migration ${mode}; all seven migration checksums complete, application tables empty.`,
     );
   } finally {
     await service.onModuleDestroy();

@@ -7,3 +7,4 @@ import './learning.db-spec';
 import './learning-schema.db-spec';
 import './media.db-spec';
 import './learner.db-spec';
+import './classroom.db-spec';

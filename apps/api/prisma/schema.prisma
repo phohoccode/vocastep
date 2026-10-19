@@ -10,21 +10,23 @@ datasource db {
 }
 
 model User {
-  id               String                @id @default(cuid()) @db.VarChar(30)
+  id                   String                @id @default(cuid()) @db.VarChar(30)
   /// Always trim and lowercase before writing. MySQL uniqueness also ignores case.
-  email            String                @unique @db.VarChar(254)
-  passwordHash     String                @db.VarChar(255)
-  displayName      String                @db.VarChar(100)
-  role             Role                  @default(STUDENT)
-  status           UserStatus            @default(ACTIVE)
-  createdAt        DateTime              @default(now()) @db.DateTime(3)
-  updatedAt        DateTime              @updatedAt @db.DateTime(3)
-  learnerProfile   LearnerProfile?
-  refreshSessions  RefreshTokenSession[]
-  auditLogs        AuditLog[]
-  mediaReviews     MediaAsset[]          @relation("MediaReviewer")
-  learningSessions LearningSession[]
-  mediaUploads     MediaUploadIntent[]
+  email                String                @unique @db.VarChar(254)
+  passwordHash         String                @db.VarChar(255)
+  displayName          String                @db.VarChar(100)
+  role                 Role                  @default(STUDENT)
+  status               UserStatus            @default(ACTIVE)
+  createdAt            DateTime              @default(now()) @db.DateTime(3)
+  updatedAt            DateTime              @updatedAt @db.DateTime(3)
+  learnerProfile       LearnerProfile?
+  refreshSessions      RefreshTokenSession[]
+  auditLogs            AuditLog[]
+  mediaReviews         MediaAsset[]          @relation("MediaReviewer")
+  learningSessions     LearningSession[]
+  mediaUploads         MediaUploadIntent[]
+  classrooms           Classroom[]
+  classroomMemberships ClassroomMembership[]
 
   @@index([role, status])
 }
@@ -33,6 +35,52 @@ enum Role {
   STUDENT
   TEACHER
   ADMIN
+}
+
+enum ClassroomStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum ClassroomMembershipStatus {
+  ACTIVE
+  REMOVED
+}
+
+model Classroom {
+  id                String                @id @default(cuid()) @db.VarChar(30)
+  teacherId         String                @db.VarChar(30)
+  name              String                @db.VarChar(160)
+  description       String?               @db.VarChar(1000)
+  targetCefrLevel   CefrLevel?
+  status            ClassroomStatus       @default(ACTIVE)
+  archivedAt        DateTime?             @db.DateTime(3)
+  joinCodeHash      String?               @unique @db.Char(64)
+  joinCodeEnabled   Boolean               @default(false)
+  joinCodeExpiresAt DateTime?             @db.DateTime(3)
+  joinCodeRotatedAt DateTime?             @db.DateTime(3)
+  createdAt         DateTime              @default(now()) @db.DateTime(3)
+  updatedAt         DateTime              @updatedAt @db.DateTime(3)
+  teacher           User                  @relation(fields: [teacherId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  memberships       ClassroomMembership[]
+
+  @@index([teacherId, status, createdAt, id])
+}
+
+model ClassroomMembership {
+  id          String                    @id @default(cuid()) @db.VarChar(30)
+  classroomId String                    @db.VarChar(30)
+  studentId   String                    @db.VarChar(30)
+  status      ClassroomMembershipStatus @default(ACTIVE)
+  joinedAt    DateTime                  @default(now()) @db.DateTime(3)
+  removedAt   DateTime?                 @db.DateTime(3)
+  updatedAt   DateTime                  @updatedAt @db.DateTime(3)
+  classroom   Classroom                 @relation(fields: [classroomId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  student     User                      @relation(fields: [studentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([classroomId, studentId])
+  @@index([studentId, status, joinedAt, id])
+  @@index([classroomId, status, joinedAt, id])
 }
 
 enum UserStatus {

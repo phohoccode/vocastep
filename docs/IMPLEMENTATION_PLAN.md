@@ -1146,3 +1146,187 @@ Delivered role-aware navigation and accurate authorization error handling in `ap
 | `git diff --check` | PASS: 0 whitespace or line-ending errors. |
 | `pnpm validate` | BLOCKED: Full root validation halts during backend `@vocastep/api test:e2e` because `apps/api/.env` contains `MEDIA_PUBLIC_BASE_URL=http://localhost:3001/api/v1/media-assets` which the backend `mediaSettings()` rejects when `NODE_ENV=test`. In accordance with Prompt 25C strict boundaries, backend files and `.env` were left completely untouched. |
 | Viewport & Accessibility Checks | PASS at 375px, 768px, and 1280px without horizontal overflow. |
+
+## Prompt 26A ? Teacher & Classroom API Foundation (2026-10-19)
+
+### Observed baseline and delivered scope
+
+Started from a clean tracked worktree. Read repository guidance, README, architecture,
+database/auth/API conventions, UI policies, current plan, Prisma schema and the
+local/learning database verification workflow. Prompt 25A is present as LearnerModule,
+its four routes, tests and documentation. Prompt 25B/25C frontend changes are also
+present in HEAD and were preserved. No existing classroom routes/models existed.
+This delivery does not make a new claim that all Prompt 25 browser/environment gates
+are complete; the previous records retain their stated evidence/limits.
+
+Added backend ClassroomModule: ten teacher management operations and three student
+join/membership operations, current-role guards, owner-scoped database predicates,
+strict DTOs, bounded pagination, standard envelopes/request IDs, no-store responses,
+Swagger and trusted-Origin checks. ADMIN has no classroom ownership bypass.
+[CLASSROOM_API.md](./CLASSROOM_API.md) records the exact contract, response shapes,
+status codes and frontend integration notes. No frontend was added or changed.
+
+Join codes are 128-bit cryptographic random values, body-only, stored as SHA-256,
+returned only on rotation, expiring after seven days. Rotation/disable/archive revoke
+old codes; the join route uses the existing throttler at 10/IP/minute per API process.
+Membership uniqueness is enforced by `(classroomId,studentId)`; valid duplicate ACTIVE
+joins are idempotent. Teacher removal retains the membership and prevents self-rejoin.
+Archive preserves memberships/history, and unarchive requires a newly rotated code.
+Existing policy does not specify learner leave or reinstatement, so neither is added.
+Assignments, attendance, reports and notifications remain explicitly out of scope.
+
+A new additive migration `20261019020000_classroom_foundation` adds Classroom,
+ClassroomMembership, lifecycle enums, indexes and three RESTRICT/CASCADE foreign keys.
+It reuses User/CefrLevel and UTC DATETIME(3). Six historical migrations are unchanged.
+Serializable writes retry contention/uniqueness at most three executions; teacher
+AuditLog writes are in the same transaction and contain only actor/action/class IDs.
+No raw code/hash, request body or roster enters logs/audit metadata.
+
+### Actual verification
+
+For test processes only, set `MEDIA_STORAGE_PROVIDER=disabled` to isolate the API
+from the pre-existing development HTTP media gateway configuration described in
+Prompt 25C. This is a process environment override, not an `.env` edit or media
+configuration fix. No storage network operation was needed by classroom tests.
+
+| Command/check actually run | Final outcome |
+| --- | --- |
+| `git status --short`, `git diff --stat` and source/doc/schema inspection | PASS: clean initial tree; current implementation used as baseline. |
+| `pnpm --filter @vocastep/api exec prisma format` | PASS; schema formatting only. |
+| Offline `prisma migrate diff --from-empty --to-schema prisma/schema.prisma --script` | PASS; extracted only new Classroom/ClassroomMembership DDL and three FKs into a new forward migration. No DB connection. |
+| `pnpm prisma:validate`, `pnpm prisma:generate`, `pnpm prisma:check-migration` | PASS: schema/client and all seven reviewed SQL artifacts including historical CHECKs. |
+| `pnpm format:check` | PASS: all matched files use Prettier style. Docs are excluded by existing configuration; appended lines were checked separately. |
+| `pnpm --filter @vocastep/api lint` | PASS after correcting two new test-only lint issues; no warnings. |
+| `pnpm --filter @vocastep/api typecheck` | PASS. |
+| `pnpm --filter @vocastep/api exec tsc --noEmit --project tsconfig.db.json` | PASS, including DB runner/test sources. |
+| `pnpm --filter @vocastep/api test` | PASS: 228/228 unit tests (10 classroom tests). |
+| `pnpm --filter @vocastep/api test:e2e` | PASS: 397/397 HTTP/safety tests (52 classroom HTTP tests). Repository doubles are explicitly labeled; no live DB claim from this suite. |
+| Focused classroom + Swagger HTTP run | Final PASS: 55/55; focused classroom retry unit rerun PASS 4/4 after lint-only assertion correction. |
+| `pnpm db:learning-test:create` | PASS: new isolated target created with exact-name confirmation, private credentials reused in memory. |
+| `pnpm db:migrate:learning-test` | PASS: seven complete, checksum-matching migrations on the new isolated target only. |
+| `pnpm db:test:learning-test` | Final PASS: 32/32 native database tests, zero failures/skips. Includes actual classroom HTTP/auth/Prisma CRUD, tenant isolation, concurrent first/duplicate join, code lifecycle, membership removal, unique/RESTRICT constraints, audit rollback and independent-client persistence. |
+| `pnpm db:status:learning-test` | PASS after DB tests: seven complete checksum-matching migrations; all 16 application tables empty. |
+| `pnpm --filter @vocastep/api build` | PASS: Prisma generation + Nest production compilation. |
+| `git diff --check` | PASS after normalizing only newly appended documentation lines to LF. |
+| Root `pnpm validate`, frontend tests/build, browser/CORS, Oracle MySQL 8.4 | NOT RUN in this backend task. Backend checks ran directly; historical root/media limitation is not silently declared fixed. |
+
+DB target name: **vocastep_learning_engine_test_26a0c1a55e91**, MariaDB 10.4.32.
+Existing guarded scripts verified loopback target/server identity before writes and
+checked migration history plus emptiness after tests. All synthetic accounts,
+classes, memberships, audit and other suite fixture rows were removed by exact-ID
+cleanup. The empty isolated schema/migration history remains for inspection. No
+permanent ADMIN, teacher, student or seed data was added. Shared `vocastep_dev` was
+not migrated or written. Oracle MySQL 8.4 execution remains NOT RUN.
+
+Intermediate failures are recorded: the initial new HTTP test used a dynamic import
+unsupported by the existing Jest VM and TypeScript resolver; changed to static import
+and reran. Initial full DB suite was 31/32 because the existing metadata test still
+expected six migrations/18 foreign keys; updated it to the new reviewed seven/21 and
+asserted the three new FK policies, then reran all 32 successfully. New test lint
+caught a throw in finally and an untyped mock-call indexing expression; corrected
+both and final lint/typecheck/build passed. Added documentation CRLF lines initially
+failed diff-check; preserved original bytes and wrote only additions as LF.
+
+### Changed files and remaining limits
+
+Created:
+- `apps/api/src/classrooms/classroom.controller.ts`
+- `apps/api/src/classrooms/classroom.dto.ts`
+- `apps/api/src/classrooms/classroom.module.ts`
+- `apps/api/src/classrooms/classroom.repository.ts`
+- `apps/api/src/classrooms/classroom.repository.spec.ts`
+- `apps/api/src/classrooms/classroom.service.ts`
+- `apps/api/src/classrooms/classroom.service.spec.ts`
+- `apps/api/src/classrooms/classroom.swagger.ts`
+- `apps/api/src/classrooms/teacher.guard.ts`
+- `apps/api/prisma/migrations/20261019020000_classroom_foundation/migration.sql`
+- `apps/api/test/classroom.e2e-spec.ts`
+- `apps/api/test/classroom.db-spec.ts`
+- `docs/CLASSROOM_API.md`
+
+Modified:
+- `apps/api/prisma/schema.prisma`: additive class/member schema and User backrelations.
+- `apps/api/src/app.module.ts`: register ClassroomModule.
+- `apps/api/scripts/check-migration.cjs`: verify the seventh additive artifact while retaining all historical comparisons.
+- `apps/api/test/support/database-schema.ts`: extend known schema/history allowlist; retain identity/emptiness/checksum guards.
+- `apps/api/test/learning-db-tools.ts`: correct success message to seven migrations.
+- `apps/api/test/persistence.db-spec.ts`: assert new migration, tables and three FK policies.
+- `apps/api/test/run-db.ts`: register classroom DB scenario.
+- `apps/api/test/swagger.e2e-spec.ts`: exact new path inventory.
+- `docs/BACKEND.md`, `docs/DATABASE.md`, `docs/AUTH_SECURITY.md`: current architecture/schema/security record.
+- `docs/IMPLEMENTATION_PLAN.md`: this delivery record.
+
+No implementation blocker remains for this backend scope. Using these routes on the
+shared development DB requires a separately reviewed data-preserving migration rollout;
+this task intentionally applies DDL only to its isolated test DB. Multi-process join
+rate limiting needs shared storage at deployment time; the current process-local
+behavior follows existing project conventions. MySQL 8.4 compatibility and frontend
+integration remain separate verification/work, not claimed PASS here.
+
+No `apps/web/**`, `.env*`, credentials, dependency/lockfile, existing migration, CI or
+deployment file was changed. No stage, commit, push, reset, db push, drop/truncate,
+privilege/server configuration change or existing-object deletion was performed.
+
+## Prompt 26B — Teacher & Classroom UI
+
+Completed: 2026-10-19.
+Role: Frontend/UI and browser test engineering only.
+Repository: `E:\Project\VocaStep`.
+
+### Integrated Prompt 26A endpoints (from docs/CLASSROOM_API.md)
+
+1. `POST /api/v1/classrooms` — Create owned ACTIVE classroom (name, description, target CEFR level).
+2. `GET /api/v1/classrooms` — Paginated owned classrooms with status filtering (`ACTIVE` / `ARCHIVED`), search, and member counts.
+3. `GET /api/v1/classrooms/:classroomId` — Owner teacher view with join-code status and member count metadata.
+4. `PATCH /api/v1/classrooms/:classroomId` — Update classroom name, description, and target level.
+5. `POST /api/v1/classrooms/:classroomId/archive` — Archive classroom and revoke active join code while preserving history.
+6. `POST /api/v1/classrooms/:classroomId/unarchive` — Restore active classroom status.
+7. `POST /api/v1/classrooms/:classroomId/join-code/rotate` — Generate new 32-hex plaintext join code (7-day validity). Plaintext rendered exclusively in ephemeral React state; never persisted in browser storage.
+8. `POST /api/v1/classrooms/:classroomId/join-code/disable` — Deactivate join code and clear active hash on server.
+9. `GET /api/v1/classrooms/:classroomId/members` — Paginated active student roster.
+10. `POST /api/v1/classrooms/:classroomId/members/:membershipId/remove` — Remove student membership from roster with explicit reassurance that learner progress is preserved.
+11. `GET /api/v1/student/classrooms` — Student view of own active classroom memberships.
+12. `GET /api/v1/student/classrooms/:classroomId` — Student detail view of joined classroom with learning shortcuts and archived status notice.
+13. `POST /api/v1/student/classrooms/join` — Join classroom via 32-hex code with safe error handling (404, 409, 429).
+
+### UI Pages and Components Created
+
+- `apps/web/src/app/teacher/layout.tsx`: Teacher shell layout.
+- `apps/web/src/app/teacher/page.tsx`: Redirects to `/teacher/classrooms`.
+- `apps/web/src/app/teacher/classrooms/page.tsx`: Teacher classrooms list route.
+- `apps/web/src/app/teacher/classrooms/[id]/page.tsx`: Teacher classroom detail route.
+- `apps/web/src/app/(learner)/classrooms/page.tsx`: Student classrooms list route.
+- `apps/web/src/app/(learner)/classrooms/[id]/page.tsx`: Student classroom detail route.
+- `apps/web/src/features/teacher/teacher-shell.tsx`: Workspace shell with teacher header, role verification, and accessible 403 fallback card.
+- `apps/web/src/features/teacher/teacher-classrooms-page.tsx`: Classroom list with accessible tablist (`ACTIVE`/`ARCHIVED`), search input, card grid, loading skeleton, and empty states.
+- `apps/web/src/features/teacher/teacher-classroom-detail-page.tsx`: Detail hero card, lifecycle actions (archive/unarchive), and subpanels.
+- `apps/web/src/features/teacher/create-classroom-dialog.tsx`: Accessible dialog for creating a new classroom.
+- `apps/web/src/features/teacher/edit-classroom-dialog.tsx`: Accessible dialog for editing classroom metadata.
+- `apps/web/src/features/teacher/join-code-panel.tsx`: Secure join-code display, rotation with copy feedback, deactivation, and SHA-256 hash security explanation.
+- `apps/web/src/features/teacher/roster-panel.tsx`: Student roster table/card list, member count, pagination, and student removal dialog.
+- `apps/web/src/features/classrooms/student-classrooms-page.tsx`: Student "My Classrooms" list with card grid, empty state, and join action.
+- `apps/web/src/features/classrooms/student-classroom-detail-page.tsx`: Student detail view with CEFR learning shortcuts and archived status alert.
+- `apps/web/src/features/classrooms/join-classroom-dialog.tsx`: Student dialog for entering 32-hex join codes with validation and error mapping.
+
+### Verification Results
+
+| Command | Result | Notes |
+| --- | --- | --- |
+| `pnpm --filter @vocastep/web lint` | PASS (0 warnings, 0 errors) | Strict ESLint check across all web sources. |
+| `pnpm --filter @vocastep/web typecheck` | PASS (0 errors) | Route types generated, strict TypeScript check. |
+| `pnpm --filter @vocastep/web test` | PASS (59/59 passed, 2.2s) | Core Node unit tests: contract guards, role routing, API client mapping, zero browser storage violations. |
+| `pnpm --filter @vocastep/web test:e2e` | PASS (101/101 passed, 57.4s) | Full Playwright Chromium suite (13 new classroom journey tests + 88 existing tests). Mocked browser tests clearly distinguished from live API/DB tests. |
+| `pnpm --filter @vocastep/web build` | PASS (1078ms compile, 12 static/dynamic routes) | Clean production Next.js build. |
+| `git diff --check` | PASS | No trailing whitespace, merge conflicts, or invalid line endings. |
+
+### Responsive and Accessibility Verification
+
+- Layouts verified at 375px (mobile), 768px (tablet), and 1280px (desktop) with zero horizontal scroll (`document.documentElement.scrollWidth <= document.documentElement.clientWidth`).
+- Semantic buttons, links, inputs, and dialogs with Radix-backed focus management, Escape dismissal, and focus restoration.
+- Semantic tablist and tabs with `role="tablist"`, `role="tab"`, and `aria-selected` attributes.
+- Colors follow the approved design system tokens; status indicators pair color with text and icons (`CheckCircle2`, `Archive`, `Clock`, `UserCheck`, `UserMinus`).
+
+### Scope and Boundary Compliance
+
+- No backend files (`apps/api/**`), Prisma schemas, migrations, SQL, database records, `.env` files, or deployment/CI configurations were touched.
+- No Git staging (`git add`), commits, or pushes were performed.

@@ -29,6 +29,7 @@ void describe('dedicated local database persistence', () => {
           '20261018030000_editorial_review',
           '20261019000000_learning_engine',
           '20261019010000_media_storage',
+          '20261019020000_classroom_foundation',
         ],
       );
       stage = 'tables';
@@ -40,6 +41,8 @@ void describe('dedicated local database persistence', () => {
         'learnerprofile',
         'refreshtokensession',
         'auditlog',
+        'classroom',
+        'classroommembership',
       ]) {
         assert(tables.some((table) => table.name.toLowerCase() === name));
       }
@@ -93,7 +96,7 @@ void describe('dedicated local database persistence', () => {
         SELECT CONSTRAINT_NAME AS name, DELETE_RULE AS deletion, UPDATE_RULE AS updateRule
         FROM information_schema.REFERENTIAL_CONSTRAINTS
         WHERE CONSTRAINT_SCHEMA = DATABASE()`;
-      assert.equal(relations.length, 18);
+      assert.equal(relations.length, 21);
       assert(
         relations.some(
           (relation) =>
@@ -107,6 +110,9 @@ void describe('dedicated local database persistence', () => {
         'RefreshTokenSession_userId_fkey',
         'AuditLog_actorId_fkey',
         'MediaUploadIntent_createdById_fkey',
+        'Classroom_teacherId_fkey',
+        'ClassroomMembership_classroomId_fkey',
+        'ClassroomMembership_studentId_fkey',
       ]) {
         assert(
           relations.some(

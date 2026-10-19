@@ -260,3 +260,80 @@ export interface LearnerReviewWord {
     level: CefrLevel;
   }[];
 }
+
+export type ClassroomStatus = 'ACTIVE' | 'ARCHIVED';
+export type MembershipStatus = 'ACTIVE' | 'REMOVED';
+
+export interface ClassroomTeacherView {
+  id: string;
+  teacherId: string;
+  name: string;
+  description: string | null;
+  targetCefrLevel: CefrCode | null;
+  status: ClassroomStatus;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  joinCodeEnabled: boolean;
+  joinCodeExpiresAt: string | null;
+  joinCodeRotatedAt: string | null;
+  _count: {
+    memberships: number;
+  };
+}
+
+export interface ClassroomMembership {
+  id: string;
+  classroomId: string;
+  studentId: string;
+  status: MembershipStatus;
+  joinedAt: string;
+  removedAt: string | null;
+}
+
+export interface ClassroomRosterMember extends ClassroomMembership {
+  student: {
+    id: string;
+    displayName: string;
+  };
+}
+
+export interface StudentClassroomView {
+  id: string;
+  teacherId: string;
+  name: string;
+  description: string | null;
+  targetCefrLevel: CefrCode | null;
+  status: ClassroomStatus;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StudentClassroomMembership {
+  id: string;
+  classroomId: string;
+  studentId: string;
+  status: MembershipStatus;
+  joinedAt: string;
+  removedAt: string | null;
+  classroom: StudentClassroomView;
+}
+
+export interface JoinCodeRotateResponse {
+  classroomId: string;
+  code: string;
+  expiresAt: string;
+}
+
+export interface CreateClassroomInput {
+  name: string;
+  description?: string | null;
+  targetCefrLevel?: CefrCode | null;
+}
+
+export interface UpdateClassroomInput {
+  name?: string;
+  description?: string | null;
+  targetCefrLevel?: CefrCode | null;
+}

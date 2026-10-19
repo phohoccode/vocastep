@@ -5,9 +5,9 @@ export type Role = UserRole;
 
 /**
  * Checks if a destination path is allowed for a given user role.
- * - STUDENT: can access learner dashboard, levels, topics, learning sessions. Cannot access /admin/*.
- * - ADMIN: can access Content Studio (/admin/*), topics, levels. Cannot access student-only /dashboard or /learning/*.
- * - TEACHER: can access public topics, levels. Teacher UI is not implemented; cannot access /admin/* or student-only /dashboard, /learning/*.
+ * - STUDENT: can access learner dashboard, levels, topics, learning sessions, student classrooms. Cannot access /admin/* or /teacher/*.
+ * - ADMIN: can access Content Studio (/admin/*), topics, levels. Cannot access student-only or teacher-only routes.
+ * - TEACHER: can access teacher classrooms (/teacher/*), topics, levels. Cannot access /admin/* or student-only /dashboard, /learning/*, /classrooms.
  */
 export function isPathAllowedForRole(path: string, role: UserRole): boolean {
   // Disallow auth routes as redirect destinations
@@ -20,11 +20,19 @@ export function isPathAllowedForRole(path: string, role: UserRole): boolean {
     return role === 'ADMIN';
   }
 
+  // Teacher routes: strictly TEACHER only (enforced by backend TeacherGuard)
+  if (path === '/teacher' || path.startsWith('/teacher/')) {
+    return role === 'TEACHER';
+  }
+
   // Student-only routes: strictly STUDENT only (enforced by backend LearnerGuard)
   if (path === '/dashboard' || path.startsWith('/dashboard/')) {
     return role === 'STUDENT';
   }
   if (path === '/learning' || path.startsWith('/learning/')) {
+    return role === 'STUDENT';
+  }
+  if (path === '/classrooms' || path.startsWith('/classrooms/')) {
     return role === 'STUDENT';
   }
 
@@ -36,7 +44,7 @@ export function isPathAllowedForRole(path: string, role: UserRole): boolean {
  * Gets the default landing route for an authenticated user role.
  * - STUDENT: /dashboard if CEFR level is chosen, otherwise /levels to pick a target level.
  * - ADMIN: /admin/content (supported Admin Content Studio landing).
- * - TEACHER: /topics (supported catalog landing; teacher features are not yet implemented).
+ * - TEACHER: /teacher/classrooms (supported Teacher Classroom workspace).
  */
 export function getDefaultLandingForRole(
   role: UserRole,
@@ -46,7 +54,7 @@ export function getDefaultLandingForRole(
     case 'ADMIN':
       return '/admin/content';
     case 'TEACHER':
-      return '/topics';
+      return '/teacher/classrooms';
     case 'STUDENT':
     default:
       return level ? '/dashboard' : '/levels';

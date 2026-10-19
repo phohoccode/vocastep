@@ -116,14 +116,17 @@ function TeacherRoleNotice() {
           <GraduationCap aria-hidden className="size-7" />
         </span>
         <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
-          Khu vực dành cho học viên
+          Bảng tổng quan học tập dành cho học viên
         </h1>
         <p className="text-sm text-text-muted leading-relaxed">
-          Bạn đang đăng nhập với tài khoản Giáo viên (TEACHER). Tính năng quản
-          lý lớp học và giảng dạy đang được phát triển. Dữ liệu học tập cá nhân
-          chỉ khả dụng cho tài khoản Học viên (STUDENT).
+          Bạn đang đăng nhập với tài khoản Giáo viên (TEACHER). Dữ liệu học tập
+          cá nhân chỉ khả dụng cho tài khoản Học viên (STUDENT). Bạn có thể truy
+          cập khu vực Quản lý lớp học để tạo lớp và quản lý học viên.
         </p>
         <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+          <Link href="/teacher/classrooms" className={primaryButton}>
+            Đến Quản lý lớp học
+          </Link>
           <Link href="/topics" className={secondaryButton}>
             Xem kho chủ đề
           </Link>

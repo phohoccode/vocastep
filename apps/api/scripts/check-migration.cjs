@@ -63,11 +63,27 @@ const isContent = (s) =>
   contentTables.has(s.match(/^(?:CREATE|ALTER) TABLE `([^`]+)`/)?.[1]);
 const isLearning = (s) =>
   learningTables.has(s.match(/^(?:CREATE|ALTER) TABLE `([^`]+)`/)?.[1]);
+const isClassroom = (s) =>
+  /^(?:CREATE|ALTER) TABLE `Classroom(?:Membership)?`/.test(s);
 const canonical = (sql) =>
   statements(sql)
     .map((s) => s.replace(/\s+/g, ' '))
     .sort()
     .join('\n');
+const classroomMigration = readFileSync(
+  path.join(
+    root,
+    'prisma/migrations/20261019020000_classroom_foundation/migration.sql',
+  ),
+  'utf8',
+);
+if (
+  canonical(classroomMigration) !==
+  canonical(statements(result.stdout).filter(isClassroom).join(';'))
+) {
+  console.error('Classroom migration drift.');
+  process.exit(1);
+}
 const reviewForeignKey =
   'ALTER TABLE `MediaAsset` ADD CONSTRAINT `MediaAsset_reviewedById_fkey` FOREIGN KEY (`reviewedById`) REFERENCES `User`(`id`) ON DELETE SET NULL ON UPDATE CASCADE';
 const entryReviewColumn =
@@ -162,6 +178,7 @@ const originalSql =
       (s) =>
         !isContent(s) &&
         !isLearning(s) &&
+        !isClassroom(s) &&
         !/^(?:CREATE|ALTER) TABLE `MediaUploadIntent`/.test(s),
     )
     .join(';\n\n') + ';';
@@ -240,5 +257,5 @@ if (
   process.exit(1);
 }
 console.log(
-  'PASS: all six reviewed migrations and expression CHECKs match the schema (offline).',
+  'PASS: all seven reviewed migrations and expression CHECKs match the schema (offline).',
 );

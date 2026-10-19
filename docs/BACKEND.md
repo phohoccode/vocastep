@@ -102,3 +102,15 @@ in short RepeatableRead transactions so counts/pages share a snapshot; there are
 no writes, external calls or per-item database queries. Current topic publication
 and sense/entry visibility are enforced before serialization. See
 [LEARNER_PROGRESS_API.md](./LEARNER_PROGRESS_API.md) for the final contract.
+
+## Teacher/classroom foundation (Prompt 26A)
+
+ClassroomModule adds owner-scoped TEACHER management under `/classrooms` and
+STUDENT membership reads/join under `/student/classrooms`. ADMIN has no implicit
+ownership bypass. It reuses active DB identity, trusted-Origin write protection,
+strict DTOs, envelopes/request IDs/Swagger, Prisma and transactional AuditLog.
+Join codes use random 128-bit values, SHA-256-only persistence, seven-day expiry
+and the existing throttler (10/IP/minute, memory per process). Serializable writes
+retry bounded contention; RepeatableRead lists keep count/page consistent.
+Archive/removal preserve history. See [CLASSROOM_API.md](./CLASSROOM_API.md).
+Assignments, attendance, reports, notifications and frontend remain deferred.

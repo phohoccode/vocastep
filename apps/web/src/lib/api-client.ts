@@ -13,6 +13,14 @@ import type {
   LearnerProgressData,
   LearnerReviewWord,
   LearnerSessionItem,
+  ClassroomTeacherView,
+  ClassroomMembership,
+  ClassroomRosterMember,
+  StudentClassroomMembership,
+  JoinCodeRotateResponse,
+  CreateClassroomInput,
+  UpdateClassroomInput,
+  ClassroomStatus,
 } from './types';
 import {
   arrayOf,
@@ -38,6 +46,13 @@ import {
   isLearnerReviewWord,
   isLearnerSessionItem,
 } from './learner-progress-contracts';
+import {
+  isClassroomTeacherView,
+  isClassroomMembership,
+  isClassroomRosterMember,
+  isStudentClassroomMembership,
+  isJoinCodeRotateResponse,
+} from './classroom-contracts';
 
 const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3001/api/v1'
@@ -339,6 +354,162 @@ export const api = {
       `/learner/review-words?page=${page}&limit=${limit}`,
       arrayOf(isLearnerReviewWord),
       {},
+      token,
+    );
+  },
+
+  // Teacher Classrooms
+  teacherClassrooms(
+    token: string,
+    query?: { status?: ClassroomStatus; page?: number; limit?: number },
+  ) {
+    const params = new URLSearchParams();
+    if (query?.status) params.set('status', query.status);
+    params.set('page', String(query?.page ?? 1));
+    params.set('limit', String(query?.limit ?? 20));
+    return request<ClassroomTeacherView[]>(
+      `/classrooms?${params.toString()}`,
+      arrayOf(isClassroomTeacherView),
+      {},
+      token,
+    );
+  },
+  createClassroom(token: string, body: CreateClassroomInput) {
+    return request<ClassroomTeacherView>(
+      '/classrooms',
+      isClassroomTeacherView,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      token,
+    );
+  },
+  teacherClassroomDetail(token: string, classroomId: string) {
+    return request<ClassroomTeacherView>(
+      `/classrooms/${encodeURIComponent(classroomId)}`,
+      isClassroomTeacherView,
+      {},
+      token,
+    );
+  },
+  updateClassroom(
+    token: string,
+    classroomId: string,
+    body: UpdateClassroomInput,
+  ) {
+    return request<ClassroomTeacherView>(
+      `/classrooms/${encodeURIComponent(classroomId)}`,
+      isClassroomTeacherView,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      token,
+    );
+  },
+  archiveClassroom(token: string, classroomId: string) {
+    return request<ClassroomTeacherView>(
+      `/classrooms/${encodeURIComponent(classroomId)}/archive`,
+      isClassroomTeacherView,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      },
+      token,
+    );
+  },
+  unarchiveClassroom(token: string, classroomId: string) {
+    return request<ClassroomTeacherView>(
+      `/classrooms/${encodeURIComponent(classroomId)}/unarchive`,
+      isClassroomTeacherView,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      },
+      token,
+    );
+  },
+  rotateJoinCode(token: string, classroomId: string) {
+    return request<JoinCodeRotateResponse>(
+      `/classrooms/${encodeURIComponent(classroomId)}/join-code/rotate`,
+      isJoinCodeRotateResponse,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      },
+      token,
+    );
+  },
+  disableJoinCode(token: string, classroomId: string) {
+    return request<ClassroomTeacherView>(
+      `/classrooms/${encodeURIComponent(classroomId)}/join-code/disable`,
+      isClassroomTeacherView,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      },
+      token,
+    );
+  },
+  teacherClassroomRoster(
+    token: string,
+    classroomId: string,
+    page = 1,
+    limit = 20,
+  ) {
+    return request<ClassroomRosterMember[]>(
+      `/classrooms/${encodeURIComponent(classroomId)}/members?page=${page}&limit=${limit}`,
+      arrayOf(isClassroomRosterMember),
+      {},
+      token,
+    );
+  },
+  removeRosterMember(token: string, classroomId: string, membershipId: string) {
+    return request<ClassroomMembership>(
+      `/classrooms/${encodeURIComponent(classroomId)}/members/${encodeURIComponent(membershipId)}/remove`,
+      isClassroomMembership,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      },
+      token,
+    );
+  },
+
+  // Student Classrooms
+  studentClassrooms(token: string, page = 1, limit = 20) {
+    return request<StudentClassroomMembership[]>(
+      `/student/classrooms?page=${page}&limit=${limit}`,
+      arrayOf(isStudentClassroomMembership),
+      {},
+      token,
+    );
+  },
+  studentClassroomDetail(token: string, classroomId: string) {
+    return request<StudentClassroomMembership>(
+      `/student/classrooms/${encodeURIComponent(classroomId)}`,
+      isStudentClassroomMembership,
+      {},
+      token,
+    );
+  },
+  joinClassroom(token: string, code: string) {
+    return request<StudentClassroomMembership>(
+      '/student/classrooms/join',
+      isStudentClassroomMembership,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: code.trim().toLowerCase() }),
+      },
       token,
     );
   },
