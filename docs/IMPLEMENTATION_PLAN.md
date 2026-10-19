@@ -1551,3 +1551,226 @@ Delivered the frontend user experience and client integration for assignments un
 - **No Mock Leakage**: Mock fixtures are strictly isolated in test files (`assignment-core.spec.ts`, `assignment-journey.spec.ts`) and never imported into production application bundles.
 - **Backend Protection**: No changes to backend code (`apps/api/**`), Prisma schemas, migrations, SQL scripts, `.env` files, or production secrets.
 - **Git State**: No staging (`git add`), commits, or pushes were performed.
+
+
+## Prompt 29A - Attendance API and database
+
+Delivery date: 2026-10-19. Repository `E:\Project\VocaStep`, branch `main`.
+Starting worktree: clean at `bd3a594`; Classroom and Assignments API implementation
+was present, not inferred from plan filenames. Existing Attendance/ClassSession
+references were conceptual only: no schema/model/controller existed.
+
+### Scope and decisions
+
+Implemented backend manual classroom-meeting attendance only. Authoritative Gemini
+contract: [ATTENDANCE_API.md](./ATTENDANCE_API.md). Lifecycle/roster decisions were
+recorded before schema changes in
+[ADR 0003](./decisions/0003-manual-classroom-attendance.md).
+
+- Use AttendanceSession for the conceptual ClassSession to distinguish meetings from
+  LearningSession/activity attempts and assignment submissions; no scoring or
+  automatic presence integration. Existing models/engines were not rebuilt.
+- Seven canonical operations under /api/v1: create and list
+  `/classrooms/:classroomId/attendance-sessions`, owned teacher overview
+  `/attendance-sessions`, detail `/attendance-sessions/:sessionId`, mark via
+  `PATCH /attendance-sessions/:sessionId/records/:studentId`, close via
+  `PATCH /attendance-sessions/:sessionId/close`, and own history
+  `GET /student/attendance`. Exact methods/DTOs/envelopes are in the contract.
+- Existing bearer/active-identity guards, TeacherGuard/LearnerGuard, trusted Origin,
+  strict DTOs, no-store, safe envelopes and request IDs are reused. ADMIN is denied
+  both groups, matching existing classroom policy. Owner predicates protect every
+  teacher read/write; another teacher's resources and missing IDs share 404.
+- Creation requires an ACTIVE owned class and creates no marks. Unique class/start
+  instant prevents duplicate meetings: same normalized title/time returns existing
+  session without another create audit; conflicting title at that time returns 409.
+- Current ACTIVE membership plus ACTIVE STUDENT identity defines the paginated live
+  roster and entire-roster counts. A missing record is record:null/unmarked, never
+  absent. Removed/inactive users cannot be marked; their existing records persist.
+  Roster/summary remain live after closing; these are not enrollment snapshots.
+- Explicit PRESENT/ABSENT/LATE/EXCUSED marking uses a composite session/student key
+  and upsert. Note is trimmed, bounded to 500 and visible to that student; omission
+  preserves existing note, null clears. Trusted marker/time comes from the server.
+- CLOSED is final/read-only. Closing is idempotent and sets no attendance records;
+  there is no bulk absent conversion, reopen/correction or delete. Archived class
+  meetings can be read/closed, but cannot be created or marked.
+- Student history returns only their persisted marks and safe meeting/class labels,
+  including after membership removal/class archival. It never infers absences or
+  exposes another student, marker identity, email or roster.
+- Attendance create/mark/close and existing AuditLog writes share short Serializable
+  transactions with at most three P2002/P2034 executions. Audit metadata contains
+  no notes/request bodies/rosters. Database tests prove close/mark race behavior and
+  rollback when audit persistence fails.
+
+### Schema and verified database target
+
+New forward migration `20261019040000_attendance` creates AttendanceSession and
+AttendanceRecord, OPEN/CLOSED and PRESENT/ABSENT/LATE/EXCUSED enums, User/Classroom
+backrelations, unique `(classroomId,startsAt)`, composite `(sessionId,studentId)` key,
+class/status/time and student/history indexes, and five RESTRICT/CASCADE foreign
+keys. Times use UTC DATETIME(3). There is no Learning/assignment schema delta.
+Eight historical SQL artifacts plus migration lock were byte-compared with HEAD:
+all unchanged. Offline checker now verifies nine artifacts without weakening
+historical comparisons; native schema history/allowlists reflect the new tables.
+
+Only newly created isolated loopback target
+`vocastep_learning_engine_test_29a0b8e74c12` was migrated/tested, after the existing
+guard positively identified MariaDB **10.4.32** and the empty reserved target.
+All nine migrations deployed there. Existing fixture workflows create synthetic
+short-lived test records and clean exact owned IDs; no demo users/attendance or
+product seeds remain. Final DB status verifies migration checksums/history and
+all **21 application tables empty**. The empty isolated database remains available.
+Shared `vocastep_dev` was neither migrated nor written in this task. No database
+reset, drop, truncate, db push or server/privilege change occurred.
+
+### Commands and evidence
+
+Backend test commands use process-only MEDIA_STORAGE_PROVIDER=disabled because the
+existing development HTTP media gateway intentionally fails test-mode HTTPS rules;
+no environment file was modified. Isolated DB commands additionally set process
+VOCASTEP_LEARNING_TEST_DATABASE and its exact CONFIRMED value to the name above.
+
+| Command/check | Actual outcome |
+| --- | --- |
+| `pnpm --filter @vocastep/api exec prisma format` | PASS, schema formatting only. |
+| `pnpm prisma:generate` | PASS with existing Prisma 7.10.1. |
+| `pnpm prisma:validate` | PASS, including root validation stage. |
+| `pnpm prisma:check-migration` | PASS, nine reviewed artifacts/schema checks offline. |
+| `pnpm --filter @vocastep/api test --testPathPatterns=attendance` | PASS 7/7 unit tests, repository doubles. |
+| `pnpm --filter @vocastep/api test:e2e --testPathPatterns="attendance\|swagger"` | Final PASS 50/50. Initial 49/50 exposed duplicate expected URL entries in Swagger inventory; corrected. Offline HTTP/auth/service doubles, not database/browser evidence. |
+| `pnpm --filter @vocastep/api test` | PASS 248/248, 24 suites. |
+| `pnpm --filter @vocastep/api test:e2e` | PASS 501/501, 15 suites. Expected failure-path logger messages in safety tests are not failed assertions. |
+| `pnpm --filter @vocastep/api test:e2e --testPathPatterns=swagger` | Final PASS 3/3 after final inventory review, including existing public-route assertions. |
+| `pnpm --filter @vocastep/api lint` | Final PASS, zero warnings/errors. |
+| `pnpm --filter @vocastep/api typecheck` | PASS. |
+| `pnpm --filter @vocastep/api exec tsc --noEmit --project tsconfig.db.json` | Final PASS. |
+| `pnpm --filter @vocastep/api build` | PASS. |
+| `pnpm exec prettier --check apps/api` | PASS; all matched API files formatted. |
+| `pnpm validate` | FAIL at format check: 24 pre-existing frontend files. Prisma/schema/migration stages passed; later root stages did not run. Backend stages above were executed separately. |
+| `pnpm db:learning-test:create` | PASS: verified new isolated target, no application records. |
+| `pnpm db:migrate:learning-test` | PASS: nine migrations applied only to isolated MariaDB target. |
+| `pnpm db:test:learning-test` | PASS 38/38, zero failures/skips; includes 3 actual Attendance HTTP/auth/Prisma scenarios. |
+| `pnpm db:status:learning-test` | PASS: verified identity, nine migration checksums/history and empty application tables. |
+| `git diff --check` | PASS after correcting CRLF on four edited lines in DATABASE.md; final rerun after this record also PASS. |
+| Historical migration byte comparison / protected-path review / Git index | PASS: nine prior artifacts unchanged, no forbidden path changes, index empty. |
+
+Native attendance scenarios cover anonymous/STUDENT/ADMIN denial, foreign owner
+404, current/removed/inactive/nonmember roster rules, all four status writes,
+summary versus page counts, no implicit absence, note preserve/clear, single-row
+upsert, final close and repeat-close audit behavior, archive restrictions, own-only
+history, malformed IDs/query injection, concurrent creation/mark/close, actual
+unique/RESTRICT constraints, audit rollback and fresh-client persistence.
+No live browser or Oracle MySQL 8.4 check was run or claimed.
+
+Root format-check failures (all pre-existing and untouched):
+
+- `apps/web/src/app/(learner)/assignments/page.tsx`
+- `apps/web/src/app/(learner)/classrooms/page.tsx`
+- `apps/web/src/app/teacher/assignments/page.tsx`
+- `apps/web/src/components/app-navigation.tsx`
+- `apps/web/src/features/classrooms/join-classroom-dialog.tsx`
+- `apps/web/src/features/classrooms/student-classroom-detail-page.tsx`
+- `apps/web/src/features/classrooms/student-classrooms-page.tsx`
+- `apps/web/src/features/learner/assignments/learner-assignment-detail-page.tsx`
+- `apps/web/src/features/learner/assignments/learner-assignments-page.tsx`
+- `apps/web/src/features/teacher/assignments/create-assignment-dialog.tsx`
+- `apps/web/src/features/teacher/assignments/edit-assignment-dialog.tsx`
+- `apps/web/src/features/teacher/assignments/teacher-assignment-detail-page.tsx`
+- `apps/web/src/features/teacher/assignments/teacher-assignments-page.tsx`
+- `apps/web/src/features/teacher/create-classroom-dialog.tsx`
+- `apps/web/src/features/teacher/edit-classroom-dialog.tsx`
+- `apps/web/src/features/teacher/join-code-panel.tsx`
+- `apps/web/src/features/teacher/roster-panel.tsx`
+- `apps/web/src/features/teacher/teacher-classroom-detail-page.tsx`
+- `apps/web/src/features/teacher/teacher-classrooms-page.tsx`
+- `apps/web/src/lib/assignment-contracts.ts`
+- `apps/web/test/assignment-core.spec.ts`
+- `apps/web/test/assignment-journey.spec.ts`
+- `apps/web/test/classroom-core.spec.ts`
+- `apps/web/test/classroom-journey.spec.ts`
+
+### File inventory
+
+New:
+
+- `apps/api/prisma/migrations/20261019040000_attendance/migration.sql`
+- `apps/api/src/attendance/attendance.controller.ts`
+- `apps/api/src/attendance/attendance.dto.ts`
+- `apps/api/src/attendance/attendance.module.ts`
+- `apps/api/src/attendance/attendance.repository.ts`
+- `apps/api/src/attendance/attendance.service.spec.ts`
+- `apps/api/src/attendance/attendance.service.ts`
+- `apps/api/src/attendance/attendance.swagger.ts`
+- `apps/api/test/attendance.db-spec.ts`
+- `apps/api/test/attendance.e2e-spec.ts`
+- `docs/ATTENDANCE_API.md`
+- `docs/decisions/0003-manual-classroom-attendance.md`
+
+Modified:
+
+- `apps/api/prisma/schema.prisma`
+- `apps/api/scripts/check-migration.cjs`
+- `apps/api/src/app.module.ts`
+- `apps/api/test/learning-db-tools.ts`
+- `apps/api/test/persistence.db-spec.ts`
+- `apps/api/test/run-db.ts`
+- `apps/api/test/support/admin-fixture.ts`
+- `apps/api/test/support/database-schema.ts`
+- `apps/api/test/swagger.e2e-spec.ts`
+- `docs/DATABASE.md`
+- `docs/IMPLEMENTATION_PLAN.md` (this appended record).
+
+No deletions. README has no new command/setup requirement and was left unchanged.
+The conceptual Attendance section in DATABASE.md now uses actual model/key names.
+
+### Remaining gates / next task
+
+The Attendance backend contract, safe migration strategy and authorization/test
+coverage are ready for Gemini. Frontend integration remains a separate task;
+this task contains no UI source changes or browser coverage. Oracle MySQL 8.4
+runtime compatibility remains NOT RUN. Shared development rollout requires a
+separate data-preserving migration review; test success does not prove that the
+running dev database has Attendance tables. Root validation remains FAIL until
+its existing frontend format issues are addressed in a separately scoped task.
+Live roster summaries intentionally are not historical enrollment snapshots;
+QR, reopen/correction, notifications and advanced reporting are out of scope.
+
+No `.env`, secrets, dependency/lockfile, frontend/UI design, old migration,
+CI/deployment or external cloud resources were changed. No persistent demo accounts,
+attendance seed or fake product results were added. No stage/commit/push/remote
+configuration or destructive database operation was performed.
+
+## Prompt 29B — Classroom Attendance UI (Gemini)
+
+Implemented the teacher classroom attendance management experience and student attendance history view for VocaStep, strictly following the Prompt 29A handoff in [`docs/ATTENDANCE_API.md`](./ATTENDANCE_API.md) and [`docs/decisions/0003-manual-classroom-attendance.md`](./decisions/0003-manual-classroom-attendance.md).
+
+### Changes and Additions
+
+- **Domain Types & Contracts**:
+  - `apps/web/src/lib/types.ts`: Added `AttendanceSessionStatus`, `AttendanceStatus`, `AttendanceClassInfo`, `AttendanceSession`, `AttendanceSessionListItem`, `AttendanceRecord`, `AttendanceStudentInfo`, `AttendanceRosterItem`, `AttendanceSummary`, `AttendanceDetailView`, `StudentAttendanceHistoryItem`, `CreateAttendanceInput`, `MarkAttendanceInput`, `AttendanceQuery`.
+  - `apps/web/src/lib/attendance-contracts.ts`: Runtime type guards `isAttendanceSessionStatus`, `isAttendanceStatus`, `isAttendanceClassInfo`, `isAttendanceSession`, `isAttendanceSessionListItem`, `isAttendanceRecord`, `isAttendanceStudentInfo`, `isAttendanceRosterItem`, `isAttendanceSummary`, `isAttendanceDetailView`, `isStudentAttendanceHistoryItem`.
+- **API Client Integration**:
+  - `apps/web/src/lib/api-client.ts`: Implemented 7 typed API methods: `createAttendanceSession`, `classroomAttendanceSessions`, `teacherAttendanceOverview`, `teacherAttendanceDetail`, `markAttendance`, `closeAttendanceSession`, `studentAttendanceHistory`.
+- **Navigation & Role Protection**:
+  - `apps/web/src/lib/role-routing.ts`: Enforced `/attendance` is strictly `STUDENT` only; `/teacher/*` is strictly `TEACHER` only.
+  - `apps/web/src/components/app-navigation.tsx`: Added `CalendarCheck` "Điểm danh" navigation links for both Teacher (`/teacher/attendance`) and Student (`/attendance`).
+- **Teacher Attendance Features**:
+  - `apps/web/src/features/teacher/attendance/create-attendance-dialog.tsx`: Accessible dialog for creating attendance sessions with title and strict ISO UTC date validation.
+  - `apps/web/src/features/teacher/attendance/close-attendance-dialog.tsx`: Confirmation modal explaining read-only immutability and unmarked state preservation.
+  - `apps/web/src/features/teacher/attendance/attendance-sessions-panel.tsx`: Classroom detail panel listing classroom sessions with create dialog and status indicators.
+  - `apps/web/src/features/teacher/attendance/teacher-attendance-session-page.tsx`: Attendance taking console with real-time summary cards (total, unmarked, present, late, excused, absent), row-level mark controls, note editing, and read-only closed state.
+  - `apps/web/src/features/teacher/attendance/teacher-attendance-overview-page.tsx`: Overview page of all owned sessions across classrooms with status filter tabs and search.
+  - Routes: `/teacher/attendance` and `/teacher/attendance/[id]`.
+- **Student Attendance History**:
+  - `apps/web/src/features/learner/attendance/student-attendance-page.tsx`: Student view of personal recorded marks, teacher notes, and meeting dates.
+  - Route: `/attendance`.
+
+### Verification Suite
+
+- **84/84 Core Unit Tests** (`pnpm --filter @vocastep/web test`) PASS in ~2.4s.
+- **12/12 Mocked Browser Journey Tests** (`playwright test test/attendance-journey.spec.ts --project=browser`) PASS in ~11.6s across 375px, 768px, and 1280px viewports.
+- **Lint**: `pnpm --filter @vocastep/web lint` PASS (0 errors, 0 warnings with `--max-warnings=0`).
+- **Typecheck**: `pnpm --filter @vocastep/web typecheck` PASS (0 errors).
+- **Production Build**: `pnpm --filter @vocastep/web build` PASS (all 22 application routes compiled and optimized with Turbopack).
+- **Clean Diff**: `git diff --check` PASS (no whitespace or conflict warnings).
+
+No backend, Prisma, migrations, `.env`, or secrets were touched. Zero git add/commit/push performed.

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   BookOpen,
+  CalendarCheck,
   ChevronDown,
   ClipboardList,
   FileText,
@@ -97,6 +98,7 @@ export function AppNavigation({
         ? [
             { href: '/teacher/classrooms', label: 'Lớp học', icon: Users },
             { href: '/teacher/assignments', label: 'Bài tập', icon: ClipboardList },
+            { href: '/teacher/attendance', label: 'Điểm danh', icon: CalendarCheck },
             { href: '/topics', label: 'Chủ đề', icon: BookOpen },
             { href: '/levels', label: 'Trình độ', icon: GraduationCap },
           ]
@@ -104,6 +106,7 @@ export function AppNavigation({
             { href: '/dashboard', label: 'Tổng quan', icon: LayoutDashboard },
             { href: '/assignments', label: 'Bài tập', icon: ClipboardList },
             { href: '/classrooms', label: 'Lớp học', icon: Users },
+            { href: '/attendance', label: 'Điểm danh', icon: CalendarCheck },
             { href: '/levels', label: 'Trình độ', icon: GraduationCap },
             { href: '/topics', label: 'Chủ đề', icon: BookOpen },
           ];

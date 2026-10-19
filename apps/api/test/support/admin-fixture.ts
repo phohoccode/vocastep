@@ -54,6 +54,7 @@ async function createAdminFixture() {
     users: [] as string[],
     assignments: [] as string[],
     classrooms: [] as string[],
+    attendance: [] as string[],
   };
   const principals = new Map<string, string>();
   const app = await authApp(config, undefined, service);
@@ -88,6 +89,12 @@ async function createAdminFixture() {
         }),
         service.client.assignment.deleteMany({
           where: { id: { in: owned.assignments } },
+        }),
+        service.client.attendanceRecord.deleteMany({
+          where: { sessionId: { in: owned.attendance } },
+        }),
+        service.client.attendanceSession.deleteMany({
+          where: { id: { in: owned.attendance } },
         }),
         service.client.classroomMembership.deleteMany({
           where: { classroomId: { in: owned.classrooms } },
@@ -181,6 +188,8 @@ async function createAdminFixture() {
       if (route === 'admin/media-assets') owned.media.push(data.id);
       if (route === 'teacher/assignments') owned.assignments.push(data.id);
       if (route === 'classrooms') owned.classrooms.push(data.id);
+      if (/^classrooms\/[^/]+\/attendance-sessions$/.test(route))
+        owned.attendance.push(data.id);
     }
     return response;
   };

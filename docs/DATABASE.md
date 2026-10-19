@@ -47,8 +47,8 @@ The actual activity answer records should remain linked to learning sessions; su
 
 ### Attendance
 
-- `ClassSession`: classroom, scheduled date/time, open/close timestamps, optional attendance code/expiry and creator.
-- `AttendanceRecord`: class session + learner, status (`PRESENT`, `ABSENT`, `LATE`, `EXCUSED`), recorded by, timestamp and optional note.
+- `AttendanceSession`: an explicitly created classroom meeting with UTC startsAt, title, OPEN/CLOSED status, creator and close timestamp. Prompt 29A implements manual attendance only; no attendance code/QR.
+- `AttendanceRecord`: attendance session + learner, explicit status (`PRESENT`, `ABSENT`, `LATE`, `EXCUSED`), trusted marker, UTC timestamps and optional short note. Missing record is unmarked, never implicitly absent.
 
 Attendance is independent from self-study login/activity. Being logged into the website must not automatically mean the learner attended a class.
 
@@ -61,7 +61,7 @@ Attendance is independent from self-study login/activity. Being logged into the 
 
 ```text
 User ── LearnerProfile
-User ──< ClassroomMember >── Classroom ──< ClassSession ──< AttendanceRecord >── User
+User ──< ClassroomMember >── Classroom ──< AttendanceSession ──< AttendanceRecord >── User
 Classroom ──< Assignment ──< AssignmentSubmission >── User
 Topic ──< TopicVocabulary >── VocabularySense ── VocabularyEntry
 User ──< LearningSession ──< LearningActivityAttempt ──< LearningQuestion ──< AnswerRecord
@@ -75,7 +75,7 @@ User ──< LearnerSenseProgress >── VocabularySense
 - Unique `(topicId, vocabularySenseId)` in `TopicVocabulary`.
 - Unique `(classroomId, userId)` for a current membership model, or use effective-date fields if rejoining history must be retained.
 - Unique `(assignmentId, userId)` in `AssignmentSubmission`.
-- Unique `(classSessionId, userId)` in `AttendanceRecord`.
+- Unique `(sessionId, studentId)` in `AttendanceRecord`.
 - Index `LearningSession(userId, startedAt)`, `LearningSession(topicId, status)`, `LearningActivityAttempt(sessionId)`, `AnswerRecord(questionId)`, `LearnerSenseProgress(userId, reviewDueAt)`, `Assignment(classroomId, dueAt)` and other frequently used filters after query review.
 - Keep the five-activity order in service logic. In the learning migration, use unique `(sessionId, activityType, attemptNumber)` and `(sessionId, sequenceOrder, attemptNumber)`, plus unique `(activityAttemptId, ordinal)` on questions and `(questionId, attemptNumber)` on answer records. Retain a fixed mapping between activity type and sequence order. These constraints support audits/retries but do not enforce completion order.
 - Use transactions when a single action must create multiple mutually dependent rows.
@@ -196,3 +196,29 @@ All eight migrations were deployed only on new isolated MariaDB 10.4.32 database
 `vocastep_learning_engine_test_28a4ba7d51c0`. DB suite final PASS 35/35; post-run
 status/checksum/emptiness gate PASS for all 19 application tables. Shared
 vocastep_dev was not migrated or mutated. Oracle MySQL 8.4 remains NOT RUN.
+
+
+## Manual classroom attendance (Prompt 29A)
+
+Current implementation uses AttendanceSession for the previously conceptual
+ClassSession, keeping attendance separate from LearningSession and assignments.
+See [ATTENDANCE_API.md](./ATTENDANCE_API.md) for the exact Gemini contract and
+[ADR 0003](./decisions/0003-manual-classroom-attendance.md) for lifecycle/roster rules.
+
+Forward migration `20261019040000_attendance` adds two tables, OPEN/CLOSED and
+PRESENT/ABSENT/LATE/EXCUSED enums, unique `(classroomId,startsAt)`, composite primary
+key `(sessionId,studentId)`, class/status/time and student/history indexes, and five
+RESTRICT/CASCADE foreign keys to Classroom/User/session. All UTC timestamps use
+DATETIME(3); createdAt/updatedAt follow existing Prisma conventions. No old migration,
+Learning schema, assignment schema, production seed or environment setting changes.
+
+Only the authenticated TEACHER owner manages sessions and current eligible members.
+Roster/summary are live current membership views, including after close; records for
+removed members persist and remain in their own student history. No record means
+unmarked. Closing sets CLOSED/closedAt, inserts no marks and prevents ordinary edits.
+Create/mark/close share Serializable transactions with their AuditLog writes.
+
+All nine migrations were applied only to isolated MariaDB 10.4.32 database
+`vocastep_learning_engine_test_29a0b8e74c12`. Native suite PASS 38/38 including three
+attendance scenarios; postflight verified fixture cleanup/checksum history. The
+shared vocastep_dev was not migrated or mutated. Oracle MySQL 8.4 remains NOT RUN.

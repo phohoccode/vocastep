@@ -28,6 +28,14 @@ import type {
   UpdateAssignmentInput,
   TeacherAssignmentQuery,
   LearningSession,
+  AttendanceSession,
+  AttendanceSessionListItem,
+  AttendanceRecord,
+  AttendanceDetailView,
+  StudentAttendanceHistoryItem,
+  CreateAttendanceInput,
+  MarkAttendanceInput,
+  AttendanceQuery,
 } from './types';
 import {
   arrayOf,
@@ -65,6 +73,13 @@ import {
   isTeacherAssignmentResultItem,
   isLearnerAssignmentView,
 } from './assignment-contracts';
+import {
+  isAttendanceSession,
+  isAttendanceSessionListItem,
+  isAttendanceRecord,
+  isAttendanceDetailView,
+  isStudentAttendanceHistoryItem,
+} from './attendance-contracts';
 
 const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3001/api/v1'
@@ -644,6 +659,115 @@ export const api = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(retry ? { retry: true } : {}),
       },
+      token,
+    );
+  },
+
+  // Teacher Attendance (Prompt 29A & 29B)
+  createAttendanceSession(
+    token: string,
+    classroomId: string,
+    input: CreateAttendanceInput,
+  ) {
+    return request<AttendanceSession>(
+      `/classrooms/${encodeURIComponent(classroomId)}/attendance-sessions`,
+      isAttendanceSession,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: input.title.trim(),
+          startsAt: input.startsAt,
+        }),
+      },
+      token,
+    );
+  },
+  classroomAttendanceSessions(
+    token: string,
+    classroomId: string,
+    query: AttendanceQuery = {},
+  ) {
+    const params = new URLSearchParams();
+    if (query.page) params.set('page', String(query.page));
+    if (query.limit) params.set('limit', String(query.limit));
+    if (query.status) params.set('status', query.status);
+    const qs = params.toString();
+    return request<AttendanceSessionListItem[]>(
+      `/classrooms/${encodeURIComponent(classroomId)}/attendance-sessions${qs ? `?${qs}` : ''}`,
+      arrayOf(isAttendanceSessionListItem),
+      {},
+      token,
+    );
+  },
+  teacherAttendanceOverview(token: string, query: AttendanceQuery = {}) {
+    const params = new URLSearchParams();
+    if (query.page) params.set('page', String(query.page));
+    if (query.limit) params.set('limit', String(query.limit));
+    if (query.status) params.set('status', query.status);
+    const qs = params.toString();
+    return request<AttendanceSessionListItem[]>(
+      `/attendance-sessions${qs ? `?${qs}` : ''}`,
+      arrayOf(isAttendanceSessionListItem),
+      {},
+      token,
+    );
+  },
+  teacherAttendanceDetail(
+    token: string,
+    sessionId: string,
+    page = 1,
+    limit = 20,
+  ) {
+    return request<AttendanceDetailView>(
+      `/attendance-sessions/${encodeURIComponent(sessionId)}?page=${page}&limit=${limit}`,
+      isAttendanceDetailView,
+      {},
+      token,
+    );
+  },
+  markAttendance(
+    token: string,
+    sessionId: string,
+    studentId: string,
+    input: MarkAttendanceInput,
+  ) {
+    const payload: { status: string; note?: string | null } = {
+      status: input.status,
+    };
+    if (input.note !== undefined) {
+      payload.note = input.note === null ? null : input.note.trim();
+    }
+    return request<AttendanceRecord>(
+      `/attendance-sessions/${encodeURIComponent(sessionId)}/records/${encodeURIComponent(studentId)}`,
+      isAttendanceRecord,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      token,
+    );
+  },
+  closeAttendanceSession(token: string, sessionId: string) {
+    return request<AttendanceSession>(
+      `/attendance-sessions/${encodeURIComponent(sessionId)}/close`,
+      isAttendanceSession,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      },
+      token,
+    );
+  },
+
+  // Student Attendance (Prompt 29A & 29B)
+  studentAttendanceHistory(token: string, page = 1, limit = 20) {
+    return request<StudentAttendanceHistoryItem[]>(
+      `/student/attendance?page=${page}&limit=${limit}`,
+      arrayOf(isStudentAttendanceHistoryItem),
+      {},
       token,
     );
   },

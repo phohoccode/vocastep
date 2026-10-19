@@ -21,6 +21,7 @@ import {
 import { EditClassroomDialog } from './edit-classroom-dialog';
 import { JoinCodePanel } from './join-code-panel';
 import { RosterPanel } from './roster-panel';
+import { AttendanceSessionsPanel } from './attendance/attendance-sessions-panel';
 import {
   ArrowLeft,
   Pencil,
@@ -294,6 +295,12 @@ export function TeacherClassroomDetailPage({
               : null,
           );
         }}
+      />
+
+      {/* Attendance Sessions Panel */}
+      <AttendanceSessionsPanel
+        classroomId={classroom.id}
+        isArchived={isArchived}
       />
 
       {/* Edit Classroom Dialog */}

@@ -29,6 +29,9 @@ model User {
   classroomMemberships ClassroomMembership[]
   assignments          Assignment[]              @relation("AssignmentTeacher")
   assignmentTargets    AssignmentStudentTarget[]
+  attendanceCreated    AttendanceSession[]       @relation("AttendanceCreator")
+  attendanceRecords    AttendanceRecord[]        @relation("AttendanceStudent")
+  attendanceMarked     AttendanceRecord[]        @relation("AttendanceMarker")
 
   @@index([role, status])
 }
@@ -50,22 +53,23 @@ enum ClassroomMembershipStatus {
 }
 
 model Classroom {
-  id                String                      @id @default(cuid()) @db.VarChar(30)
-  teacherId         String                      @db.VarChar(30)
-  name              String                      @db.VarChar(160)
-  description       String?                     @db.VarChar(1000)
-  targetCefrLevel   CefrLevel?
-  status            ClassroomStatus             @default(ACTIVE)
-  archivedAt        DateTime?                   @db.DateTime(3)
-  joinCodeHash      String?                     @unique @db.Char(64)
-  joinCodeEnabled   Boolean                     @default(false)
-  joinCodeExpiresAt DateTime?                   @db.DateTime(3)
-  joinCodeRotatedAt DateTime?                   @db.DateTime(3)
-  createdAt         DateTime                    @default(now()) @db.DateTime(3)
-  updatedAt         DateTime                    @updatedAt @db.DateTime(3)
-  teacher           User                        @relation(fields: [teacherId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  memberships       ClassroomMembership[]
-  assignmentTargets AssignmentClassroomTarget[]
+  id                 String                      @id @default(cuid()) @db.VarChar(30)
+  teacherId          String                      @db.VarChar(30)
+  name               String                      @db.VarChar(160)
+  description        String?                     @db.VarChar(1000)
+  targetCefrLevel    CefrLevel?
+  status             ClassroomStatus             @default(ACTIVE)
+  archivedAt         DateTime?                   @db.DateTime(3)
+  joinCodeHash       String?                     @unique @db.Char(64)
+  joinCodeEnabled    Boolean                     @default(false)
+  joinCodeExpiresAt  DateTime?                   @db.DateTime(3)
+  joinCodeRotatedAt  DateTime?                   @db.DateTime(3)
+  createdAt          DateTime                    @default(now()) @db.DateTime(3)
+  updatedAt          DateTime                    @updatedAt @db.DateTime(3)
+  teacher            User                        @relation(fields: [teacherId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  memberships        ClassroomMembership[]
+  assignmentTargets  AssignmentClassroomTarget[]
+  attendanceSessions AttendanceSession[]
 
   @@index([teacherId, status, createdAt, id])
 }
@@ -455,4 +459,50 @@ model AnswerRecord {
   @@unique([questionId, responseNumber])
   @@index([activityAttemptId, submittedAt])
   @@index([questionId, responseNumber])
+}
+
+enum AttendanceSessionStatus {
+  OPEN
+  CLOSED
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  EXCUSED
+}
+
+model AttendanceSession {
+  id          String                  @id @default(cuid()) @db.VarChar(30)
+  classroomId String                  @db.VarChar(30)
+  createdById String                  @db.VarChar(30)
+  title       String                  @db.VarChar(160)
+  startsAt    DateTime                @db.DateTime(3)
+  status      AttendanceSessionStatus @default(OPEN)
+  closedAt    DateTime?               @db.DateTime(3)
+  createdAt   DateTime                @default(now()) @db.DateTime(3)
+  updatedAt   DateTime                @updatedAt @db.DateTime(3)
+  classroom   Classroom               @relation(fields: [classroomId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdBy   User                    @relation("AttendanceCreator", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  records     AttendanceRecord[]
+
+  @@unique([classroomId, startsAt])
+  @@index([classroomId, status, startsAt, id])
+}
+
+model AttendanceRecord {
+  sessionId  String            @db.VarChar(30)
+  studentId  String            @db.VarChar(30)
+  status     AttendanceStatus
+  note       String?           @db.VarChar(500)
+  markedById String            @db.VarChar(30)
+  createdAt  DateTime          @default(now()) @db.DateTime(3)
+  updatedAt  DateTime          @updatedAt @db.DateTime(3)
+  session    AttendanceSession @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  student    User              @relation("AttendanceStudent", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  markedBy   User              @relation("AttendanceMarker", fields: [markedById], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@id([sessionId, studentId])
+  @@index([studentId, updatedAt, sessionId])
 }

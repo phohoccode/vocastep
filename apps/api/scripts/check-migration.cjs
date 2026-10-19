@@ -69,6 +69,8 @@ const isAssignment = (s) =>
   /^(?:CREATE|ALTER) TABLE `Assignment(?:ClassroomTarget|StudentTarget)?`/.test(
     s,
   );
+const isAttendance = (s) =>
+  /^(?:CREATE|ALTER) TABLE `Attendance(?:Session|Record)`/.test(s);
 const assignmentColumn = '    `assignmentId` VARCHAR(30) NULL,\n';
 const assignmentIndex =
   '    INDEX `LearningSession_assignmentId_userId_startedAt_id_idx`(`assignmentId`, `userId`, `startedAt`, `id`),\n';
@@ -79,6 +81,17 @@ const canonical = (sql) =>
     .map((s) => s.replace(/\s+/g, ' '))
     .sort()
     .join('\n');
+const attendanceMigration = readFileSync(
+  path.join(root, 'prisma/migrations/20261019040000_attendance/migration.sql'),
+  'utf8',
+);
+if (
+  canonical(attendanceMigration) !==
+  canonical(statements(result.stdout).filter(isAttendance).join(';'))
+) {
+  console.error('Attendance migration drift.');
+  process.exit(1);
+}
 const assignmentMigration = readFileSync(
   path.join(root, 'prisma/migrations/20261019030000_assignments/migration.sql'),
   'utf8',
@@ -217,6 +230,7 @@ const originalSql =
         !isLearning(s) &&
         !isClassroom(s) &&
         !isAssignment(s) &&
+        !isAttendance(s) &&
         !/^(?:CREATE|ALTER) TABLE `MediaUploadIntent`/.test(s),
     )
     .join(';\n\n') + ';';
@@ -292,5 +306,5 @@ if (
   process.exit(1);
 }
 console.log(
-  'PASS: all eight reviewed migrations and expression CHECKs match the schema (offline).',
+  'PASS: all nine reviewed migrations and expression CHECKs match the schema (offline).',
 );

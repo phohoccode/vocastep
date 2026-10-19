@@ -9,3 +9,4 @@ import './media.db-spec';
 import './learner.db-spec';
 import './classroom.db-spec';
 import './assignment.db-spec';
+import './attendance.db-spec';

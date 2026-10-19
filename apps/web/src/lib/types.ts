@@ -452,3 +452,97 @@ export interface TeacherAssignmentQuery {
   topicId?: string;
   search?: string;
 }
+
+// Attendance Types (Prompt 29A & 29B)
+export type AttendanceSessionStatus = 'OPEN' | 'CLOSED';
+export type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'LATE' | 'EXCUSED';
+
+export interface AttendanceClassInfo {
+  id: string;
+  name: string;
+}
+
+export interface AttendanceSession {
+  id: string;
+  classroomId: string;
+  createdById: string;
+  title: string;
+  startsAt: string;
+  status: AttendanceSessionStatus;
+  closedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AttendanceSessionListItem extends AttendanceSession {
+  classroom: AttendanceClassInfo;
+}
+
+export interface AttendanceRecord {
+  sessionId: string;
+  studentId: string;
+  status: AttendanceStatus;
+  note: string | null;
+  markedById: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AttendanceStudentInfo {
+  id: string;
+  displayName: string;
+}
+
+export interface AttendanceRosterItem {
+  student: AttendanceStudentInfo;
+  record: AttendanceRecord | null; // null represents UNMARKED, never ABSENT
+}
+
+export interface AttendanceSummary {
+  total: number;
+  unmarked: number;
+  present: number;
+  absent: number;
+  late: number;
+  excused: number;
+}
+
+export interface AttendanceDetailView {
+  session: AttendanceSession;
+  summary: AttendanceSummary;
+  roster: {
+    items: AttendanceRosterItem[];
+    meta: PaginationMeta;
+  };
+}
+
+export interface StudentAttendanceHistoryItem {
+  status: AttendanceStatus;
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
+  session: {
+    id: string;
+    title: string;
+    startsAt: string;
+    status: AttendanceSessionStatus;
+    closedAt: string | null;
+    classroom: AttendanceClassInfo;
+  };
+}
+
+export interface CreateAttendanceInput {
+  title: string;
+  startsAt: string;
+}
+
+export interface MarkAttendanceInput {
+  status: AttendanceStatus;
+  note?: string | null;
+}
+
+export interface AttendanceQuery {
+  page?: number;
+  limit?: number;
+  status?: AttendanceSessionStatus;
+}

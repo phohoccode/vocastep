@@ -38,6 +38,9 @@ export function isPathAllowedForRole(path: string, role: UserRole): boolean {
   if (path === '/assignments' || path.startsWith('/assignments/')) {
     return role === 'STUDENT';
   }
+  if (path === '/attendance' || path.startsWith('/attendance/')) {
+    return role === 'STUDENT';
+  }
 
   // Public/shared content routes: /topics, /levels, /
   return true;

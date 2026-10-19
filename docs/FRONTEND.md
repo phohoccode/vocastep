@@ -245,3 +245,44 @@ The assignment interface establishes teacher-directed vocabulary learning and le
   - **5/5 Browser Journey Tests** (`assignment-journey.spec.ts`) validating teacher list, draft creation dialog, publish/archive lifecycle, learner assigned work list, and start assignment redirect.
   - **Zero Lint / Typecheck Warnings**: Both `eslint --max-warnings=0` and `tsc --noEmit` pass cleanly.
   - **Production Build**: Turbopack Next.js build succeeds with all 19 app routes rendered.
+
+## 13. Classroom Attendance UI (Prompt 29B)
+
+The Classroom Attendance interface implements the frontend experience for classroom meetings and manual presence marking introduced in Prompt 29A ([`docs/ATTENDANCE_API.md`](./ATTENDANCE_API.md) and [`docs/decisions/0003-manual-classroom-attendance.md`](./decisions/0003-manual-classroom-attendance.md)), adhering strictly to the **Friendly EdTech + Modern SaaS Dashboard + Card-based Learning UI** design direction.
+
+### Route Architecture & Shells
+
+- **Teacher Classroom Detail Attendance Panel** (`/teacher/classrooms/[id]`):
+  - Integrates `AttendanceSessionsPanel` directly within the classroom detail workspace.
+  - Lists existing classroom sessions with meeting time (`startsAt` formatted in user's local timezone), title, status badge (`OPEN` / `CLOSED`), and contextual action ("Vào điểm danh" or "Xem chi tiết").
+  - "Tạo buổi điểm danh" modal dialog (`CreateAttendanceDialog`) validating non-empty trimmed titles (1–160 chars) and strict ISO UTC date-times.
+  - Honors backend rule: creation is disabled when classroom is archived.
+- **Teacher Attendance Overview Dashboard** (`/teacher/attendance`):
+  - Top-level teacher navigation link ("Điểm danh" with `CalendarCheck` icon).
+  - Paginated list of all attendance sessions owned by the signed-in teacher across all classrooms.
+  - Status filter tabs: "Tất cả", "Đang mở", "Đã đóng" with accessible `role="tablist"` / `role="tab"`.
+  - Search filter by title or classroom name.
+  - Clean responsive cards linking to the session detail page.
+- **Teacher Attendance Taking & Session Console** (`/teacher/attendance/[id]`):
+  - Real-time summary statistics cards: `Tổng học viên`, `Chưa điểm danh`, `Có mặt`, `Đi muộn`, `Có phép`, `Vắng mặt`.
+  - **Truthful Unmarked State**: Explicitly distinguishes `UNMARKED` (`record === null`) from `ABSENT` (`record.status === 'ABSENT'`). Unmarked learners are never displayed or counted as absent.
+  - Interactive status controls: `PRESENT` (emerald), `LATE` (amber), `EXCUSED` (sky), `ABSENT` (rose).
+  - In-flight progress indicators and row-level busy locking to prevent duplicate submissions.
+  - Expandable/collapsible optional note editor (max 500 characters) saving notes atomically with the status.
+  - Read-only enforcement for `CLOSED` sessions: status badges are non-interactive, note is view-only, and unmistakable alert explains the closed state.
+  - "Đóng buổi điểm danh" confirmation modal (`CloseAttendanceDialog`) honestly explaining that closure is permanent (read-only) and that unmarked students remain unmarked without implicit absence.
+- **Student Attendance History** (`/attendance`):
+  - Dedicated student navigation entry ("Điểm danh").
+  - Displays paginated records of meetings where attendance was recorded for the authenticated student.
+  - Displays classroom name, meeting title, local start time, status badge, teacher's optional note, and record timestamp.
+  - Clear empty state when no attendance records have been registered.
+
+### Security, Routing & Verification
+
+- **Role Routing Enforcement**: `/attendance` is restricted to `STUDENT`; `/teacher/attendance` and `/teacher/attendance/*` are restricted to `TEACHER`. Non-permitted roles receive clear 403 Forbidden views.
+- **Zero Browser Storage Leakage**: No attendance data or tokens are stored in `localStorage`, `sessionStorage`, cookies, or `indexedDB`.
+- **Verification Suite**:
+  - **84/84 Web Core Unit Tests** (`attendance-core.spec.ts`) validating contract type guards (`isAttendanceSessionStatus`, `isAttendanceStatus`, `isAttendanceRosterItem`, `isAttendanceSummary`, `isAttendanceDetailView`, etc.), query serialization, and role-based permissions.
+  - **12/12 Mocked Browser Journey Tests** (`attendance-journey.spec.ts`) validating teacher creation, attendance marking, close lifecycle, student history view, 403 rejection, and responsive non-overflow layouts at 375px, 768px, and 1280px.
+  - **Zero Lint / Typecheck Warnings**: Both `eslint --max-warnings=0` and `tsc --noEmit` pass with 0 errors.
+  - **Production Build**: Turbopack Next.js build succeeds with all 22 application routes compiled.

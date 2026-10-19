@@ -35,6 +35,10 @@ describe('Swagger availability and schemas', () => {
           .filter((path) => !path.startsWith('/api/v1/admin/'))
           .sort(),
       ).toEqual([
+        '/api/v1/attendance-sessions',
+        '/api/v1/attendance-sessions/{sessionId}',
+        '/api/v1/attendance-sessions/{sessionId}/close',
+        '/api/v1/attendance-sessions/{sessionId}/records/{studentId}',
         '/api/v1/auth/login',
         '/api/v1/auth/logout',
         '/api/v1/auth/me',
@@ -44,6 +48,7 @@ describe('Swagger availability and schemas', () => {
         '/api/v1/classrooms',
         '/api/v1/classrooms/{classroomId}',
         '/api/v1/classrooms/{classroomId}/archive',
+        '/api/v1/classrooms/{classroomId}/attendance-sessions',
         '/api/v1/classrooms/{classroomId}/join-code/disable',
         '/api/v1/classrooms/{classroomId}/join-code/rotate',
         '/api/v1/classrooms/{classroomId}/members',
@@ -65,6 +70,7 @@ describe('Swagger availability and schemas', () => {
         '/api/v1/learning/sessions/{sessionId}/abandon',
         '/api/v1/learning/sessions/{sessionId}/activities/{activityType}/attempts',
         '/api/v1/media-assets/{id}',
+        '/api/v1/student/attendance',
         '/api/v1/student/classrooms',
         '/api/v1/student/classrooms/join',
         '/api/v1/student/classrooms/{classroomId}',
