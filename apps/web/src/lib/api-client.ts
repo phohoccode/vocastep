@@ -9,6 +9,10 @@ import type {
   VocabularyPreviewItem,
   CefrCode,
   LearningActivityType,
+  LearnerDashboardData,
+  LearnerProgressData,
+  LearnerReviewWord,
+  LearnerSessionItem,
 } from './types';
 import {
   arrayOf,
@@ -28,6 +32,12 @@ import {
   isLearningAttempt,
   isLearningReceipt,
 } from './learning-contracts';
+import {
+  isLearnerDashboardData,
+  isLearnerProgressData,
+  isLearnerReviewWord,
+  isLearnerSessionItem,
+} from './learner-progress-contracts';
 
 const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3001/api/v1'
@@ -161,7 +171,9 @@ export async function request<T>(
         failure.message,
         response.status === 401
           ? 'Phiên đăng nhập không hợp lệ.'
-          : 'Yêu cầu chưa thực hiện được.',
+          : response.status === 403
+            ? 'Không có quyền truy cập.'
+            : 'Yêu cầu chưa thực hiện được.',
       ),
       safeDetails(error.details),
       safeString(failure.requestId, response.headers.get('X-Request-ID') ?? ''),
@@ -291,6 +303,43 @@ export const api = {
     return request<VocabularyPreviewItem[]>(
       `/topics/${encodeURIComponent(slug)}/vocabulary-preview?page=${page}&limit=${limit}`,
       arrayOf(isPreview),
+    );
+  },
+  learnerDashboard(token: string) {
+    return request<LearnerDashboardData>(
+      '/learner/dashboard',
+      isLearnerDashboardData,
+      {},
+      token,
+    );
+  },
+  learnerSessions(token: string, page = 1, limit = 20) {
+    return request<LearnerSessionItem[]>(
+      `/learner/sessions?page=${page}&limit=${limit}`,
+      arrayOf(isLearnerSessionItem),
+      {},
+      token,
+    );
+  },
+  learnerProgress(token: string, level?: string, page = 1, limit = 20) {
+    const params = new URLSearchParams({
+      page: String(page),
+      limit: String(limit),
+    });
+    if (level) params.set('level', level);
+    return request<LearnerProgressData>(
+      `/learner/progress?${params.toString()}`,
+      isLearnerProgressData,
+      {},
+      token,
+    );
+  },
+  learnerReviewWords(token: string, page = 1, limit = 20) {
+    return request<LearnerReviewWord[]>(
+      `/learner/review-words?page=${page}&limit=${limit}`,
+      arrayOf(isLearnerReviewWord),
+      {},
+      token,
     );
   },
 };

@@ -10,6 +10,7 @@ import {
   FolderOpen,
   GraduationCap,
   Image,
+  LayoutDashboard,
   LogOut,
   Menu,
   ShieldCheck,
@@ -45,21 +46,24 @@ import { cn } from '@/lib/utils';
 export function AppNavigation({
   admin = false,
   isAdmin,
+  role,
   onLogout,
   busy,
   name,
 }: {
   admin?: boolean;
   isAdmin: boolean;
+  role?: string;
   onLogout: () => void;
   busy: boolean;
   name: string;
 }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
+  const effectiveRole = role ?? (isAdmin ? 'ADMIN' : 'STUDENT');
+
   const links = admin
     ? [
-        { href: '/levels', label: 'Học từ vựng', icon: GraduationCap },
         ...(isAdmin
           ? [
               { href: '/admin/content', label: 'Chủ đề', icon: FolderOpen },
@@ -75,20 +79,28 @@ export function AppNavigation({
               },
             ]
           : []),
+        { href: '/topics', label: 'Kho chủ đề', icon: BookOpen },
       ]
-    : [
-        { href: '/levels', label: 'Trình độ', icon: GraduationCap },
-        { href: '/topics', label: 'Chủ đề', icon: BookOpen },
-        ...(isAdmin
-          ? [
-              {
-                href: '/admin/content',
-                label: 'Content Studio',
-                icon: ShieldCheck,
-              },
-            ]
-          : []),
-      ];
+    : effectiveRole === 'ADMIN'
+      ? [
+          {
+            href: '/admin/content',
+            label: 'Content Studio',
+            icon: ShieldCheck,
+          },
+          { href: '/topics', label: 'Chủ đề', icon: BookOpen },
+          { href: '/levels', label: 'Trình độ', icon: GraduationCap },
+        ]
+      : effectiveRole === 'TEACHER'
+        ? [
+            { href: '/topics', label: 'Chủ đề', icon: BookOpen },
+            { href: '/levels', label: 'Trình độ', icon: GraduationCap },
+          ]
+        : [
+            { href: '/dashboard', label: 'Tổng quan', icon: LayoutDashboard },
+            { href: '/levels', label: 'Trình độ', icon: GraduationCap },
+            { href: '/topics', label: 'Chủ đề', icon: BookOpen },
+          ];
 
   const renderLinks = (mobile: boolean) =>
     links.map(({ href, label, icon: Icon }) => {

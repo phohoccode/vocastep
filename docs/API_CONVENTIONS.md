@@ -160,3 +160,14 @@ Expose Swagger/OpenAPI in development. If enabled in production, protect it or r
 ## Prompt 09 learning routes
 
 The seven protected routes and typed payloads in [LEARNING_API.md](./LEARNING_API.md) supersede the older suggested `/learning-sessions` outline for this implementation. They are under `/api/v1/learning`, use the existing envelope/request IDs, require the active database STUDENT role and trusted Origin for writes, and return safe404 for foreign resources. Resume/start/actions use200, conflict409 and unsafe published-content422; request validation remains400. Pre-submit receipts never expose correctness. Public preview contracts remain unchanged.
+
+## Prompt 25A learner dashboard/progress reads
+
+The implemented STUDENT-only `GET /learner/dashboard`, `/learner/sessions`,
+`/learner/progress` and `/learner/review-words` supersede the older suggested
+`/users/me/progress` and `/users/me/review-words` outlines. No duplicate aliases
+are registered. See [LEARNER_PROGRESS_API.md](./LEARNER_PROGRESS_API.md) for exact
+queries, envelopes, first-completed-attempt scoring, current publication filters,
+nullable metrics and review semantics. These read-only routes reuse current DB
+identity, standard 401/403/400 errors, request IDs and bounded pagination; they
+return no private question mappings or media. No mastery/review-due model is added.

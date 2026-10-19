@@ -90,3 +90,15 @@ For the MVP, create in-request notifications where reasonable. If scheduled remi
 ## 8. Content foundation (Prompt 06)
 
 A cohesive ContentModule contains the static CEFR catalog and the public topic/sense reads, with DTO validation, thin controllers, service-level public/media projections and Prisma repository queries. It reuses all existing interceptors/filters/request IDs and lazy DB lifecycle. No authoring write endpoints, frontend, learning sessions or classroom APIs are added. See API_CONVENTIONS.md for contracts and DATABASE.md for the normalized schema. Split modules only as later authoring/learning responsibilities warrant it.
+
+## Learner read model (Prompt 25A)
+
+`LearnerModule` adds dashboard/history/progress/review reads over the existing
+LearningSession/attempt/question/answer relations. LearningModule remains the
+sole owner of learning lifecycle/scoring writes; this is a read projection, not
+a second progress store or mastery engine. Thin controllers reuse existing auth
+and LearnerGuard. LearnerRepository performs parameterized scalar aggregation
+in short RepeatableRead transactions so counts/pages share a snapshot; there are
+no writes, external calls or per-item database queries. Current topic publication
+and sense/entry visibility are enforced before serialization. See
+[LEARNER_PROGRESS_API.md](./LEARNER_PROGRESS_API.md) for the final contract.

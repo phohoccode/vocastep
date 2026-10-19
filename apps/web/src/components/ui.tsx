@@ -71,19 +71,23 @@ export function Loading({
   );
 }
 
-function errorMessage(error: unknown, auth: boolean): string {
+export function errorMessage(error: unknown, auth = false): string {
   if (!(error instanceof ApiClientError))
     return 'Không thể tải dữ liệu. Vui lòng thử lại.';
   if (error.status === 0)
-    return 'Không thể kết nối tới API. Kiểm tra kết nối và địa chỉ API rồi thử lại.';
+    return auth
+      ? 'Không thể kết nối tới dịch vụ xác thực. Kiểm tra kết nối mạng và địa chỉ API.'
+      : 'Không thể kết nối tới máy chủ. Kiểm tra kết nối mạng và địa chỉ API rồi thử lại.';
   if (error.status === 503 && auth)
     return 'Xác thực đang tắt hoặc chưa khả dụng. Khi phát triển local, cần cấu hình riêng AUTH_ENABLED và các thiết lập xác thực phía API. Không nhập khóa bí mật vào giao diện.';
   if (error.status === 503 || error.status >= 500)
     return 'Máy chủ chưa khả dụng. Vui lòng thử lại sau.';
   if (error.status === 401)
-    return 'Không thể đăng nhập. Kiểm tra email và mật khẩu hoặc đăng nhập lại.';
+    return auth
+      ? 'Không thể đăng nhập. Kiểm tra email và mật khẩu hoặc đăng nhập lại.'
+      : 'Phiên đăng nhập đã hết hạn hoặc không hợp lệ. Vui lòng đăng nhập lại.';
   if (error.status === 403)
-    return 'Yêu cầu không được phép. Khi chạy local, kiểm tra WEB_ORIGIN của API khớp với địa chỉ web đang mở.';
+    return 'Tài khoản của bạn không có quyền thực hiện thao tác hoặc truy cập nội dung này. Vui lòng kiểm tra vai trò tài khoản hoặc quay lại trang được cấp quyền.';
   if (error.status === 404) return 'Nội dung này không còn khả dụng.';
   if (error.status === 409)
     return 'Không thể tạo tài khoản với thông tin này. Hãy kiểm tra lại hoặc đăng nhập.';
@@ -103,6 +107,9 @@ export function ErrorNotice({
   onRetry?: () => void;
   auth?: boolean;
 }) {
+  const is403 = error instanceof ApiClientError && error.status === 403;
+  const is401 = error instanceof ApiClientError && error.status === 401;
+
   return (
     <Alert
       variant="destructive"
@@ -123,12 +130,19 @@ export function ErrorNotice({
             )}
         </div>
       </div>
-      {onRetry && (
+      {!is403 && onRetry && (
         <div className="pt-1">
           <Button type="button" className={secondaryButton} onClick={onRetry}>
             <RotateCcw aria-hidden />
             Thử lại
           </Button>
+        </div>
+      )}
+      {is401 && !auth && (
+        <div className="pt-1">
+          <Link href="/login" className={secondaryButton}>
+            Đăng nhập lại
+          </Link>
         </div>
       )}
     </Alert>

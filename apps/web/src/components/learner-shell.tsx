@@ -37,6 +37,7 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
           <Brand />
           {status === 'authenticated' && (
             <AppNavigation
+              role={user.role}
               isAdmin={user.role === 'ADMIN'}
               name={user.displayName}
               busy={signingOut}

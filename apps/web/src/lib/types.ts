@@ -186,3 +186,77 @@ export interface LearningReceipt {
   attemptId: string;
   accepted: { questionId: string; responseNumber: number }[];
 }
+
+export interface LearnerMetrics {
+  hasActivity: boolean;
+  startedSessions: number;
+  activeSessions: number;
+  completedSessions: number;
+  abandonedSessions: number;
+  completedActivities: number;
+  startedTopics: number;
+  completedTopics: number;
+  scoredCompletedSessions: number;
+  topicCompletionPercent: number | null;
+  totalScore: number | null;
+  maxScore: number | null;
+  accuracyPercent: number | null;
+  lastActivityAt: string | null;
+}
+
+export interface LearnerSessionItem {
+  id: string;
+  status: LearningSessionStatus;
+  topic: {
+    id: string;
+    slug: string;
+    title: string;
+    level: CefrLevel;
+  };
+  startedAt: string;
+  completedAt: string | null;
+  lastActivityAt: string;
+  completedActivities: number;
+  totalScore: number | null;
+  maxScore: number | null;
+  accuracyPercent: number | null;
+}
+
+export interface LearnerDashboardData {
+  summary: LearnerMetrics;
+  recentSessions: LearnerSessionItem[];
+}
+
+export interface LearnerLevelProgress extends LearnerMetrics {
+  level: CefrLevel;
+}
+
+export interface LearnerTopicProgress extends LearnerMetrics {
+  topic: {
+    id: string;
+    slug: string;
+    title: string;
+    level: CefrLevel;
+  };
+}
+
+export interface LearnerProgressData {
+  levels: LearnerLevelProgress[];
+  topics: LearnerTopicProgress[];
+}
+
+export interface LearnerReviewWord {
+  senseId: string;
+  entryId: string;
+  headword: string;
+  meaningVi: string;
+  level: CefrLevel;
+  incorrectFirstAnswers: number;
+  lastIncorrectAt: string;
+  topics: {
+    id: string;
+    slug: string;
+    title: string;
+    level: CefrLevel;
+  }[];
+}

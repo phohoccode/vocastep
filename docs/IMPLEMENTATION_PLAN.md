@@ -947,3 +947,202 @@ Key outcomes and evidence (detailed in [docs/REAL_LEARNING_E2E.md](./REAL_LEARNI
 8. **Responsive viewports:** Verified across 1280px, 768px, and 375px viewports.
 9. **UI cleanup:** Admin unpublished topic back to `DRAFT` and archived to `ARCHIVED` via UI dialogs. Appended archival event to `object-ledger.jsonl`.
 10. **Test suites:** `pnpm --filter @vocastep/web test:e2e` passed (69/69 tests); `git diff --check` passed.
+
+## Prompt 25A — Learner dashboard and progress API (2026-10-19)
+
+Delivered backend-only `GET /api/v1/learner/dashboard`, `/learner/sessions`,
+`/learner/progress` and `/learner/review-words`. Each uses current active database
+STUDENT identity, standard DTO/error/envelope/request-ID/Swagger behavior and
+no-store success responses. Unknown query/ownership/score fields are rejected.
+Full frontend contract/examples are in [LEARNER_PROGRESS_API.md](./LEARNER_PROGRESS_API.md).
+
+Observed state at start: clean worktree, existing committed 24A harness and 24B
+report. The private 24B result exists, records overallStatus PASS and five activity
+records; its documented journey completed25/25 and archived the test topic.
+These are historical browser results, not a new 25A E2E claim. The retained 24A/24B
+database/assets/objects were not used or altered for this feature's DB fixtures.
+
+The current schema has LearningQuestion.senseId and composite AnswerRecord
+question/attempt foreign keys. Review is therefore supported without a migration:
+deduplicate published senses with incorrect responseNumber1 from the earliest
+COMPLETED attempt per session/activity. Exclude unfinished/abandoned attempts and
+practice retries; later corrections do not erase first errors. No JSON inference,
+answer keys, prompts, raw responses or media metadata are selected or returned.
+
+Read aggregates distinguish ACTIVE/COMPLETED/ABANDONED and empty activity. Accuracy
+uses completed-session stored totals and verified denominators from the first
+completed attempt of all five types, never later retries. Missing/inconsistent
+results stay null; a genuine zero remains zero. CEFR ordering uses CEFR_LEVELS;
+wire code PRE_A1 is retained rather than adding the suggested display spelling
+Pre-A1. Completion percentages explicitly mean completed topics among started
+topics, not catalog coverage/mastery/proficiency. All four endpoints omit current
+draft/archived/future topics; review additionally omits unpublished senses/entries.
+Counts can decrease after editorial visibility changes; existing Learning history
+behavior is unchanged. No streak, time-studied, mastery or review schedule is invented.
+
+LearnerRepository uses parameterized Prisma SQL, existing indexes, page-wide joins
+and short RepeatableRead read transactions (2–3 statements, independent of item
+count). Recent history orders lastActivityAt DESC/id DESC; progress topic groups
+are paginated, while level summaries cover the matching visible history. No new
+index/schema is justified by observed small local queries; production-scale query
+plans remain unmeasured. Reads make no session/answer/progress writes.
+
+### Files changed
+
+- New `apps/api/src/learner/learner.module.ts`, `learner.controller.ts`,
+  `learner.dto.ts`, `learner.repository.ts`, `learner.service.ts`,
+  `learner.swagger.ts`, `learner.service.spec.ts`: cohesive read model and tests.
+- `apps/api/src/app.module.ts`: register LearnerModule only.
+- New `apps/api/test/learner.e2e-spec.ts`: HTTP auth/role/validation/error/Swagger
+  coverage using an explicitly offline repository double.
+- New `apps/api/test/learner.db-spec.ts`, imported by `test/run-db.ts`: synthetic
+  relational fixtures on the existing guarded isolated native DB workflow; verifies
+  real query grouping, cross-user isolation, null/zero/frozen scores, first-error
+  deduplication/correction/retry rules, stable pages, publication hiding and unchanged
+  session timestamps. No live media or production content is involved.
+- `apps/api/test/swagger.e2e-spec.ts`: include four actual new paths in the existing
+  exact route inventory.
+- New `docs/LEARNER_PROGRESS_API.md`; append current contract links to
+  `docs/API_CONVENTIONS.md`, `docs/BACKEND.md`, and this delivery record.
+
+### Actual verification
+
+| Command/check | Actual result |
+| --- | --- |
+| Initial/final Git status, diff/stat/index review | Existing work preserved; no stage/commit/push |
+| `pnpm --filter @vocastep/api exec tsc --noEmit --project tsconfig.db.json` | PASS after explicitly typing the native fixture attempt array |
+| `pnpm --filter @vocastep/api test --testPathPatterns=learner` | PASS 6/6 unit tests |
+| `pnpm --filter @vocastep/api test:e2e --testPathPatterns=learner` | PASS 37/37 offline HTTP tests; not real DB/browser evidence |
+| Scoped ESLint of `src/learner`, `test/learner.e2e-spec.ts`, `test/learner.db-spec.ts` | PASS after correcting typed mock/body access and formatting |
+| `pnpm --filter @vocastep/api db:learning-test:create` with exact unique-name confirmation | PASS; fresh loopback:3306 `vocastep_learning_engine_test_cd902acd7942`, MariaDB10.4.32, no source schema selected during creation |
+| `pnpm --filter @vocastep/api db:migrate:learning-test` and `db:status:learning-test` | PASS; six committed migration checksums/history match; no reset/drop/shared DB change |
+| `pnpm --filter @vocastep/api db:test:learning-test` with child-only storage/auth bootstrap overrides | Final PASS31/31, including one new comprehensive Learner DB scenario. Exact fixture cleanup and all application tables empty confirmed afterward |
+| `pnpm validate` | Final PASS exit0: schema/six offline migrations, formatting/lint/strict types, **218 API unit / 345 HTTP-safety / 33 web core**, API and web production builds |
+| Existing media-smoke/diagnostics scripts scoped ESLint | PASS exit0, no smoke/R2 transfer executed |
+
+Initial focused HTTP tests exposed an undecorated empty DTO rejected by the global
+forbidUnknownValues pipe; it now uses the existing undefined-only hidden-field
+pattern. First full validation stopped at the old Swagger exact route list; its
+expected inventory is updated, and final full validation passes. Negative-error
+test logs are expected, sanitized filter diagnostics rather than failing cases.
+
+The first native DB run failed bootstrap because NODE_ENV=test correctly rejects
+the real development HTTP media gateway. Only its own failed native-runner process
+was stopped after confirming PID/command identity. No policy/env file was changed.
+Rerun used process-only MEDIA_STORAGE_PROVIDER=disabled and AUTH_ENABLED=false at
+bootstrap; fixtures independently inject enabled auth and exact isolated DB clients.
+The existing preflight confirmed an empty known schema before retry. Final31/31
+includes unchanged Auth/Content/Admin/Learning persistence regressions, synthetic
+media tests with fake object storage, and the new real Learner aggregate queries.
+This is MariaDB evidence, not Oracle MySQL8.4 or live browser/R2 verification.
+
+Offline focused/full validation used a temporary child-process env-file read guard,
+removed afterward, so no real credentials were loaded into regression tests. The
+guarded DB workflow read the existing private URL only in memory and retargeted it
+before any connection. No secrets were printed; real env files, dependencies,
+lockfile, schema/historical migrations, frontend source, Cloudflare/R2 settings,
+CI/deployment and remotes were unchanged. No permanent users/content/media or R2
+objects remain from this task. The new empty disposable DB/migration history is
+retained; no reset/drop was attempted. Gemini25B frontend integration/browser
+verification remains next; there is no backend implementation blocker.
+
+Final scope review compared SHA-256 for272 existing files (including the actual
+API env): only app.module, the native DB runner, the Swagger path test and the
+three listed existing docs changed; no file disappeared. All frontend source,
+manifests/lockfile, schema/migrations and real envs match the task-start baseline.
+The16 changed/new files have no trailing whitespace; final `git diff --check`
+PASS exit0, index empty, plan ends with one LF. Existing listeners3000/3001/3306
+were retained;3113 is free and no task-owned persistent server remains.
+
+## Prompt 25B — Learner dashboard & progress UI (2026-10-19)
+
+Delivered the complete frontend learner dashboard and progress UI at `/dashboard` in `apps/web` conforming to the design direction: **Friendly EdTech + Modern SaaS Dashboard + Card-based Learning UI**. Integrated directly with the Prompt 25A backend contract documented in `docs/LEARNER_PROGRESS_API.md` without modifying any backend code, Prisma schemas, migrations, or database fixtures.
+
+### Scope and Implementation
+
+- **Strict Contracts & Runtime Guards (`apps/web/src/lib/types.ts`, `apps/web/src/lib/learner-progress-contracts.ts`):**
+  - Added typed interfaces: `LearnerMetrics`, `LearnerSessionItem`, `LearnerDashboardData`, `LearnerLevelProgress`, `LearnerTopicProgress`, `LearnerProgressData`, and `LearnerReviewWord`.
+  - Implemented strict runtime validation functions (`isLearnerMetrics`, `isLearnerDashboardData`, `isLearnerProgressData`, `isLearnerReviewWord`, etc.) protecting the UI against malformed or missing backend data.
+- **Typed API Client Methods (`apps/web/src/lib/api-client.ts`):**
+  - Added `api.learnerDashboard()`, `api.learnerSessions()`, `api.learnerProgress()`, and `api.learnerReviewWords()`, adhering to standard response envelopes, auth cookies, and error envelopes.
+- **Navigation Update (`apps/web/src/components/app-navigation.tsx`):**
+  - Added the dashboard route `{ href: '/dashboard', label: 'Tổng quan', icon: LayoutDashboard }` to learner and admin navigation bars.
+- **Learner Dashboard Feature Page (`apps/web/src/features/dashboard/dashboard-page.tsx`, `apps/web/src/app/(learner)/dashboard/page.tsx`):**
+  - **Greeting Header:** Welcoming tone with learner target CEFR level badge and quick link to `/levels`.
+  - **Primary Resumable Hero Card:** Shows "Tiếp tục học ngay" with topic title, CEFR badge, and activity progress bar (`X/5`) linking to `/learning/${sessionId}` ONLY when an `ACTIVE` session is present. When no active session exists, cleanly displays "Khám phá chủ đề" linking to `/topics`.
+  - **4 SaaS Metric Summary Cards:** Started/completed topics with completion percentage, activities completed count, session lifecycle breakdown (active, completed, abandoned), and first-try accuracy percentage with total/max score (truthfully displaying `Chưa có` when no completed sessions exist).
+  - **Recent Sessions Card List:** Displays last 5 sessions with topic title, CEFR level badge, session status badge (`COMPLETED`, `ACTIVE`, `ABANDONED`), activities finished (`X/5`), score, relative timestamp, and direct resume/review action buttons.
+  - **CEFR Level Progress Visualization:** Visual summary cards for all 7 CEFR levels (`Pre-A1` to `C2`) showing backend counts of started and completed topics, interactive level filter, and started topics list.
+  - **Words to Review Section:** Displays vocabulary mistakes with headword, Vietnamese meaning, first-response error count, CEFR badge, and associated topic chips. Displays a truthful empty state when no review words are returned.
+  - **States:** Complete loading skeleton, recoverable network/500 error state with retry button, unauthenticated redirect to `/login?next=/dashboard`, and empty learner fallback.
+  - **Stack & Accessibility:** Built using shadcn/ui primitives (`Card`, `Badge`, `Button`, `Progress`, `Alert`, `Skeleton`) and Lucide React icons. Tested for keyboard navigation, visible focus rings, ARIA roles, and zero horizontal overflow at 375px, 768px, and 1280px.
+
+### Verification Results
+
+| Command / Check | Result |
+| --- | --- |
+| `pnpm --filter @vocastep/web lint` | PASS, zero warnings and zero errors. |
+| `pnpm --filter @vocastep/web typecheck` | PASS, zero TypeScript errors. |
+| `pnpm --filter @vocastep/web test` | PASS: 35/35 web core unit tests, including 2 new client/contract tests in `learner-core.spec.ts`. |
+| `pnpm --filter @vocastep/web test:e2e` | PASS: 78/78 Chromium Playwright journeys (69 baseline + 9 new comprehensive dashboard journeys in `dashboard-journey.spec.ts`). All dashboard tests are explicitly labeled as mocked browser tests. |
+| `pnpm --filter @vocastep/web build` | PASS: Next.js production build compiled cleanly with `/dashboard` route. |
+| `git diff --check` | PASS: zero whitespace or line-ending errors. |
+| Viewport & Accessibility Checks | PASS at 375px, 768px, and 1280px; verified reflow, zero page-level overflow, and visible keyboard focus. |
+
+### Changed Files Inventory
+
+- **Modified:**
+  - `apps/web/src/lib/types.ts`: Added learner progress DTO types and interfaces.
+  - `apps/web/src/lib/api-client.ts`: Added typed API methods for the 4 learner endpoints.
+  - `apps/web/src/components/app-navigation.tsx`: Added dashboard route link to navigation menus.
+  - `docs/IMPLEMENTATION_PLAN.md`: Appended Prompt 25B implementation and verification record.
+- **Created:**
+  - `apps/web/src/lib/learner-progress-contracts.ts`: Runtime type guards for learner progress payloads.
+  - `apps/web/src/features/dashboard/dashboard-page.tsx`: Feature component for the learner dashboard.
+  - `apps/web/src/app/(learner)/dashboard/page.tsx`: Next.js route page at `/dashboard`.
+  - `apps/web/test/learner-core.spec.ts`: Unit tests for API client methods and runtime contracts.
+  - `apps/web/test/dashboard-journey.spec.ts`: Playwright browser test suite covering all 10 required scenarios.
+
+No backend files, NestJS controllers/services, Prisma schema, migrations, database fixtures, or environment files were modified. All changes strictly adhered to the Prompt 25B specifications and definition of done.
+
+## Prompt 25C — Role-based navigation and accurate 403 UX fix (2026-10-19)
+
+Delivered role-aware navigation and accurate authorization error handling in `apps/web` without altering backend guards, endpoints, database schema, migrations, or environment configuration.
+
+### Root Cause Analysis and Context
+- **Misleading 403 message:** In `apps/web/src/components/ui.tsx`, line 85 previously displayed a generic message on any HTTP 403 telling the user: `"Yêu cầu không được phép. Khi chạy local, kiểm tra WEB_ORIGIN của API khớp với địa chỉ web đang mở."` This was conflating an application authorization rejection with a CORS/Origin issue. Genuine CORS preflight failures fail at the browser network layer (status 0), whereas HTTP 403 Forbidden is a valid HTTP response from backend authorization guards (`AdminGuard`, `LearnerGuard`).
+- **Admin sent to student-only dashboard:** When an ADMIN account logged in, the post-auth redirect routed the user to `/dashboard` (the learner dashboard). In turn, `/dashboard` invoked `/api/v1/learner/dashboard`, `/progress`, `/sessions`, `/review-words`, which the backend `LearnerGuard` strictly restricts to `STUDENT` (`Staff cannot impersonate a learner`), resulting in HTTP 403 Forbidden and the misleading WEB_ORIGIN error.
+
+### Scope and Implementation
+- **Centralized Role-Aware Routing (`apps/web/src/lib/role-routing.ts`):**
+  - `isPathAllowedForRole(path, role)`: Strictly isolates `/admin/*` to `ADMIN`, `/dashboard/*` and `/learning/*` to `STUDENT`, rejects auth paths (`/login`, `/register`) as redirect targets, and allows public catalogue (`/topics`, `/levels`).
+  - `getDefaultLandingForRole(role, level)`: Resolves `/admin/content` for `ADMIN`, `/topics` for `TEACHER`, and `/dashboard` (or `/levels` onboarding) for `STUDENT`.
+  - `resolveAuthDestination(user, nextPath, level)`: Validates safe internal URLs against open redirects, checks role compatibility, and falls back safely to role default landing.
+- **Accurate Error UI & Mapping (`apps/web/src/components/ui.tsx`, `apps/web/src/lib/api-client.ts`):**
+  - **HTTP 403 Forbidden:** Truthfully explains lack of role permission (`"Tài khoản của bạn không có quyền thực hiện thao tác hoặc truy cập nội dung này. Vui lòng kiểm tra vai trò tài khoản hoặc quay lại trang được cấp quyền."`). All misleading `WEB_ORIGIN` references removed.
+  - **HTTP 401 Unauthorized:** Differentiates between auth flow credential failure and expired session; displays re-login button for expired session.
+  - **Status 0 (Network Error):** Differentiates network connection failures to API server.
+  - **Bounded Retry:** In `ErrorNotice`, disabled `onRetry` button when `status === 403` to prevent infinite forbidden retry loops.
+- **Role-Separated Navigation (`apps/web/src/components/app-navigation.tsx`, `learner-shell.tsx`, `admin-shell.tsx`):**
+  - `ADMIN`: Shows `Content Studio`, `Chủ đề`, `Trình độ` (no `/dashboard` link).
+  - `STUDENT`: Shows `Tổng quan` (`/dashboard`), `Trình độ`, `Chủ đề` (no `Content Studio` link).
+  - `TEACHER`: Shows `Chủ đề`, `Trình độ` (no `/dashboard` or `Content Studio` links).
+  - Privileged links are gated by `effectiveRole` and `isAdmin` to prevent privileged UI flash during loading.
+- **Post-Auth Navigation (`apps/web/src/features/auth/auth-form.tsx`):**
+  - Updated login flow to route via `resolveAuthDestination(user, safeNext, level)`.
+- **Learner Dashboard Role Guard (`apps/web/src/features/dashboard/dashboard-page.tsx`):**
+  - Wrapped student data fetching inside `StudentDashboard`.
+  - Directly rendered `AdminRoleNotice` for `ADMIN` and `TeacherRoleNotice` for `TEACHER` if they directly access `/dashboard`.
+  - Triggers **zero** requests to `/api/v1/learner/*` endpoints when visited by non-students.
+
+### Verification Results
+
+| Command / Check | Result |
+| --- | --- |
+| `pnpm --filter @vocastep/web lint` | PASS (0 errors, 0 warnings). |
+| `pnpm --filter @vocastep/web typecheck` | PASS (0 errors). |
+| `pnpm --filter @vocastep/web test` | PASS: 50/50 web core unit tests, including 15 new tests in `role-routing-core.spec.ts`. |
+| `pnpm --filter @vocastep/web test:e2e` | PASS: 88/88 Chromium browser tests, including 10 new role-navigation and accurate 403 UX tests in `role-navigation-journey.spec.ts`. All browser tests use mocked API contracts. |
+| `git diff --check` | PASS: 0 whitespace or line-ending errors. |
+| `pnpm validate` | BLOCKED: Full root validation halts during backend `@vocastep/api test:e2e` because `apps/api/.env` contains `MEDIA_PUBLIC_BASE_URL=http://localhost:3001/api/v1/media-assets` which the backend `mediaSettings()` rejects when `NODE_ENV=test`. In accordance with Prompt 25C strict boundaries, backend files and `.env` were left completely untouched. |
+| Viewport & Accessibility Checks | PASS at 375px, 768px, and 1280px without horizontal overflow. |

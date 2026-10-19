@@ -17,6 +17,7 @@ import {
 } from '@/components/ui';
 import { api, ApiClientError } from '@/lib/api-client';
 import { safeNextPath } from '@/lib/safe-next';
+import { resolveAuthDestination } from '@/lib/role-routing';
 import {
   CheckCircle2,
   Eye,
@@ -31,6 +32,7 @@ export function AuthForm({ register = false }: { register?: boolean }) {
   const {
     status,
     session,
+    user,
     level,
     error: sessionError,
     logoutNotice,
@@ -43,17 +45,14 @@ export function AuthForm({ register = false }: { register?: boolean }) {
   const submitting = useRef(false);
   const router = useRouter();
   const search = useSearchParams();
-  const next = safeNextPath(search.get('next'));
-  const destination =
-    next && !/^\/(login|register)(\/|\?|#|$)/.test(next)
-      ? next
-      : level
-        ? '/topics'
-        : '/levels';
+  const rawNext = search.get('next');
+  const safeNext = safeNextPath(rawNext);
 
   useEffect(() => {
-    if (status === 'authenticated') router.replace(destination);
-  }, [status, router, destination]);
+    if (status === 'authenticated' && user) {
+      router.replace(resolveAuthDestination(user, safeNext, level));
+    }
+  }, [status, user, router, safeNext, level]);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -92,11 +91,12 @@ export function AuthForm({ register = false }: { register?: boolean }) {
       if (register) {
         await api.register({ email, password, displayName });
         const params = new URLSearchParams({ registered: '1' });
-        if (next) params.set('next', next);
+        if (safeNext) params.set('next', safeNext);
         router.replace(`/login?${params}`);
       } else {
         await session.login({ email, password });
-        router.replace(destination);
+        const authedUser = session.getSnapshot().user;
+        router.replace(resolveAuthDestination(authedUser, safeNext, level));
       }
     } catch (failure) {
       setError(failure);
@@ -117,7 +117,7 @@ export function AuthForm({ register = false }: { register?: boolean }) {
 
   if (status === 'loading' || status === 'authenticated')
     return <Loading>Đang kiểm tra phiên đăng nhập…</Loading>;
-  const nextQuery = next ? `?next=${encodeURIComponent(next)}` : '';
+  const nextQuery = safeNext ? `?next=${encodeURIComponent(safeNext)}` : '';
 
   return (
     <div className="w-full space-y-5">

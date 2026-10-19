@@ -38,6 +38,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           {status === 'authenticated' && (
             <AppNavigation
               admin
+              role={user.role}
               isAdmin={user.role === 'ADMIN'}
               name={user.displayName}
               busy={leaving}
