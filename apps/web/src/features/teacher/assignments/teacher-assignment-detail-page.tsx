@@ -449,7 +449,8 @@ export function TeacherAssignmentDetailPage({
               placeholder="Tìm theo tên học viên…"
               value={studentSearch}
               onChange={(e) => setStudentSearch(e.target.value)}
-              className="pl-9 h-9 text-xs"
+              size="sm"
+              className="pl-9"
             />
           </div>
         </div>

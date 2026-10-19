@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { NativeSelect } from '@/components/ui/native-select';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { AlertCircle, Check, GraduationCap, Pencil, Users } from 'lucide-react';
 
@@ -313,13 +314,12 @@ export function EditAssignmentDialog({
               >
                 Chủ đề từ vựng <span className="text-destructive">*</span>
               </Label>
-              <select
+              <NativeSelect
                 id="edit-assignment-topic"
                 aria-label="Chủ đề từ vựng"
                 value={selectedTopicId}
                 onChange={handleTopicChange}
                 disabled={submitting || loadingDependencies}
-                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 required
               >
                 {topics.map((t) => (
@@ -327,14 +327,14 @@ export function EditAssignmentDialog({
                     {t.title} ({t.level.code})
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
 
             <div className="space-y-1.5">
               <Label className="text-sm font-semibold">
                 Trình độ CEFR mục tiêu
               </Label>
-              <div className="flex h-9 items-center gap-2 rounded-md border border-border bg-muted/30 px-3 text-sm font-medium text-foreground">
+              <div className="flex h-11 min-h-11 items-center gap-2 rounded-control border border-border bg-muted/30 px-3.5 text-sm font-medium text-foreground">
                 <GraduationCap aria-hidden className="size-4 text-primary" />
                 <span>Trình độ {targetCefrLevel}</span>
               </div>
@@ -374,7 +374,6 @@ export function EditAssignmentDialog({
                 value={dueDateLocal}
                 onChange={(e) => setDueDateLocal(e.target.value)}
                 disabled={submitting}
-                className="text-xs"
               />
             </div>
 
@@ -385,20 +384,19 @@ export function EditAssignmentDialog({
               >
                 Lượt làm tối đa
               </Label>
-              <select
+              <NativeSelect
                 id="edit-assignment-max-runs"
                 aria-label="Lượt làm tối đa"
                 value={maxRuns}
                 onChange={(e) => setMaxRuns(Number(e.target.value))}
                 disabled={submitting}
-                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {[1, 2, 3, 4, 5].map((num) => (
                   <option key={num} value={num}>
                     {num} lượt
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
 
             <div className="space-y-1.5">

@@ -162,7 +162,8 @@ export function TeacherAttendanceOverviewPage() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Tìm theo tiêu đề hoặc tên lớp..."
-              className="pl-8 h-9 text-xs"
+              size="sm"
+              className="pl-8"
             />
           </div>
         </div>

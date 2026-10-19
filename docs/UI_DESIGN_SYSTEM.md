@@ -63,10 +63,28 @@ These values are starting tokens, not rigid requirements; adjust for content and
 
 - Use a consistent `4px` spacing base: common gaps are `4, 8, 12, 16, 24, 32, 40, 48px`.
 - Cards: `12–16px` radius; major dashboard panels may use `16–20px`.
-- Buttons and inputs: around `10–12px` radius, with clear padding and a comfortably large touch target (prefer `44px` or larger in height).
+- Buttons and inputs: around `10–12px` radius (`rounded-control`), with clear padding and a comfortably large touch target adhering to the 44px standard contract.
 - Use light borders and restrained shadows. Avoid strong shadows on every element.
 - Use whitespace to group content; don't put every block inside a card. Card surfaces should represent meaningful, related information.
 - Keep icon style and stroke weight consistent. Icons should support a label rather than replace an unclear label.
+
+### 5.1 Form control sizing contract
+
+All interactive single-line controls, selects, triggers, date/number inputs, and action buttons adhere to a unified sizing scale managed strictly through shared UI primitives (`Input`, `NativeSelect`, `Button`):
+
+| Variant | Target Height | CSS / Tailwind Tokens | Intended Use |
+|---|---|---|---|
+| `sm` / compact | **36px** | `h-9 min-h-9 px-3 py-1 text-xs` | Dense table filters, compact toolbar search controls, inline report actions |
+| `default` / form | **44px** | `h-11 min-h-11 px-3.5 py-2 text-sm` | Standard single-line inputs, selects, native date/number inputs, regular form submit buttons, dialog footers |
+| `lg` / prominent | **48px** | `h-12 min-h-12 px-4 py-2.5 text-base` | Hero search inputs, prominent landing call-to-actions (never mixed in same row with default) |
+
+#### Rules and Exceptions:
+1. **Row alignment:** Controls placed alongside each other on the same form row must use matching variants (`default` 44px or `sm` 36px). Never mix an oversized 50px+ input with 36px or 38px controls.
+2. **Dialog footers:** Primary submit and secondary cancel/back buttons must share equal outer heights (44px `default`).
+3. **Icon-only buttons:** Must be deliberately square (`size-11 min-h-11 min-w-11` for 44px, `size-9 min-h-9 min-w-9` for 36px), never stretched like text buttons, with accessible names (`aria-label` or `.sr-only`).
+4. **Textarea (Multiline exception):** Intentionally multiline; provides a minimum height (`min-h-16` / 60–80px) and vertical resize behavior. Never constrained to single-line input height.
+5. **Read-only informational controls:** Summary widgets (such as CEFR information boxes in assignment forms) placed in a form row must match their sibling controls' outer geometry (`h-11 min-h-11`, `rounded-control`, consistent padding) while maintaining distinct read-only visual styling (subtle muted surface, clear semantic icon).
+6. **No layout shift on focus:** Focus rings use Tailwind `ring-3 ring-ring/50` with `outline-none` and zero layout shift, preserving full keyboard accessibility.
 
 ## 6. Layout patterns
 

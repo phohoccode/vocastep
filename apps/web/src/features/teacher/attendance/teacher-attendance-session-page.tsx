@@ -643,7 +643,8 @@ export function TeacherAttendanceSessionPage({
                           }))
                         }
                         maxLength={500}
-                        className="h-8 text-xs flex-1"
+                        size="sm"
+                        className="flex-1"
                         disabled={isMarking}
                       />
                       <div className="flex items-center gap-1.5 self-end sm:self-auto">

@@ -14,6 +14,7 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
 import { ErrorNotice } from '@/components/ui';
 import { Skeleton } from '@/components/ui/skeleton';
 import { CreateAssignmentDialog } from './create-assignment-dialog';
@@ -244,7 +245,8 @@ export function TeacherAssignmentsPage() {
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              className="pl-9 h-9 text-xs"
+              size="sm"
+              className="pl-9"
             />
           </div>
         </div>
@@ -252,23 +254,27 @@ export function TeacherAssignmentsPage() {
         {/* Classroom selector secondary filter */}
         {classrooms.length > 0 && (
           <div className="flex items-center gap-2 text-xs">
-            <span className="flex items-center gap-1 text-text-muted font-medium">
+            <span className="flex items-center gap-1 text-text-muted font-medium shrink-0">
               <Filter aria-hidden className="size-3.5" />
               Lớp học:
             </span>
-            <select
-              aria-label="Lọc theo lớp học"
-              value={selectedClassroomId}
-              onChange={(e) => handleClassroomFilterChange(e.target.value)}
-              className="rounded-lg border border-border/80 bg-surface px-2.5 py-1 text-xs text-foreground font-medium shadow-2xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <option value="ALL">Tất cả lớp học ({classrooms.length})</option>
-              {classrooms.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} ({c._count.memberships} học viên)
+            <div className="w-auto min-w-48">
+              <NativeSelect
+                size="sm"
+                aria-label="Lọc theo lớp học"
+                value={selectedClassroomId}
+                onChange={(e) => handleClassroomFilterChange(e.target.value)}
+              >
+                <option value="ALL">
+                  Tất cả lớp học ({classrooms.length})
                 </option>
-              ))}
-            </select>
+                {classrooms.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c._count.memberships} học viên)
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
           </div>
         )}
       </div>

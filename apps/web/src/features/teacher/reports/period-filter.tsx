@@ -208,7 +208,8 @@ export function PeriodFilter({ value, onChange, disabled }: PeriodFilterProps) {
                 setCustomFrom(e.target.value);
                 setValidationError(null);
               }}
-              className="h-8 text-xs w-full sm:w-40"
+              size="sm"
+              className="w-full sm:w-40"
             />
           </div>
 
@@ -228,7 +229,8 @@ export function PeriodFilter({ value, onChange, disabled }: PeriodFilterProps) {
                 setCustomTo(e.target.value);
                 setValidationError(null);
               }}
-              className="h-8 text-xs w-full sm:w-40"
+              size="sm"
+              className="w-full sm:w-40"
             />
           </div>
 
@@ -237,7 +239,6 @@ export function PeriodFilter({ value, onChange, disabled }: PeriodFilterProps) {
             size="sm"
             disabled={disabled}
             onClick={handleApplyCustom}
-            className="h-8 text-xs"
           >
             Áp dụng
           </Button>

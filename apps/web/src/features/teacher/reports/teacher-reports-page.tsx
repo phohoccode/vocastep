@@ -187,10 +187,10 @@ export function TeacherReportsPage() {
             <div className="w-full sm:w-72">
               <NativeSelect
                 id="classroom-report-select"
+                size="sm"
                 value={selectedClassroomId}
                 onChange={(e) => handleClassroomChange(e.target.value)}
                 disabled={classroomsResource.loading}
-                className="h-9 text-xs"
               >
                 <option value="">Tất cả lớp học (Tổng quan chung)</option>
                 {classrooms.map((c) => (

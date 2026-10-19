@@ -21,16 +21,17 @@ const buttonVariants = cva(
       },
       size: {
         default:
-          'min-h-11 gap-2 px-5 py-3 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2',
-        xs: "min-h-11 gap-2 rounded-[min(var(--radius-md),10px)] px-2 text-xs in-data-[slot=button-group]:rounded-control has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
-        sm: "min-h-11 gap-2 rounded-[min(var(--radius-md),12px)] px-2.5 text-[0.8rem] in-data-[slot=button-group]:rounded-control has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
-        lg: 'min-h-12 gap-2 px-6 py-3 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2',
-        icon: 'size-11',
+          'h-11 min-h-11 gap-2 px-5 py-2 text-sm leading-normal has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2',
+        xs: "h-7 min-h-7 gap-1.5 rounded-[min(var(--radius-md),8px)] px-2 text-xs in-data-[slot=button-group]:rounded-control has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
+        sm: "h-9 min-h-9 gap-1.5 rounded-[min(var(--radius-md),10px)] px-3 py-1.5 text-xs in-data-[slot=button-group]:rounded-control has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
+        lg: 'h-12 min-h-12 gap-2 px-6 py-2.5 text-base font-semibold has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2',
+        icon: 'size-11 min-h-11 min-w-11',
         'icon-xs':
-          "size-6 rounded-[min(var(--radius-md),10px)] in-data-[slot=button-group]:rounded-control [&_svg:not([class*='size-'])]:size-3",
+          "size-6 min-h-6 min-w-6 rounded-[min(var(--radius-md),6px)] in-data-[slot=button-group]:rounded-control [&_svg:not([class*='size-'])]:size-3",
         'icon-sm':
-          'size-11 rounded-[min(var(--radius-md),12px)] in-data-[slot=button-group]:rounded-control',
-        'icon-lg': 'size-12',
+          "size-9 min-h-9 min-w-9 rounded-[min(var(--radius-md),10px)] in-data-[slot=button-group]:rounded-control [&_svg:not([class*='size-'])]:size-3.5",
+        'icon-lg':
+          "size-12 min-h-12 min-w-12 [&_svg:not([class*='size-'])]:size-5",
       },
     },
     defaultVariants: {
