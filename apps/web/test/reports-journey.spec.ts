@@ -257,32 +257,37 @@ test.describe('Teacher Reports Journey (Mocked API)', () => {
     );
 
     // Mock student detail drilldown
-    await page.route('**/api/v1/classrooms/cls-1/reports/students/stu-1*', (route) =>
-      route.fulfill({ json: envelope(SAMPLE_STUDENTS[0]) }),
+    await page.route(
+      '**/api/v1/classrooms/cls-1/reports/students/stu-1*',
+      (route) => route.fulfill({ json: envelope(SAMPLE_STUDENTS[0]) }),
     );
 
     // Mock assignments report
-    await page.route('**/api/v1/classrooms/cls-1/reports/assignments?*', (route) =>
-      route.fulfill({
-        json: {
-          success: true,
-          message: 'OK',
-          data: SAMPLE_ASSIGNMENTS,
-          meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
-        },
-      }),
+    await page.route(
+      '**/api/v1/classrooms/cls-1/reports/assignments?*',
+      (route) =>
+        route.fulfill({
+          json: {
+            success: true,
+            message: 'OK',
+            data: SAMPLE_ASSIGNMENTS,
+            meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
+          },
+        }),
     );
 
     // Mock attendance report
-    await page.route('**/api/v1/classrooms/cls-1/reports/attendance?*', (route) =>
-      route.fulfill({
-        json: {
-          success: true,
-          message: 'OK',
-          data: SAMPLE_ATTENDANCE,
-          meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
-        },
-      }),
+    await page.route(
+      '**/api/v1/classrooms/cls-1/reports/attendance?*',
+      (route) =>
+        route.fulfill({
+          json: {
+            success: true,
+            message: 'OK',
+            data: SAMPLE_ATTENDANCE,
+            meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
+          },
+        }),
     );
 
     // Mock learning report
@@ -301,29 +306,41 @@ test.describe('Teacher Reports Journey (Mocked API)', () => {
     await page.goto('/teacher/reports');
 
     // 1. Verify Header and Overview metrics
-    await expect(page.getByRole('heading', { name: 'Báo cáo & Thống kê' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Báo cáo & Thống kê' }),
+    ).toBeVisible();
     await expect(page.getByText('7', { exact: true })).toBeVisible(); // 7 learners
-    await expect(page.getByText('Thuộc 2 lớp học đang phụ trách')).toBeVisible();
+    await expect(
+      page.getByText('Thuộc 2 lớp học đang phụ trách'),
+    ).toBeVisible();
     await expect(page.getByText('71.4%')).toBeVisible(); // completionPercent
     await expect(page.getByText('92.6%')).toBeVisible(); // attendancePercent
     await expect(page.getByText('90%').first()).toBeVisible(); // accuracyPercent
 
     // Verify self-study banner
-    await expect(page.getByText('Thông tin về hoạt động tự học (Self-Study):')).toBeVisible();
+    await expect(
+      page.getByText('Thông tin về hoạt động tự học (Self-Study):'),
+    ).toBeVisible();
 
     // Verify CSV export notice
-    await expect(page.getByText('Xuất CSV: Máy chủ chưa hỗ trợ (xem trực tiếp)')).toBeVisible();
+    await expect(
+      page.getByText('Xuất CSV: Máy chủ chưa hỗ trợ (xem trực tiếp)'),
+    ).toBeVisible();
 
     // 2. Select specific classroom: Lớp 10A1 Chuyên Anh
     const scopeSelect = page.locator('#classroom-report-select');
     await scopeSelect.selectOption('cls-1');
 
     // Verify tabs are displayed
-    await expect(page.getByRole('tab', { name: 'Tổng quan lớp' })).toBeVisible();
+    await expect(
+      page.getByRole('tab', { name: 'Tổng quan lớp' }),
+    ).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Học viên' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Bài tập' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Điểm danh' })).toBeVisible();
-    await expect(page.getByRole('tab', { name: 'Hoạt động học tập' })).toBeVisible();
+    await expect(
+      page.getByRole('tab', { name: 'Hoạt động học tập' }),
+    ).toBeVisible();
 
     // 3. Switch to Học viên tab
     await page.getByRole('tab', { name: 'Học viên' }).click();
@@ -336,7 +353,9 @@ test.describe('Teacher Reports Journey (Mocked API)', () => {
 
     // Verify Student Report Dialog opened
     await expect(page.getByRole('dialog')).toBeVisible();
-    await expect(page.getByText(/Báo cáo tiến độ: Nguyễn Văn An/i)).toBeVisible();
+    await expect(
+      page.getByText(/Báo cáo tiến độ: Nguyễn Văn An/i),
+    ).toBeVisible();
     await expect(page.getByText('Buổi áp dụng')).toBeVisible();
 
     // Close dialog with Escape
@@ -345,12 +364,16 @@ test.describe('Teacher Reports Journey (Mocked API)', () => {
 
     // 4. Switch to Bài tập tab
     await page.getByRole('tab', { name: 'Bài tập' }).click();
-    await expect(page.getByText('Bài tập Unit 1 Từ vựng Giao tiếp').first()).toBeVisible();
+    await expect(
+      page.getByText('Bài tập Unit 1 Từ vựng Giao tiếp').first(),
+    ).toBeVisible();
     await expect(page.getByText('Đang phát hành').first()).toBeVisible();
 
     // 5. Switch to Điểm danh tab
     await page.getByRole('tab', { name: 'Điểm danh' }).click();
-    await expect(page.getByText('Buổi học từ vựng sáng thứ Hai').first()).toBeVisible();
+    await expect(
+      page.getByText('Buổi học từ vựng sáng thứ Hai').first(),
+    ).toBeVisible();
     await expect(page.getByText('Đã đóng').first()).toBeVisible();
 
     // 6. Switch to Hoạt động học tập tab
@@ -387,15 +410,17 @@ test.describe('Teacher Reports Journey (Mocked API)', () => {
         },
       }),
     );
-    await page.route('**/api/v1/classrooms/cls-1/attendance-sessions?*', (route) =>
-      route.fulfill({
-        json: {
-          success: true,
-          message: 'OK',
-          data: [],
-          meta: { page: 1, limit: 20, total: 0, totalPages: 0 },
-        },
-      }),
+    await page.route(
+      '**/api/v1/classrooms/cls-1/attendance-sessions?*',
+      (route) =>
+        route.fulfill({
+          json: {
+            success: true,
+            message: 'OK',
+            data: [],
+            meta: { page: 1, limit: 20, total: 0, totalPages: 0 },
+          },
+        }),
     );
     await page.route('**/api/v1/classrooms/cls-1/reports/summary*', (route) =>
       route.fulfill({ json: envelope(SAMPLE_OVERVIEW_SUMMARY) }),
@@ -433,7 +458,9 @@ test.describe('Teacher Reports Journey (Mocked API)', () => {
 
     await expect(page.getByText('Không thể tải dữ liệu báo cáo')).toBeVisible();
     await expect(
-      page.getByText('Tài khoản của bạn không có quyền truy cập báo cáo giáo viên.'),
+      page.getByText(
+        'Tài khoản của bạn không có quyền truy cập báo cáo giáo viên.',
+      ),
     ).toBeVisible();
     // Verify no mention of WEB_ORIGIN
     const content = await page.content();
@@ -473,7 +500,9 @@ test.describe('Teacher Reports Journey (Mocked API)', () => {
       await page.setViewportSize(vp);
       await page.goto('/teacher/reports?classroomId=cls-1&tab=students');
 
-      await expect(page.getByRole('heading', { name: 'Báo cáo & Thống kê' })).toBeVisible();
+      await expect(
+        page.getByRole('heading', { name: 'Báo cáo & Thống kê' }),
+      ).toBeVisible();
 
       // Ensure no horizontal scrollbar on body
       const isOverflowing = await page.evaluate(() => {

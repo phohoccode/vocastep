@@ -189,7 +189,10 @@ export function LearnerAssignmentDetailPage({
             )}
 
             {(assignment.targetCefrLevel || assignment.topic?.cefrLevel) && (
-              <Badge variant="secondary" className="font-mono text-xs font-bold">
+              <Badge
+                variant="secondary"
+                className="font-mono text-xs font-bold"
+              >
                 CEFR {assignment.targetCefrLevel ?? assignment.topic?.cefrLevel}
               </Badge>
             )}
@@ -247,18 +250,25 @@ export function LearnerAssignmentDetailPage({
               <Calendar aria-hidden className="size-3.5" />
               Hạn nộp bài
             </span>
-            <p className={`text-sm font-semibold ${overdue ? 'text-destructive' : 'text-foreground'}`}>
+            <p
+              className={`text-sm font-semibold ${overdue ? 'text-destructive' : 'text-foreground'}`}
+            >
               {formatDate(assignment.dueAt)}
             </p>
             <p className="text-[11px] text-text-muted">
-              {overdue ? 'Đã quá thời hạn nộp bài' : 'Vui lòng hoàn thành trước hạn'}
+              {overdue
+                ? 'Đã quá thời hạn nộp bài'
+                : 'Vui lòng hoàn thành trước hạn'}
             </p>
           </div>
 
           {/* Criteria */}
           <div className="space-y-1 rounded-xl border border-border/50 bg-muted/20 p-3">
             <span className="text-text-muted font-medium flex items-center gap-1.5">
-              <ClipboardCheck aria-hidden className="size-3.5 text-emerald-600" />
+              <ClipboardCheck
+                aria-hidden
+                className="size-3.5 text-emerald-600"
+              />
               Yêu cầu hoàn thành
             </span>
             <p className="text-sm font-semibold text-foreground">
@@ -296,7 +306,10 @@ export function LearnerAssignmentDetailPage({
           <div className="rounded-xl border border-border/60 bg-muted/20 p-4 text-center">
             <span className="text-xs text-text-muted">Lượt đã làm</span>
             <p className="mt-1 text-2xl font-extrabold text-foreground">
-              {p.runsStarted} <span className="text-sm font-normal text-text-muted">/ {assignment.maxRuns}</span>
+              {p.runsStarted}{' '}
+              <span className="text-sm font-normal text-text-muted">
+                / {assignment.maxRuns}
+              </span>
             </p>
           </div>
 
@@ -337,7 +350,9 @@ export function LearnerAssignmentDetailPage({
               className="w-full sm:w-auto gap-2 min-h-11 px-6 font-semibold"
             >
               <Play aria-hidden className="size-4 fill-current" />
-              <span>{starting ? 'Đang chuẩn bị phiên học…' : 'Tiếp tục bài làm'}</span>
+              <span>
+                {starting ? 'Đang chuẩn bị phiên học…' : 'Tiếp tục bài làm'}
+              </span>
             </Button>
           ) : p.state === 'AVAILABLE' && p.mayStart ? (
             <Button
@@ -346,7 +361,9 @@ export function LearnerAssignmentDetailPage({
               className="w-full sm:w-auto gap-2 min-h-11 px-6 font-semibold"
             >
               <Play aria-hidden className="size-4 fill-current" />
-              <span>{starting ? 'Đang chuẩn bị phiên học…' : 'Bắt đầu làm bài'}</span>
+              <span>
+                {starting ? 'Đang chuẩn bị phiên học…' : 'Bắt đầu làm bài'}
+              </span>
             </Button>
           ) : p.state === 'COMPLETED' && p.mayRetry ? (
             <Button
@@ -355,7 +372,11 @@ export function LearnerAssignmentDetailPage({
               className="w-full sm:w-auto gap-2 min-h-11 px-6 font-semibold"
             >
               <RotateCcw aria-hidden className="size-4" />
-              <span>{starting ? 'Đang chuẩn bị phiên học…' : 'Làm lại bài (Còn lượt)'}</span>
+              <span>
+                {starting
+                  ? 'Đang chuẩn bị phiên học…'
+                  : 'Làm lại bài (Còn lượt)'}
+              </span>
             </Button>
           ) : (
             <div className="flex items-center gap-2 text-xs text-text-muted">
@@ -364,7 +385,9 @@ export function LearnerAssignmentDetailPage({
                   Bài tập đã kết thúc thời hạn nộp bài.
                 </span>
               ) : p.runsStarted >= assignment.maxRuns ? (
-                <span>Bạn đã sử dụng hết {assignment.maxRuns} lượt làm bài cho phép.</span>
+                <span>
+                  Bạn đã sử dụng hết {assignment.maxRuns} lượt làm bài cho phép.
+                </span>
               ) : (
                 <span>Bài tập hiện không khả dụng để làm tiếp.</span>
               )}

@@ -101,8 +101,7 @@ export const isReportSummaryView: Guard<ReportSummaryView> = (
 
 export const isReportStudentIdentity: Guard<ReportStudentIdentity> = (
   v,
-): v is ReportStudentIdentity =>
-  record(v) && text(v.id) && text(v.displayName);
+): v is ReportStudentIdentity => record(v) && text(v.id) && text(v.displayName);
 
 export const isReportStudentItem: Guard<ReportStudentItem> = (
   v,

@@ -33,7 +33,8 @@ export function StudentReportsTable({
   const [refreshKey, setRefreshKey] = useState(0);
 
   // Selected student for detail dialog
-  const [selectedStudent, setSelectedStudent] = useState<ReportStudentItem | null>(null);
+  const [selectedStudent, setSelectedStudent] =
+    useState<ReportStudentItem | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
 
   const loadStudents = useCallback(() => {
@@ -85,7 +86,10 @@ export function StudentReportsTable({
       {resource.loading ? (
         <div className="space-y-2">
           {[1, 2, 3, 4, 5].map((i) => (
-            <Card key={i} className="p-4 rounded-xl border border-border/60 bg-surface">
+            <Card
+              key={i}
+              className="p-4 rounded-xl border border-border/60 bg-surface"
+            >
               <Skeleton className="h-6 w-full" />
             </Card>
           ))}
@@ -118,7 +122,8 @@ export function StudentReportsTable({
             Không có dữ liệu học viên
           </h3>
           <p className="text-xs text-text-muted max-w-sm mx-auto">
-            Lớp học chưa có học viên hoạt động hoặc chưa có dữ liệu ghi nhận trong khoảng thời gian này.
+            Lớp học chưa có học viên hoạt động hoặc chưa có dữ liệu ghi nhận
+            trong khoảng thời gian này.
           </p>
         </Card>
       ) : (
@@ -128,11 +133,21 @@ export function StudentReportsTable({
             <table className="w-full text-xs text-left">
               <thead className="bg-muted/50 border-b border-border/60 text-text-muted font-medium uppercase tracking-wider text-[11px]">
                 <tr>
-                  <th scope="col" className="px-4 py-3">Học viên</th>
-                  <th scope="col" className="px-4 py-3">Bài tập hoàn thành</th>
-                  <th scope="col" className="px-4 py-3">Chuyên cần</th>
-                  <th scope="col" className="px-4 py-3">Độ chính xác từ vựng</th>
-                  <th scope="col" className="px-4 py-3 text-right">Chi tiết</th>
+                  <th scope="col" className="px-4 py-3">
+                    Học viên
+                  </th>
+                  <th scope="col" className="px-4 py-3">
+                    Bài tập hoàn thành
+                  </th>
+                  <th scope="col" className="px-4 py-3">
+                    Chuyên cần
+                  </th>
+                  <th scope="col" className="px-4 py-3">
+                    Độ chính xác từ vựng
+                  </th>
+                  <th scope="col" className="px-4 py-3 text-right">
+                    Chi tiết
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
@@ -150,7 +165,8 @@ export function StudentReportsTable({
                           {formatPercent(item.assignments.completionPercent)}
                         </div>
                         <div className="text-[11px] text-text-muted">
-                          {item.assignments.completed}/{item.assignments.recipients} bài
+                          {item.assignments.completed}/
+                          {item.assignments.recipients} bài
                           {item.assignments.overdue > 0 && (
                             <span className="text-amber-600 font-medium ml-1">
                               ({item.assignments.overdue} quá hạn)
@@ -165,7 +181,8 @@ export function StudentReportsTable({
                           {formatPercent(item.attendance.attendancePercent)}
                         </div>
                         <div className="text-[11px] text-text-muted">
-                          {item.attendance.present} có mặt / {item.attendance.opportunities} buổi
+                          {item.attendance.present} có mặt /{' '}
+                          {item.attendance.opportunities} buổi
                         </div>
                       </div>
                     </td>
@@ -222,7 +239,9 @@ export function StudentReportsTable({
 
                 <div className="grid grid-cols-3 gap-2 pt-1 border-t border-border/40 text-center text-xs">
                   <div className="space-y-0.5">
-                    <div className="text-[10px] text-text-muted uppercase font-medium">Bài tập</div>
+                    <div className="text-[10px] text-text-muted uppercase font-medium">
+                      Bài tập
+                    </div>
                     <div className="font-semibold text-foreground">
                       {formatPercent(item.assignments.completionPercent)}
                     </div>
@@ -232,7 +251,9 @@ export function StudentReportsTable({
                   </div>
 
                   <div className="space-y-0.5">
-                    <div className="text-[10px] text-text-muted uppercase font-medium">Chuyên cần</div>
+                    <div className="text-[10px] text-text-muted uppercase font-medium">
+                      Chuyên cần
+                    </div>
                     <div className="font-semibold text-foreground">
                       {formatPercent(item.attendance.attendancePercent)}
                     </div>
@@ -242,7 +263,9 @@ export function StudentReportsTable({
                   </div>
 
                   <div className="space-y-0.5">
-                    <div className="text-[10px] text-text-muted uppercase font-medium">Học tập</div>
+                    <div className="text-[10px] text-text-muted uppercase font-medium">
+                      Học tập
+                    </div>
                     <div className="font-semibold text-foreground">
                       {formatPercent(item.learning.accuracyPercent)}
                     </div>

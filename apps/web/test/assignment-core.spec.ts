@@ -238,7 +238,9 @@ test.describe('Role-based Routing for Assignments', () => {
   test('isPathAllowedForRole accurately enforces assignment route permissions', () => {
     // TEACHER permissions
     expect(isPathAllowedForRole('/teacher/assignments', 'TEACHER')).toBe(true);
-    expect(isPathAllowedForRole('/teacher/assignments/asg-1', 'TEACHER')).toBe(true);
+    expect(isPathAllowedForRole('/teacher/assignments/asg-1', 'TEACHER')).toBe(
+      true,
+    );
     expect(isPathAllowedForRole('/assignments', 'TEACHER')).toBe(false);
     expect(isPathAllowedForRole('/assignments/asg-1', 'TEACHER')).toBe(false);
 
@@ -246,7 +248,9 @@ test.describe('Role-based Routing for Assignments', () => {
     expect(isPathAllowedForRole('/assignments', 'STUDENT')).toBe(true);
     expect(isPathAllowedForRole('/assignments/asg-1', 'STUDENT')).toBe(true);
     expect(isPathAllowedForRole('/teacher/assignments', 'STUDENT')).toBe(false);
-    expect(isPathAllowedForRole('/teacher/assignments/asg-1', 'STUDENT')).toBe(false);
+    expect(isPathAllowedForRole('/teacher/assignments/asg-1', 'STUDENT')).toBe(
+      false,
+    );
 
     // ADMIN permissions (neither teacher assignments nor student assignments)
     expect(isPathAllowedForRole('/teacher/assignments', 'ADMIN')).toBe(false);
@@ -276,22 +280,22 @@ test.describe('Role-based Routing for Assignments', () => {
     ).toBe('/teacher/assignments/asg-1');
 
     // Teacher cannot access learner /assignments; falls back safely
-    expect(
-      resolveAuthDestination(teacherUser, '/assignments'),
-    ).toBe('/teacher/classrooms');
+    expect(resolveAuthDestination(teacherUser, '/assignments')).toBe(
+      '/teacher/classrooms',
+    );
 
     // Student accessing student assignment route
-    expect(
-      resolveAuthDestination(studentUser, '/assignments'),
-    ).toBe('/assignments');
-    expect(
-      resolveAuthDestination(studentUser, '/assignments/asg-1'),
-    ).toBe('/assignments/asg-1');
+    expect(resolveAuthDestination(studentUser, '/assignments')).toBe(
+      '/assignments',
+    );
+    expect(resolveAuthDestination(studentUser, '/assignments/asg-1')).toBe(
+      '/assignments/asg-1',
+    );
 
     // Student cannot access teacher assignments; falls back safely
-    expect(
-      resolveAuthDestination(studentUser, '/teacher/assignments'),
-    ).toBe('/dashboard');
+    expect(resolveAuthDestination(studentUser, '/teacher/assignments')).toBe(
+      '/dashboard',
+    );
   });
 });
 
@@ -331,9 +335,9 @@ test.describe('API Client Assignment Contract Mapping', () => {
       expect(capturedUrl).toContain('search=Gia+%C4%91%C3%ACnh');
       expect(capturedUrl).toContain('page=2');
       expect(capturedUrl).toContain('limit=15');
-      expect(capturedHeaders.Authorization || capturedHeaders.authorization).toBe(
-        'Bearer mock-token-xyz',
-      );
+      expect(
+        capturedHeaders.Authorization || capturedHeaders.authorization,
+      ).toBe('Bearer mock-token-xyz');
     } finally {
       globalThis.fetch = originalFetch;
     }
@@ -367,7 +371,12 @@ test.describe('API Client Assignment Contract Mapping', () => {
             archivedAt: null,
             createdAt: '2026-10-19T00:00:00.000Z',
             updatedAt: '2026-10-19T00:00:00.000Z',
-            topic: { id: 'top-1', slug: 'top-1', title: 'Top 1', cefrLevel: 'A2' },
+            topic: {
+              id: 'top-1',
+              slug: 'top-1',
+              title: 'Top 1',
+              cefrLevel: 'A2',
+            },
             classroomTargets: [],
             studentTargets: [],
           },

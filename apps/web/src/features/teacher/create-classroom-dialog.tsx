@@ -3,7 +3,11 @@
 import { useState } from 'react';
 import { useAuth } from '@/components/auth-provider';
 import { api, ApiClientError } from '@/lib/api-client';
-import { CEFR_CODES, type CefrCode, type ClassroomTeacherView } from '@/lib/types';
+import {
+  CEFR_CODES,
+  type CefrCode,
+  type ClassroomTeacherView,
+} from '@/lib/types';
 import {
   Dialog,
   DialogContent,
@@ -112,7 +116,8 @@ export function CreateClassroomDialog({
               Tạo lớp học mới
             </DialogTitle>
             <DialogDescription className="text-sm text-text-muted">
-              Tạo lớp học để tập hợp học viên, phân chia theo cấp độ CEFR và quản lý mã tham gia.
+              Tạo lớp học để tập hợp học viên, phân chia theo cấp độ CEFR và
+              quản lý mã tham gia.
             </DialogDescription>
           </DialogHeader>
 
@@ -144,7 +149,8 @@ export function CreateClassroomDialog({
 
           <div className="space-y-2">
             <Label htmlFor="classroom-desc" className="text-sm font-semibold">
-              Mô tả lớp học <span className="text-text-muted font-normal">(tùy chọn)</span>
+              Mô tả lớp học{' '}
+              <span className="text-text-muted font-normal">(tùy chọn)</span>
             </Label>
             <Textarea
               id="classroom-desc"
@@ -162,7 +168,8 @@ export function CreateClassroomDialog({
 
           <div className="space-y-2">
             <Label htmlFor="classroom-level" className="text-sm font-semibold">
-              Mục tiêu trình độ CEFR <span className="text-text-muted font-normal">(tùy chọn)</span>
+              Mục tiêu trình độ CEFR{' '}
+              <span className="text-text-muted font-normal">(tùy chọn)</span>
             </Label>
             <NativeSelect
               id="classroom-level"

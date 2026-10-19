@@ -147,8 +147,12 @@ export function CreateAttendanceDialog({
 
           <div className="space-y-3">
             <div className="space-y-1.5">
-              <Label htmlFor="attendance-title" className="text-xs font-semibold">
-                Tiêu đề buổi học / điểm danh <span className="text-destructive">*</span>
+              <Label
+                htmlFor="attendance-title"
+                className="text-xs font-semibold"
+              >
+                Tiêu đề buổi học / điểm danh{' '}
+                <span className="text-destructive">*</span>
               </Label>
               <Input
                 id="attendance-title"
@@ -160,13 +164,18 @@ export function CreateAttendanceDialog({
                 required
               />
               <p className="text-[11px] text-text-muted">
-                Tối đa 160 ký tự. Tên giúp học viên và giáo viên dễ nhận biết buổi học.
+                Tối đa 160 ký tự. Tên giúp học viên và giáo viên dễ nhận biết
+                buổi học.
               </p>
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="attendance-starts-at" className="text-xs font-semibold">
-                Thời gian diễn ra buổi học <span className="text-destructive">*</span>
+              <Label
+                htmlFor="attendance-starts-at"
+                className="text-xs font-semibold"
+              >
+                Thời gian diễn ra buổi học{' '}
+                <span className="text-destructive">*</span>
               </Label>
               <Input
                 id="attendance-starts-at"
@@ -177,7 +186,8 @@ export function CreateAttendanceDialog({
                 required
               />
               <p className="text-[11px] text-text-muted">
-                Thời gian hiển thị theo múi giờ trên thiết bị của bạn và được lưu trữ chính xác theo chuẩn UTC.
+                Thời gian hiển thị theo múi giờ trên thiết bị của bạn và được
+                lưu trữ chính xác theo chuẩn UTC.
               </p>
             </div>
           </div>

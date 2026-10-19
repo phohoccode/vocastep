@@ -3,7 +3,8 @@ import { TeacherAttendanceOverviewPage } from '@/features/teacher/attendance/tea
 
 export const metadata: Metadata = {
   title: 'Điểm danh lớp học — VocaStep',
-  description: 'Quản lý các buổi điểm danh lớp học dành cho giáo viên trên VocaStep.',
+  description:
+    'Quản lý các buổi điểm danh lớp học dành cho giáo viên trên VocaStep.',
 };
 
 export default function TeacherAttendanceRoute() {

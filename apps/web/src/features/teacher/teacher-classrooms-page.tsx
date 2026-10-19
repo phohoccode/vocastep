@@ -96,7 +96,8 @@ export function TeacherClassroomsPage() {
             </Badge>
           </div>
           <p className="text-sm text-text-muted">
-            Tạo và điều hành lớp học từ vựng, theo dõi học viên và cấp mã tham gia an toàn.
+            Tạo và điều hành lớp học từ vựng, theo dõi học viên và cấp mã tham
+            gia an toàn.
           </p>
         </div>
 
@@ -170,7 +171,10 @@ export function TeacherClassroomsPage() {
       {resource.loading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3].map((i) => (
-            <Card key={i} className="rounded-2xl border border-border/80 p-5 space-y-3">
+            <Card
+              key={i}
+              className="rounded-2xl border border-border/80 p-5 space-y-3"
+            >
               <div className="flex items-center justify-between">
                 <Skeleton className="h-5 w-24" />
                 <Skeleton className="h-5 w-16" />

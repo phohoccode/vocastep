@@ -91,13 +91,14 @@ export const isTeacherAssignmentView: Guard<TeacherAssignmentView> = (
       text(st.student.displayName),
   );
 
-export const isTeacherAssignmentResultItem: Guard<TeacherAssignmentResultItem> =
-  (v): v is TeacherAssignmentResultItem =>
-    record(v) &&
-    record(v.student) &&
-    text(v.student.id) &&
-    text(v.student.displayName) &&
-    isAssignmentProgressDto(v.progress);
+export const isTeacherAssignmentResultItem: Guard<
+  TeacherAssignmentResultItem
+> = (v): v is TeacherAssignmentResultItem =>
+  record(v) &&
+  record(v.student) &&
+  text(v.student.id) &&
+  text(v.student.displayName) &&
+  isAssignmentProgressDto(v.progress);
 
 export const isLearnerAssignmentView: Guard<LearnerAssignmentView> = (
   v,

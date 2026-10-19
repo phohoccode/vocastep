@@ -93,7 +93,9 @@ test.describe('Attendance Domain Contracts & Runtime Type Guards', () => {
   test('isAttendanceRecord validates attendance record fields', () => {
     expect(isAttendanceRecord(sampleRecord)).toBe(true);
     expect(isAttendanceRecord({ ...sampleRecord, note: null })).toBe(true);
-    expect(isAttendanceRecord({ ...sampleRecord, status: 'INVALID' })).toBe(false);
+    expect(isAttendanceRecord({ ...sampleRecord, status: 'INVALID' })).toBe(
+      false,
+    );
   });
 
   test('isAttendanceSession validates complete session data', () => {
@@ -109,7 +111,9 @@ test.describe('Attendance Domain Contracts & Runtime Type Guards', () => {
     ).toBe(true);
 
     // Rejects missing title
-    expect(isAttendanceSession({ ...sampleSession, title: undefined })).toBe(false);
+    expect(isAttendanceSession({ ...sampleSession, title: undefined })).toBe(
+      false,
+    );
 
     // Rejects invalid date
     expect(
@@ -223,11 +227,15 @@ test.describe('Attendance Domain Contracts & Runtime Type Guards', () => {
 test.describe('Attendance Role-Aware Path Enforcement', () => {
   test('teacher attendance paths are strictly TEACHER only', () => {
     expect(isPathAllowedForRole('/teacher/attendance', 'TEACHER')).toBe(true);
-    expect(isPathAllowedForRole('/teacher/attendance/sess-123', 'TEACHER')).toBe(true);
+    expect(
+      isPathAllowedForRole('/teacher/attendance/sess-123', 'TEACHER'),
+    ).toBe(true);
 
     // Forbidden for STUDENT
     expect(isPathAllowedForRole('/teacher/attendance', 'STUDENT')).toBe(false);
-    expect(isPathAllowedForRole('/teacher/attendance/sess-123', 'STUDENT')).toBe(false);
+    expect(
+      isPathAllowedForRole('/teacher/attendance/sess-123', 'STUDENT'),
+    ).toBe(false);
 
     // Forbidden for ADMIN
     expect(isPathAllowedForRole('/teacher/attendance', 'ADMIN')).toBe(false);

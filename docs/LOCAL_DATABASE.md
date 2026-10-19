@@ -106,7 +106,19 @@ pnpm db:status
 
 `db:migrate` authenticates/readies the server, verifies the target has no unexpected tables and no rows in application tables, then uses **`prisma migrate deploy`**, never reset/db push. First application requires an empty schema; repeat application permits the known foundation plus Prisma history only, with no application rows. Prisma output is captured and not forwarded because it can contain datasource details. Command failures are nonzero; driver text and SQL are suppressed. If verification fails, confirm target/readiness/credentials and review migration/schema privately; do not bypass checks or clear existing records.
 
-`db:status` uses the same target guard/readiness checks and `prisma migrate status`. It reports success only on exit 0, without printing the URL. Existing `prisma:status` remains the lower-level, explicit `DATABASE_URL` workflow; prefer `db:status` here.
+`db:status` uses the same target guard/readiness checks and `prisma migrate status`. It reports success only on exit 0, without printing the URL. As of Prompt 32A, `prisma:status` delegates to this guarded disposable-target workflow too; it no longer loads the API `.env` or forwards raw Prisma output. Use `db:status:learning-test` for the separately confirmed isolated MariaDB target, or the existing explicit XAMPP status command for its approved local target.
+
+Prisma configuration now rejects database-backed CLI commands outside guarded
+local runners. After their existing live target/precondition checks, runners pass
+an internal process-only `VOCASTEP_PRISMA_PREFLIGHT` marker containing only the
+exact host/port/schema. Do not set it manually or treat it as a secret/permission
+boundary: database credentials and IAM remain authoritative. Missing/mismatched
+preflight, remote/unknown targets, production mode, `migrate dev/reset/resolve`
+and `db push/execute` are refused. Offline validate/generate/format and the
+schema-only migration consistency diff remain usable without a real datasource.
+There is currently no approved production migration runner; a controlled release
+needs its own reviewed backup/restore/rollout procedure before this policy is
+extended. This task did not apply any migration.
 
 `db:test` is separate from normal `pnpm test`/`pnpm validate` and CI. Explicit invocation with missing configuration fails, rather than passing/skipping. Before the native runner inserts fixtures, it verifies all nine application tables and complete reviewed migration checksums. Compose requires zero application rows; authorized XAMPP permits existing content while auth tables must be empty. Run only one DB verification process at a time on this exclusively reserved target. It runs the real lazy `PrismaService` against MySQL and verifies:
 

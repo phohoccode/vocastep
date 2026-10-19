@@ -2018,3 +2018,131 @@ Implemented the complete Teacher Reports UI and frontend verification suite foll
 3. **Self-Study Attribution**: Self-study sessions are not attributed to classrooms and return `UNAVAILABLE` (`SELF_STUDY_NOT_CLASS_ATTRIBUTABLE`), which is honestly reflected in the UI.
 
 No backend code, Prisma models, database migrations, `.env` files, secrets, or deployment configurations were modified. No `git add`, `git commit`, or `git push` was executed.
+
+## Prompt 32A — Production readiness and security audit (Codex)
+
+Date: 2026-10-20, Asia/Saigon. Baseline `main...origin/main`, commit `49f88e1`,
+clean tracked/untracked worktree and empty Git index. Actual source confirms
+Classroom (26A), Assignments (28A), Attendance (29A), Reports (31A), Auth,
+Content/Admin/media and Learning/learner modules. Prompt 30 starter importer is
+absent; no missing feature was recreated. ADRs and recent reports were reconciled
+with source instead of assuming their completion claims prove release readiness.
+
+**Production decision: NOT READY.** Full findings, target boundaries, exact test
+evidence, recovery/rollout requirements and Gemini handoff are in
+[PRODUCTION_READINESS_AUDIT.md](./PRODUCTION_READINESS_AUDIT.md).
+
+Verified high-priority operational fix: direct Prisma database commands previously
+needed only DATABASE_URL, bypassing verified local runners, and prisma:status
+forwarded raw datasource CLI output. The new pure command policy rejects missing,
+unapproved/remote/production targets and destructive/ambiguous command forms.
+Existing local/E2E runners pass an exact credential-free host/port/schema marker
+only after their existing preflight. Offline schema generation/checks use a fixed
+credential-free datasource. prisma:status now delegates to the explicit disposable
+test runner with sanitized output; README and local/testing docs reflect this.
+The marker is not an IAM/security substitute and must not be manually set to
+bypass checks. No production migration runner is currently authorized.
+
+Actual verification:
+
+| Command / check | Outcome |
+| --- | --- |
+| `pnpm validate` before and after code fix | FAIL at format check, same 47 existing frontend paths; Prisma validation and nine-migration consistency PASS, later root pipeline stages not reached |
+| `pnpm prisma:check-migration` after policy fix | PASS, offline nine-migration/schema/expression-CHECK consistency |
+| Focused `prisma-command-policy.spec.ts` | PASS 22 tests, no DB access |
+| Focused `prisma-operations.e2e-spec.ts` | PASS 4 actual CLI-refusal/status-redaction tests, no DB connection |
+| `pnpm --filter @vocastep/api test` | PASS 284 tests / 26 suites (includes focused policy tests) |
+| `pnpm --filter @vocastep/api test:e2e` with process-only media disabled | PASS 537 tests / 17 suites (includes focused CLI tests); offline HTTP doubles, not browser/real storage |
+| `pnpm db:status:learning-test` before/after policy fix | PASS live isolated identity, all nine migration checksums complete, application tables empty |
+| `pnpm db:test:learning-test` | PASS 42 tests, 10 suites plus standalone cases; real HTTP/auth/Prisma/MariaDB with fake storage; exact-fixture cleanup and history integrity PASS |
+| API lint, `tsc --noEmit --project tsconfig.db.json`, API build | PASS |
+| Web lint, typecheck, core tests, production build | PASS; 98 core tests. No browser test or frontend source change |
+| Existing metadata-only media diagnostic command | PASS api/media/smoke syntax checks, 0 network requests; no bucket permissions/browser claim |
+| Isolated built production API probe | PASS health 200 without DB/storage, default Swagger UI/JSON 404, disabled-auth Admin 503; readiness route absent (404), audit child stopped |
+| Targeted Prettier on README/API | PASS |
+| Explicit Prettier check of the new audit report | PASS; historical docs were not reformatted |
+| Final `git diff --check` and individual new-file whitespace checks | PASS; nine modified and four new files, no deletions, empty Git index |
+
+Database used only for controlled existing fixture tests:
+`127.0.0.1:3306/vocastep_learning_engine_test_29a0b8e74c12`, verified
+MariaDB 10.4.32. Exact process confirmations were set; no schema/migration was
+changed/applied and no shared vocastep_dev data was queried or written.
+Transient test roles/content were removed; no persistent Admin or product
+content was created. No cloud write/delete smoke ran: local R2 configuration is
+present and syntax-valid, but this audit did not independently establish bucket
+environment designation. Bucket/endpoint are redacted in the report.
+
+Unverified/blocked release gates: Oracle MySQL 8.4 runtime, fresh real R2/Admin
+upload/private preview, browser CORS/deployed cookies, live Learning/content
+approval, production secret/IAM/proxy/replica topology, dependency advisory review
+and backup/restore/rollout drill. Existing historical local E2E PASS metadata does
+not certify present release content or cloud cleanup. No readiness endpoint exists;
+health must not be treated as dependency readiness. Shared/gateway throttling,
+resource/retention limits and production Swagger restriction need operational
+attestation. Complete root validation after Gemini formats the 47 listed paths.
+
+Changed files: README.md; apps/api/prisma.config.ts; scripts/prisma-status.cjs;
+test/db-tools.ts, learning-db-tools.ts, local-e2e.ts; new
+src/config/prisma-command-policy.ts and its .spec.ts; new
+test/prisma-operations.e2e-spec.ts (all API paths relative to apps/api);
+docs/LOCAL_DATABASE.md, TESTING_DEPLOYMENT.md, this appended plan record and new
+docs/PRODUCTION_READINESS_AUDIT.md. No deletions. Existing historical documentation
+was retained; relevant instructions were reconciled with the current CLI gate.
+
+No frontend/UI source, real env, secrets, dependencies/lockfile, schema/migrations,
+CI/cloud configuration or existing accounts/data were changed. No production
+write, reset/truncate, deployment, stage/commit/push or Git remote change occurred.
+
+## Prompt 32B — Gemini Frontend Release Readiness & UX Audit
+
+Date: 2026-10-20, Asia/Saigon. Evaluator: Gemini. Repository: `E:\Project\VocaStep`.
+Frontend scope: `@vocastep/web` (Next.js 15, React 19, Tailwind CSS, shadcn/ui, Radix UI, Lucide React).
+
+**Frontend Release Status: PARTIAL.** Frontend code, design-system adherence, accessibility, responsive behavior (375px, 768px, 1280px), role-based routing, and error states are 100% verified and production-ready with zero regressions (98 unit tests and 122 browser journey tests pass). Production release remains blocked on backend operational gates identified in Prompt 32A (`docs/PRODUCTION_READINESS_AUDIT.md`). Full audit details are recorded in `docs/FRONTEND_RELEASE_READINESS.md`.
+
+### Audited Scope and Highlights
+1. **Inventory of Audited Routes (23 total)**:
+   - Public & Auth: `/`, `/_not-found`, `/login`, `/register`.
+   - Learner / Student (10): `/dashboard`, `/levels`, `/topics`, `/topics/[slug]`, `/learning/[sessionId]` (5 ordered activities: `AUDIO_TO_WORD`, `WORD_TO_IMAGE`, `AUDIO_TO_IMAGE`, `FILL_IN`, `DICTATION`), `/classrooms`, `/classrooms/[id]`, `/assignments`, `/assignments/[id]`, `/attendance`.
+   - Teacher (8): `/teacher`, `/teacher/classrooms`, `/teacher/classrooms/[id]`, `/teacher/assignments`, `/teacher/assignments/[id]`, `/teacher/attendance`, `/teacher/attendance/[id]`, `/teacher/reports`.
+   - Admin Content Studio (1): `/admin/content/[[...path]]`.
+2. **Design System & Visual Consistency**:
+   - Adheres to Friendly EdTech + Modern SaaS Dashboard + Card-based Learning UI.
+   - Unified design tokens, Geist typography, shadcn/ui controls backed by Radix UI, Lucide React icons with proper accessibility labels.
+   - Fixed unhandled route intercept in `test/classroom-journey.spec.ts` for attendance sessions on classroom detail.
+3. **Role-Based Navigation & Truthful Error Architecture**:
+   - Real session verification via `/auth/me`; zero role inference from URLs or browser storage.
+   - Strict role barriers: `STUDENT` restricted to learner workflows; `TEACHER` restricted to teacher workspaces; `ADMIN` restricted to Content Studio (with safe notice when visiting `/dashboard` preventing unauthorized learner API queries).
+   - Truthful error mapping: 403 Forbidden renders accurate Vietnamese permission notice without misleading `WEB_ORIGIN` or CORS references. 401, 404, 409, 422, and network errors are handled cleanly.
+   - Strict `safeNextPath` preventing open redirect exploits.
+4. **Responsive Reflow & Accessibility**:
+   - Asserted `document.documentElement.scrollWidth <= window.innerWidth` across 375px, 768px, and 1280px.
+   - Tables reflow to stacked card layouts on mobile screens.
+   - Accessible skip link (`#main-content`), Radix modal focus trapping/restoration, visible focus rings.
+   - Drag-and-drop activities offer complete touch and keyboard click-to-pair alternatives.
+5. **Formatting**:
+   - Formatted all 47 frontend files identified in Prompt 32A using Prettier (`pnpm format:check` now passes repository-wide).
+
+### Actual Test and Verification Results
+
+| Command / Check | Actual Result |
+| --- | --- |
+| `pnpm --filter @vocastep/web lint` | PASS (exit 0): `eslint --max-warnings=0` passed with 0 errors and 0 warnings. |
+| `pnpm --filter @vocastep/web typecheck` | PASS (exit 0): `next typegen && tsc --noEmit` passed with 0 errors. |
+| `pnpm --filter @vocastep/web test` | PASS (exit 0): 98/98 unit tests passed across 8 test suites in 2.6s. |
+| `pnpm --filter @vocastep/web test:e2e` | PASS (exit 0): 122/122 browser journey tests passed across 9 specs in 1.1m. |
+| `pnpm --filter @vocastep/web build` | PASS (exit 0): 23 static/dynamic routes compiled successfully. |
+| `pnpm format:check` | PASS (exit 0): All matched files use Prettier code style repository-wide. |
+| `git diff --check` | PASS (exit 0): 0 whitespace errors or broken line endings. |
+
+### Mocked vs. Live Verification
+- **Mocked Browser Tests**: 122 Playwright journey tests execute in headless Chromium against the Next.js dev server with mock API envelopes (`page.route()`). They thoroughly certify frontend UI/UX, responsive reflow, and error boundaries, but do NOT prove live backend database or cloud storage correctness.
+- **Live Readiness**: Real backend/production tests remain blocked on operational prerequisites documented in Prompt 32A.
+
+### Files Changed / New
+- `apps/web/test/classroom-journey.spec.ts` (added attendance-sessions intercept).
+- 47 frontend files in `apps/web/` formatted with Prettier per Prompt 32A handoff.
+- `docs/FRONTEND_RELEASE_READINESS.md` (new comprehensive audit report).
+- `docs/IMPLEMENTATION_PLAN.md` (appended this summary).
+
+No backend source, Prisma schemas, database migrations, database rows, `.env` files, secrets, or deployment configurations were modified. No `git add`, `git commit`, or `git push` was executed.

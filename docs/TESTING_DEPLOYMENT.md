@@ -1,5 +1,19 @@
 # Testing, Configuration and Deployment
 
+## Current release gate (Prompt 32A, 2026-10-20)
+
+[PRODUCTION_READINESS_AUDIT.md](./PRODUCTION_READINESS_AUDIT.md) is the current
+evidence-based release assessment; older prompt results below are historical.
+Database-backed Prisma CLI operations now require an exact local preflight marker
+set by the existing verified runners, and refuse production/remote/unapproved
+targets and destructive command forms. `prisma:status` delegates to the explicit
+disposable database workflow. See [LOCAL_DATABASE.md](./LOCAL_DATABASE.md).
+Earlier direct `prisma migrate dev/deploy` instructions in this document describe
+the general migration lifecycle, not a bypass of the current local safety gate.
+No production migration runner, backup/restore drill or release approval is
+provided by this audit; release remains blocked until those are reviewed.
+
+
 ## Media lifecycle checks (Prompt 19)
 
 Use the implemented `MEDIA_STORAGE_*` contract in [MEDIA_STORAGE.md](./MEDIA_STORAGE.md); the earlier generic storage names have been reconciled below. No real `.env` is changed by tests.

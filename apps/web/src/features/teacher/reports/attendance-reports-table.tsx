@@ -76,7 +76,10 @@ export function AttendanceReportsTable({
       {resource.loading ? (
         <div className="space-y-2">
           {[1, 2, 3, 4].map((i) => (
-            <Card key={i} className="p-4 rounded-xl border border-border/60 bg-surface">
+            <Card
+              key={i}
+              className="p-4 rounded-xl border border-border/60 bg-surface"
+            >
               <Skeleton className="h-6 w-full" />
             </Card>
           ))}
@@ -104,7 +107,10 @@ export function AttendanceReportsTable({
         </Card>
       ) : items.length === 0 ? (
         <Card className="rounded-2xl border border-dashed border-border/80 bg-muted/20 py-12 px-4 text-center space-y-2">
-          <CalendarCheck aria-hidden className="size-10 mx-auto text-text-muted/60" />
+          <CalendarCheck
+            aria-hidden
+            className="size-10 mx-auto text-text-muted/60"
+          />
           <h3 className="text-sm font-semibold text-foreground">
             Không có buổi học nào trong kỳ này
           </h3>
@@ -119,11 +125,21 @@ export function AttendanceReportsTable({
             <table className="w-full text-xs text-left">
               <thead className="bg-muted/50 border-b border-border/60 text-text-muted font-medium uppercase tracking-wider text-[11px]">
                 <tr>
-                  <th scope="col" className="px-4 py-3">Buổi học</th>
-                  <th scope="col" className="px-4 py-3">Bắt đầu lúc</th>
-                  <th scope="col" className="px-4 py-3">Tỷ lệ có mặt</th>
-                  <th scope="col" className="px-4 py-3">Chi tiết hiện diện</th>
-                  <th scope="col" className="px-4 py-3">Cơ hội</th>
+                  <th scope="col" className="px-4 py-3">
+                    Buổi học
+                  </th>
+                  <th scope="col" className="px-4 py-3">
+                    Bắt đầu lúc
+                  </th>
+                  <th scope="col" className="px-4 py-3">
+                    Tỷ lệ có mặt
+                  </th>
+                  <th scope="col" className="px-4 py-3">
+                    Chi tiết hiện diện
+                  </th>
+                  <th scope="col" className="px-4 py-3">
+                    Cơ hội
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
@@ -138,7 +154,10 @@ export function AttendanceReportsTable({
                           {item.session.title}
                         </span>
                         {item.session.status === 'CLOSED' ? (
-                          <Badge variant="outline" className="text-text-muted text-[10px] gap-1">
+                          <Badge
+                            variant="outline"
+                            className="text-text-muted text-[10px] gap-1"
+                          >
                             <Lock aria-hidden className="size-2.5" />
                             Đã đóng
                           </Badge>
@@ -210,7 +229,10 @@ export function AttendanceReportsTable({
                       {item.session.title}
                     </span>
                     {item.session.status === 'CLOSED' ? (
-                      <Badge variant="outline" className="text-text-muted text-[10px]">
+                      <Badge
+                        variant="outline"
+                        className="text-text-muted text-[10px]"
+                      >
                         Đã đóng
                       </Badge>
                     ) : (
@@ -233,13 +255,22 @@ export function AttendanceReportsTable({
                   </div>
 
                   <div className="flex items-center gap-1.5 flex-wrap text-[11px] pt-1">
-                    <Badge variant="outline" className="text-emerald-700 bg-emerald-50">
+                    <Badge
+                      variant="outline"
+                      className="text-emerald-700 bg-emerald-50"
+                    >
                       Có mặt: {item.present}
                     </Badge>
-                    <Badge variant="outline" className="text-amber-700 bg-amber-50">
+                    <Badge
+                      variant="outline"
+                      className="text-amber-700 bg-amber-50"
+                    >
                       Muộn: {item.late}
                     </Badge>
-                    <Badge variant="outline" className="text-destructive bg-destructive/10">
+                    <Badge
+                      variant="outline"
+                      className="text-destructive bg-destructive/10"
+                    >
                       Vắng: {item.absent}
                     </Badge>
                     {item.unmarked > 0 && (

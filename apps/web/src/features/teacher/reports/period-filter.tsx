@@ -165,7 +165,10 @@ export function PeriodFilter({ value, onChange, disabled }: PeriodFilterProps) {
         {/* Active filter badge & reset button */}
         <div className="flex items-center gap-2 flex-wrap">
           {hasActiveFilter && (
-            <Badge variant="secondary" className="text-xs bg-primary/10 text-primary">
+            <Badge
+              variant="secondary"
+              className="text-xs bg-primary/10 text-primary"
+            >
               Đang lọc: {value.from ?? '...'} → {value.to ?? '...'}
             </Badge>
           )}
@@ -190,7 +193,10 @@ export function PeriodFilter({ value, onChange, disabled }: PeriodFilterProps) {
       {(mode === 'custom' || (!activePreset && hasActiveFilter)) && (
         <div className="pt-2 border-t border-border/50 flex flex-col sm:flex-row sm:items-end gap-3">
           <div className="space-y-1">
-            <Label htmlFor="report-filter-from" className="text-xs text-text-muted">
+            <Label
+              htmlFor="report-filter-from"
+              className="text-xs text-text-muted"
+            >
               Từ ngày (YYYY-MM-DD)
             </Label>
             <Input
@@ -207,7 +213,10 @@ export function PeriodFilter({ value, onChange, disabled }: PeriodFilterProps) {
           </div>
 
           <div className="space-y-1">
-            <Label htmlFor="report-filter-to" className="text-xs text-text-muted">
+            <Label
+              htmlFor="report-filter-to"
+              className="text-xs text-text-muted"
+            >
               Đến ngày (YYYY-MM-DD)
             </Label>
             <Input
@@ -245,7 +254,8 @@ export function PeriodFilter({ value, onChange, disabled }: PeriodFilterProps) {
       <div className="flex items-center gap-1.5 text-[11px] text-text-muted">
         <Info aria-hidden className="size-3 text-primary/80 shrink-0" />
         <span>
-          Khung thời gian báo cáo được chuẩn hóa theo giờ quốc tế UTC (tối đa 366 ngày). Sự kiện tương lai được loại trừ tại thời điểm truy vấn.
+          Khung thời gian báo cáo được chuẩn hóa theo giờ quốc tế UTC (tối đa
+          366 ngày). Sự kiện tương lai được loại trừ tại thời điểm truy vấn.
         </span>
       </div>
     </div>

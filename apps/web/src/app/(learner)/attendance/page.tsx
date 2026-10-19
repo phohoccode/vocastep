@@ -3,7 +3,8 @@ import { StudentAttendancePage } from '@/features/learner/attendance/student-att
 
 export const metadata: Metadata = {
   title: 'Điểm danh của tôi · VocaStep',
-  description: 'Theo dõi lịch sử hiện diện và điểm danh các buổi học trên VocaStep.',
+  description:
+    'Theo dõi lịch sử hiện diện và điểm danh các buổi học trên VocaStep.',
 };
 
 export default function StudentAttendanceRoute() {

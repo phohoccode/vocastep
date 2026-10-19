@@ -68,8 +68,7 @@ export const isAttendanceRecord: Guard<AttendanceRecord> = (
 
 export const isAttendanceStudentInfo: Guard<AttendanceStudentInfo> = (
   v,
-): v is AttendanceStudentInfo =>
-  record(v) && text(v.id) && text(v.displayName);
+): v is AttendanceStudentInfo => record(v) && text(v.id) && text(v.displayName);
 
 export const isAttendanceRosterItem: Guard<AttendanceRosterItem> = (
   v,

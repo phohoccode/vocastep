@@ -2,7 +2,8 @@ import { StudentClassroomsPage } from '@/features/classrooms/student-classrooms-
 
 export const metadata = {
   title: 'Lớp học của tôi · VocaStep',
-  description: 'Danh sách các lớp học bạn đã tham gia cùng giáo viên trên VocaStep.',
+  description:
+    'Danh sách các lớp học bạn đã tham gia cùng giáo viên trên VocaStep.',
 };
 
 export default function Page() {

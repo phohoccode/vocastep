@@ -17,6 +17,7 @@ import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import { loadR2SmokeEnvironment } from '../src/media/r2-smoke-environment';
 import { smokeSettings } from '../src/media/r2-smoke';
 import { validateEnvironment } from '../src/config/environment';
+import { prismaPreflightTarget } from '../src/config/prisma-command-policy';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { PasswordService } from '../src/auth/password.service';
 import { storageScope } from '../src/media/media.service';
@@ -478,7 +479,11 @@ async function prepare() {
   );
   const migration = spawnSync(process.execPath, [cli, 'migrate', 'deploy'], {
     cwd: apiRoot,
-    env: { ...process.env, DATABASE_URL: c.url.toString() },
+    env: {
+      ...process.env,
+      DATABASE_URL: c.url.toString(),
+      VOCASTEP_PRISMA_PREFLIGHT: prismaPreflightTarget(c.url),
+    },
     encoding: 'utf8',
     timeout: 60000,
     maxBuffer: 1024 * 1024,

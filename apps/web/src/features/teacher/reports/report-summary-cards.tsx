@@ -71,7 +71,8 @@ export function ReportSummaryCards({
                 {formatPercent(assignments.completionPercent)}
               </div>
               <p className="text-xs text-text-muted">
-                Tỷ lệ hoàn thành ({assignments.completed}/{assignments.recipients} lượt)
+                Tỷ lệ hoàn thành ({assignments.completed}/
+                {assignments.recipients} lượt)
               </p>
             </div>
           </div>
@@ -101,22 +102,35 @@ export function ReportSummaryCards({
                 {formatPercent(attendance.attendancePercent)}
               </div>
               <p className="text-xs text-text-muted">
-                Tính từ {attendance.sessions} buổi ({attendance.opportunities} lượt điểm danh)
+                Tính từ {attendance.sessions} buổi ({attendance.opportunities}{' '}
+                lượt điểm danh)
               </p>
             </div>
           </div>
           <div className="pt-3 border-t border-border/40 flex items-center gap-1.5 flex-wrap text-[10px]">
-            <Badge variant="outline" className="text-emerald-700 bg-emerald-50 border-emerald-200">
+            <Badge
+              variant="outline"
+              className="text-emerald-700 bg-emerald-50 border-emerald-200"
+            >
               Có mặt: {attendance.present}
             </Badge>
-            <Badge variant="outline" className="text-amber-700 bg-amber-50 border-amber-200">
+            <Badge
+              variant="outline"
+              className="text-amber-700 bg-amber-50 border-amber-200"
+            >
               Muộn: {attendance.late}
             </Badge>
-            <Badge variant="outline" className="text-destructive bg-destructive/5 border-destructive/20">
+            <Badge
+              variant="outline"
+              className="text-destructive bg-destructive/5 border-destructive/20"
+            >
               Vắng: {attendance.absent}
             </Badge>
             {attendance.unmarked > 0 && (
-              <Badge variant="secondary" className="text-text-muted text-[10px]">
+              <Badge
+                variant="secondary"
+                className="text-text-muted text-[10px]"
+              >
                 Chưa đánh dấu: {attendance.unmarked}
               </Badge>
             )}
@@ -145,7 +159,8 @@ export function ReportSummaryCards({
           </div>
           <div className="pt-3 border-t border-border/40 text-[11px] text-text-muted">
             <span>
-              Tổng điểm: {learning.totalScore ?? '—'} / {learning.maxScore ?? '—'} ({learning.scoredRuns} lượt chấm)
+              Tổng điểm: {learning.totalScore ?? '—'} /{' '}
+              {learning.maxScore ?? '—'} ({learning.scoredRuns} lượt chấm)
             </span>
           </div>
         </Card>
@@ -154,13 +169,18 @@ export function ReportSummaryCards({
       {/* Self-Study Unavailable Info Banner */}
       {selfStudy.availability === 'UNAVAILABLE' && (
         <div className="rounded-xl border border-border/60 bg-muted/30 p-3 text-xs text-text-muted flex items-start gap-2.5">
-          <HelpCircle aria-hidden className="size-4 text-text-muted/80 mt-0.5 shrink-0" />
+          <HelpCircle
+            aria-hidden
+            className="size-4 text-text-muted/80 mt-0.5 shrink-0"
+          />
           <div className="space-y-0.5">
             <span className="font-semibold text-foreground">
               Thông tin về hoạt động tự học (Self-Study):
             </span>
             <p>
-              Hoạt động tự học cá nhân của học viên ngoài bài tập được giao không thuộc phạm vi lớp học cụ thể, do đó không được tổng hợp vào báo cáo lớp học này.
+              Hoạt động tự học cá nhân của học viên ngoài bài tập được giao
+              không thuộc phạm vi lớp học cụ thể, do đó không được tổng hợp vào
+              báo cáo lớp học này.
             </p>
           </div>
         </div>
@@ -170,11 +190,10 @@ export function ReportSummaryCards({
       <div className="flex items-center justify-between flex-wrap gap-2 text-[11px] text-text-muted px-1">
         <span className="flex items-center gap-1.5">
           <Clock aria-hidden className="size-3 text-primary/70" />
-          Khung thời gian UTC: {formatDateTime(period.from)} → {formatDateTime(period.toExclusive)}
+          Khung thời gian UTC: {formatDateTime(period.from)} →{' '}
+          {formatDateTime(period.toExclusive)}
         </span>
-        <span>
-          Thời điểm chốt số liệu: {formatDateTime(period.asOf)} UTC
-        </span>
+        <span>Thời điểm chốt số liệu: {formatDateTime(period.asOf)} UTC</span>
       </div>
     </div>
   );

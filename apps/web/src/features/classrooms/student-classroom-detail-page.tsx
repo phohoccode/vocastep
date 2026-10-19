@@ -146,13 +146,16 @@ export function StudentClassroomDetailPage({
           </h1>
 
           <p className="text-sm text-text-muted leading-relaxed max-w-2xl">
-            {classroom.description || 'Chưa có thông tin giới thiệu chi tiết cho lớp học này.'}
+            {classroom.description ||
+              'Chưa có thông tin giới thiệu chi tiết cho lớp học này.'}
           </p>
         </div>
 
         {isArchived && (
           <div className="rounded-xl border border-border/80 bg-muted/40 p-4 text-xs text-text-muted leading-relaxed">
-            Lớp học này đã hoàn thành và được giáo viên chuyển sang trạng thái <strong>Lưu trữ</strong>. Bạn vẫn có thể tiếp tục học tập và ôn lại từ vựng cá nhân theo mục tiêu CEFR của lớp.
+            Lớp học này đã hoàn thành và được giáo viên chuyển sang trạng thái{' '}
+            <strong>Lưu trữ</strong>. Bạn vẫn có thể tiếp tục học tập và ôn lại
+            từ vựng cá nhân theo mục tiêu CEFR của lớp.
           </div>
         )}
 

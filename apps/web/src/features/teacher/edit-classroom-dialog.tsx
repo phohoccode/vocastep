@@ -3,7 +3,11 @@
 import { useState } from 'react';
 import { useAuth } from '@/components/auth-provider';
 import { api, ApiClientError } from '@/lib/api-client';
-import { CEFR_CODES, type CefrCode, type ClassroomTeacherView } from '@/lib/types';
+import {
+  CEFR_CODES,
+  type CefrCode,
+  type ClassroomTeacherView,
+} from '@/lib/types';
 import {
   Dialog,
   DialogContent,
@@ -91,7 +95,9 @@ export function EditClassroomDialog({
       onSuccess(res.data);
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setError(err.message || 'Không thể cập nhật lớp học. Vui lòng thử lại.');
+        setError(
+          err.message || 'Không thể cập nhật lớp học. Vui lòng thử lại.',
+        );
       } else {
         setError('Đã xảy ra lỗi kết nối. Vui lòng kiểm tra lại mạng.');
       }
@@ -124,7 +130,10 @@ export function EditClassroomDialog({
           )}
 
           <div className="space-y-2">
-            <Label htmlFor="edit-classroom-name" className="text-sm font-semibold">
+            <Label
+              htmlFor="edit-classroom-name"
+              className="text-sm font-semibold"
+            >
               Tên lớp học <span className="text-destructive">*</span>
             </Label>
             <Input
@@ -141,8 +150,12 @@ export function EditClassroomDialog({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="edit-classroom-desc" className="text-sm font-semibold">
-              Mô tả lớp học <span className="text-text-muted font-normal">(tùy chọn)</span>
+            <Label
+              htmlFor="edit-classroom-desc"
+              className="text-sm font-semibold"
+            >
+              Mô tả lớp học{' '}
+              <span className="text-text-muted font-normal">(tùy chọn)</span>
             </Label>
             <Textarea
               id="edit-classroom-desc"
@@ -158,8 +171,12 @@ export function EditClassroomDialog({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="edit-classroom-level" className="text-sm font-semibold">
-              Mục tiêu trình độ CEFR <span className="text-text-muted font-normal">(tùy chọn)</span>
+            <Label
+              htmlFor="edit-classroom-level"
+              className="text-sm font-semibold"
+            >
+              Mục tiêu trình độ CEFR{' '}
+              <span className="text-text-muted font-normal">(tùy chọn)</span>
             </Label>
             <NativeSelect
               id="edit-classroom-level"

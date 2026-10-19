@@ -5,7 +5,13 @@ import { useAuth } from '@/components/auth-provider';
 import { api, ApiClientError } from '@/lib/api-client';
 import { useResource } from '@/lib/use-resource';
 import type { ClassroomRosterMember } from '@/lib/types';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -45,7 +51,8 @@ export function RosterPanel({
   const [refreshKey, setRefreshKey] = useState(0);
 
   // Removal state
-  const [memberToRemove, setMemberToRemove] = useState<ClassroomRosterMember | null>(null);
+  const [memberToRemove, setMemberToRemove] =
+    useState<ClassroomRosterMember | null>(null);
   const [removing, setRemoving] = useState(false);
   const [removalError, setRemovalError] = useState<string | null>(null);
 
@@ -236,7 +243,9 @@ export function RosterPanel({
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() => setPage((p) => Math.min(meta.totalPages, p + 1))}
+                  onClick={() =>
+                    setPage((p) => Math.min(meta.totalPages, p + 1))
+                  }
                   disabled={page >= meta.totalPages || resource.loading}
                   className="h-8 gap-1"
                 >
@@ -275,9 +284,11 @@ export function RosterPanel({
           </DialogHeader>
 
           <div className="rounded-xl border border-border/80 bg-muted/30 p-3.5 text-xs text-text-muted leading-relaxed">
-            Thao tác này sẽ hủy tư cách thành viên của học viên trong lớp học này.
+            Thao tác này sẽ hủy tư cách thành viên của học viên trong lớp học
+            này.
             <strong className="block text-foreground mt-1">
-              Lưu ý: Toàn bộ tiến độ học tập, lịch sử luyện tập và từ vựng cá nhân của học viên trên VocaStep KHÔNG bị xóa.
+              Lưu ý: Toàn bộ tiến độ học tập, lịch sử luyện tập và từ vựng cá
+              nhân của học viên trên VocaStep KHÔNG bị xóa.
             </strong>
           </div>
 

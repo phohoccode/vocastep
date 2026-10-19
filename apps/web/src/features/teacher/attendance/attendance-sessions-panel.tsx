@@ -76,7 +76,8 @@ export function AttendanceSessionsPanel({
             </h2>
           </div>
           <p className="text-xs text-text-muted">
-            Quản lý các buổi họp mặt, lớp học trực tiếp và điểm danh hiện diện của học viên.
+            Quản lý các buổi họp mặt, lớp học trực tiếp và điểm danh hiện diện
+            của học viên.
           </p>
         </div>
 
@@ -137,13 +138,17 @@ export function AttendanceSessionsPanel({
         </div>
       ) : !resource.data || resource.data.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border/80 bg-muted/20 py-8 px-4 text-center space-y-2">
-          <CalendarDays aria-hidden className="size-8 mx-auto text-text-muted/60" />
+          <CalendarDays
+            aria-hidden
+            className="size-8 mx-auto text-text-muted/60"
+          />
           <h3 className="text-sm font-semibold text-foreground">
             Chưa có buổi điểm danh nào
           </h3>
           <p className="text-xs text-text-muted max-w-sm mx-auto">
             Lớp học này chưa có buổi điểm danh nào được tạo. Bấm nút{' '}
-            <strong>Tạo buổi điểm danh</strong> ở trên để bắt đầu ghi nhận hiện diện.
+            <strong>Tạo buổi điểm danh</strong> ở trên để bắt đầu ghi nhận hiện
+            diện.
           </p>
         </div>
       ) : (
@@ -165,7 +170,10 @@ export function AttendanceSessionsPanel({
                         Đang mở
                       </Badge>
                     ) : (
-                      <Badge variant="outline" className="text-text-muted gap-1 text-[11px]">
+                      <Badge
+                        variant="outline"
+                        className="text-text-muted gap-1 text-[11px]"
+                      >
                         <Lock aria-hidden className="size-3" />
                         Đã đóng
                       </Badge>
@@ -180,7 +188,12 @@ export function AttendanceSessionsPanel({
                 </div>
 
                 <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
-                  <Button asChild size="sm" variant={isOpen ? 'default' : 'outline'} className="gap-1 text-xs">
+                  <Button
+                    asChild
+                    size="sm"
+                    variant={isOpen ? 'default' : 'outline'}
+                    className="gap-1 text-xs"
+                  >
                     <Link href={`/teacher/attendance/${item.id}`}>
                       <span>{isOpen ? 'Vào điểm danh' : 'Xem chi tiết'}</span>
                       <ArrowRight aria-hidden className="size-3.5" />

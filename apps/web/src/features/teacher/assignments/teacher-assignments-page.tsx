@@ -150,7 +150,8 @@ export function TeacherAssignmentsPage() {
             </Badge>
           </div>
           <p className="text-sm text-text-muted">
-            Tạo bài tập từ vựng, giao cho lớp học hoặc từng học viên, thiết lập số lần làm bài và điểm đạt.
+            Tạo bài tập từ vựng, giao cho lớp học hoặc từng học viên, thiết lập
+            số lần làm bài và điểm đạt.
           </p>
         </div>
 
@@ -281,7 +282,10 @@ export function TeacherAssignmentsPage() {
       {resource.loading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3, 4, 5, 6].map((i) => (
-            <Card key={i} className="rounded-2xl border border-border/80 p-5 space-y-3">
+            <Card
+              key={i}
+              className="rounded-2xl border border-border/80 p-5 space-y-3"
+            >
               <div className="flex items-center justify-between">
                 <Skeleton className="h-5 w-20" />
                 <Skeleton className="h-5 w-16" />
@@ -303,17 +307,23 @@ export function TeacherAssignmentsPage() {
             <ClipboardList aria-hidden className="size-7" />
           </div>
           <h2 className="text-lg font-bold text-foreground">
-            {search.trim() || statusFilter !== 'ALL' || selectedClassroomId !== 'ALL'
+            {search.trim() ||
+            statusFilter !== 'ALL' ||
+            selectedClassroomId !== 'ALL'
               ? 'Không tìm thấy bài tập phù hợp'
               : 'Chưa có bài tập nào'}
           </h2>
           <p className="mt-1 text-sm text-text-muted max-w-md mx-auto">
-            {search.trim() || statusFilter !== 'ALL' || selectedClassroomId !== 'ALL'
+            {search.trim() ||
+            statusFilter !== 'ALL' ||
+            selectedClassroomId !== 'ALL'
               ? 'Hãy thử thay đổi điều kiện tìm kiếm hoặc chuyển sang bộ lọc khác.'
               : 'Tạo bài tập đầu tiên để giao nhiệm vụ học từ vựng cho học viên của bạn.'}
           </p>
           <div className="mt-6 flex justify-center">
-            {search.trim() || statusFilter !== 'ALL' || selectedClassroomId !== 'ALL' ? (
+            {search.trim() ||
+            statusFilter !== 'ALL' ||
+            selectedClassroomId !== 'ALL' ? (
               <Button
                 variant="outline"
                 onClick={() => {
@@ -416,8 +426,13 @@ export function TeacherAssignmentsPage() {
                   <div className="space-y-1.5 rounded-xl border border-border/50 bg-muted/20 p-3 text-xs">
                     {assignment.topic && (
                       <div className="flex items-center gap-2 text-foreground font-medium">
-                        <BookOpen aria-hidden className="size-3.5 text-primary shrink-0" />
-                        <span className="truncate">{assignment.topic.title}</span>
+                        <BookOpen
+                          aria-hidden
+                          className="size-3.5 text-primary shrink-0"
+                        />
+                        <span className="truncate">
+                          {assignment.topic.title}
+                        </span>
                       </div>
                     )}
 
@@ -435,7 +450,8 @@ export function TeacherAssignmentsPage() {
                         {classCount === 0 && studentCount === 0 && 'Chưa gán'}
                       </span>
                       <span>
-                        Tối đa {assignment.maxRuns} lần · Đạt {assignment.passPercent}%
+                        Tối đa {assignment.maxRuns} lần · Đạt{' '}
+                        {assignment.passPercent}%
                       </span>
                     </div>
                   </div>
@@ -452,7 +468,10 @@ export function TeacherAssignmentsPage() {
                     className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring rounded-md p-1"
                   >
                     <span>Chi tiết & Kết quả</span>
-                    <ArrowRight aria-hidden className="size-3.5 transition-transform group-hover:translate-x-0.5" />
+                    <ArrowRight
+                      aria-hidden
+                      className="size-3.5 transition-transform group-hover:translate-x-0.5"
+                    />
                   </Link>
                 </div>
               </Card>
@@ -465,8 +484,12 @@ export function TeacherAssignmentsPage() {
       {meta && meta.totalPages > 1 && (
         <div className="flex items-center justify-between border-t border-border/60 pt-4">
           <p className="text-xs text-text-muted">
-            Trang <span className="font-semibold text-foreground">{meta.page}</span> /{' '}
-            <span className="font-semibold text-foreground">{meta.totalPages}</span> ({meta.total} bài tập)
+            Trang{' '}
+            <span className="font-semibold text-foreground">{meta.page}</span> /{' '}
+            <span className="font-semibold text-foreground">
+              {meta.totalPages}
+            </span>{' '}
+            ({meta.total} bài tập)
           </p>
           <div className="flex items-center gap-2">
             <Button

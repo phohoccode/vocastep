@@ -103,7 +103,10 @@ export function StudentClassroomsPage() {
       {resource.loading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3].map((i) => (
-            <Card key={i} className="rounded-2xl border border-border/80 p-5 space-y-3">
+            <Card
+              key={i}
+              className="rounded-2xl border border-border/80 p-5 space-y-3"
+            >
               <Skeleton className="h-5 w-24" />
               <Skeleton className="h-6 w-3/4" />
               <Skeleton className="h-4 w-full" />
@@ -124,7 +127,8 @@ export function StudentClassroomsPage() {
             Bạn chưa tham gia lớp học nào
           </h2>
           <p className="mt-1.5 max-w-md text-sm text-text-muted leading-relaxed">
-            Nếu giáo viên của bạn đã cung cấp mã tham gia lớp học (32 ký tự), hãy bấm nút bên dưới để tham gia ngay.
+            Nếu giáo viên của bạn đã cung cấp mã tham gia lớp học (32 ký tự),
+            hãy bấm nút bên dưới để tham gia ngay.
           </p>
           <Button
             type="button"
@@ -170,7 +174,8 @@ export function StudentClassroomsPage() {
                     {m.classroom.name}
                   </h3>
                   <p className="text-xs text-text-muted line-clamp-2 min-h-[2rem]">
-                    {m.classroom.description || 'Lớp học không có mô tả chi tiết.'}
+                    {m.classroom.description ||
+                      'Lớp học không có mô tả chi tiết.'}
                   </p>
                 </div>
               </div>

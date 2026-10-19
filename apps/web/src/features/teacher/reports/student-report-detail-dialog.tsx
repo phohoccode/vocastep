@@ -76,11 +76,13 @@ export function StudentReportDetailDialog({
               <User aria-hidden className="size-4" />
             </span>
             <DialogTitle className="text-lg font-bold">
-              Báo cáo tiến độ: {studentName ?? report?.student.displayName ?? 'Học viên'}
+              Báo cáo tiến độ:{' '}
+              {studentName ?? report?.student.displayName ?? 'Học viên'}
             </DialogTitle>
           </div>
           <DialogDescription className="text-xs text-text-muted">
-            Chi tiết kết quả học tập, bài tập được giao và chuyên cần trong kỳ báo cáo.
+            Chi tiết kết quả học tập, bài tập được giao và chuyên cần trong kỳ
+            báo cáo.
           </DialogDescription>
         </DialogHeader>
 
@@ -122,7 +124,8 @@ export function StudentReportDetailDialog({
                   Bài tập được giao
                 </span>
                 <Badge variant="secondary" className="text-xs">
-                  Hoàn thành: {formatPercent(report.assignments.completionPercent)}
+                  Hoàn thành:{' '}
+                  {formatPercent(report.assignments.completionPercent)}
                 </Badge>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
@@ -157,11 +160,15 @@ export function StudentReportDetailDialog({
             <Card className="p-4 rounded-xl border border-border/80 bg-surface space-y-3">
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-2 text-xs font-bold text-foreground">
-                  <CalendarCheck aria-hidden className="size-4 text-emerald-600" />
+                  <CalendarCheck
+                    aria-hidden
+                    className="size-4 text-emerald-600"
+                  />
                   Chuyên cần & Điểm danh
                 </span>
                 <Badge variant="secondary" className="text-xs">
-                  Hiện diện: {formatPercent(report.attendance.attendancePercent)}
+                  Hiện diện:{' '}
+                  {formatPercent(report.attendance.attendancePercent)}
                 </Badge>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center text-xs">
@@ -169,7 +176,9 @@ export function StudentReportDetailDialog({
                   <div className="font-bold text-foreground">
                     {report.attendance.opportunities}
                   </div>
-                  <div className="text-[11px] text-text-muted">Buổi áp dụng</div>
+                  <div className="text-[11px] text-text-muted">
+                    Buổi áp dụng
+                  </div>
                 </div>
                 <div className="p-2 rounded-lg bg-emerald-50 text-emerald-800">
                   <div className="font-bold">{report.attendance.present}</div>
@@ -194,7 +203,10 @@ export function StudentReportDetailDialog({
             <Card className="p-4 rounded-xl border border-border/80 bg-surface space-y-3">
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-2 text-xs font-bold text-foreground">
-                  <GraduationCap aria-hidden className="size-4 text-indigo-600" />
+                  <GraduationCap
+                    aria-hidden
+                    className="size-4 text-indigo-600"
+                  />
                   Kết quả luyện tập từ vựng
                 </span>
                 <Badge variant="secondary" className="text-xs">
@@ -204,19 +216,25 @@ export function StudentReportDetailDialog({
               <div className="grid grid-cols-3 gap-2 text-center text-xs">
                 <div className="p-2 rounded-lg bg-muted/40">
                   <div className="font-bold text-foreground">
-                    {report.learning.completedRuns}/{report.learning.startedRuns}
+                    {report.learning.completedRuns}/
+                    {report.learning.startedRuns}
                   </div>
-                  <div className="text-[11px] text-text-muted">Lượt hoàn thành</div>
+                  <div className="text-[11px] text-text-muted">
+                    Lượt hoàn thành
+                  </div>
                 </div>
                 <div className="p-2 rounded-lg bg-muted/40">
                   <div className="font-bold text-foreground">
                     {report.learning.scoredRuns}
                   </div>
-                  <div className="text-[11px] text-text-muted">Lượt chấm điểm</div>
+                  <div className="text-[11px] text-text-muted">
+                    Lượt chấm điểm
+                  </div>
                 </div>
                 <div className="p-2 rounded-lg bg-muted/40">
                   <div className="font-bold text-foreground">
-                    {report.learning.totalScore ?? '—'} / {report.learning.maxScore ?? '—'}
+                    {report.learning.totalScore ?? '—'} /{' '}
+                    {report.learning.maxScore ?? '—'}
                   </div>
                   <div className="text-[11px] text-text-muted">Tổng điểm</div>
                 </div>

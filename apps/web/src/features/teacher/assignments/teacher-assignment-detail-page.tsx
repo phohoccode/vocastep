@@ -5,9 +5,7 @@ import Link from 'next/link';
 import { useAuth } from '@/components/auth-provider';
 import { api, ApiClientError } from '@/lib/api-client';
 import { useResource } from '@/lib/use-resource';
-import type {
-  TeacherAssignmentView,
-} from '@/lib/types';
+import type { TeacherAssignmentView } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -50,7 +48,8 @@ export function TeacherAssignmentDetailPage({
 }: TeacherAssignmentDetailPageProps) {
   const { session } = useAuth();
   const [refreshKey, setRefreshKey] = useState(0);
-  const [localAssignment, setLocalAssignment] = useState<TeacherAssignmentView | null>(null);
+  const [localAssignment, setLocalAssignment] =
+    useState<TeacherAssignmentView | null>(null);
   const [now] = useState(() => Date.now());
 
   // Edit dialog state
@@ -216,9 +215,15 @@ export function TeacherAssignmentDetailPage({
 
   // Calculate summary counts
   const totalAssigned = results.length;
-  const completedCount = results.filter((r) => r.progress.state === 'COMPLETED').length;
-  const inProgressCount = results.filter((r) => r.progress.state === 'IN_PROGRESS').length;
-  const notStartedCount = results.filter((r) => r.progress.state === 'AVAILABLE').length;
+  const completedCount = results.filter(
+    (r) => r.progress.state === 'COMPLETED',
+  ).length;
+  const inProgressCount = results.filter(
+    (r) => r.progress.state === 'IN_PROGRESS',
+  ).length;
+  const notStartedCount = results.filter(
+    (r) => r.progress.state === 'AVAILABLE',
+  ).length;
   const passedCount = results.filter((r) => r.progress.passed === true).length;
 
   return (
@@ -275,7 +280,10 @@ export function TeacherAssignmentDetailPage({
               )}
 
               {assignment.targetCefrLevel && (
-                <Badge variant="secondary" className="font-mono text-xs font-bold">
+                <Badge
+                  variant="secondary"
+                  className="font-mono text-xs font-bold"
+                >
                   CEFR {assignment.targetCefrLevel}
                 </Badge>
               )}
@@ -361,25 +369,35 @@ export function TeacherAssignmentDetailPage({
               <Calendar aria-hidden className="size-3.5" />
               Hạn hoàn thành
             </span>
-            <p className={`text-sm font-semibold ${overdue ? 'text-destructive' : 'text-foreground'}`}>
+            <p
+              className={`text-sm font-semibold ${overdue ? 'text-destructive' : 'text-foreground'}`}
+            >
               {formatDate(assignment.dueAt)}
             </p>
             <p className="text-[11px] text-text-muted">
-              {overdue ? 'Học viên không thể nộp bài trễ' : 'Đang trong thời hạn làm bài'}
+              {overdue
+                ? 'Học viên không thể nộp bài trễ'
+                : 'Đang trong thời hạn làm bài'}
             </p>
           </div>
 
           {/* Criteria */}
           <div className="space-y-1 rounded-xl border border-border/50 bg-muted/20 p-3">
             <span className="text-text-muted font-medium flex items-center gap-1.5">
-              <ClipboardCheck aria-hidden className="size-3.5 text-emerald-600" />
+              <ClipboardCheck
+                aria-hidden
+                className="size-3.5 text-emerald-600"
+              />
               Quy định làm bài
             </span>
             <p className="text-sm font-semibold text-foreground">
               Tối đa {assignment.maxRuns} lượt làm
             </p>
             <p className="text-[11px] text-text-muted">
-              Điểm đạt yêu cầu: <span className="font-semibold text-foreground">{assignment.passPercent}%</span>
+              Điểm đạt yêu cầu:{' '}
+              <span className="font-semibold text-foreground">
+                {assignment.passPercent}%
+              </span>
             </p>
           </div>
 
@@ -390,11 +408,15 @@ export function TeacherAssignmentDetailPage({
               Đối tượng giao bài
             </span>
             <p className="text-sm font-semibold text-foreground">
-              {assignment.classroomTargets?.length ?? 0} lớp học · {assignment.studentTargets?.length ?? 0} học viên
+              {assignment.classroomTargets?.length ?? 0} lớp học ·{' '}
+              {assignment.studentTargets?.length ?? 0} học viên
             </p>
             <p className="text-[11px] text-text-muted truncate">
-              {assignment.classroomTargets && assignment.classroomTargets.length > 0
-                ? assignment.classroomTargets.map((c) => c.classroom.name).join(', ')
+              {assignment.classroomTargets &&
+              assignment.classroomTargets.length > 0
+                ? assignment.classroomTargets
+                    .map((c) => c.classroom.name)
+                    .join(', ')
                 : 'Chỉ giao trực tiếp cho học viên'}
             </p>
           </div>
@@ -412,7 +434,8 @@ export function TeacherAssignmentDetailPage({
               </Badge>
             </h2>
             <p className="text-xs text-text-muted">
-              Theo dõi số lượt làm bài, trạng thái hoàn thành và điểm số cao nhất của từng học viên.
+              Theo dõi số lượt làm bài, trạng thái hoàn thành và điểm số cao
+              nhất của từng học viên.
             </p>
           </div>
 
@@ -436,19 +459,27 @@ export function TeacherAssignmentDetailPage({
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Card className="rounded-xl border border-border/60 bg-surface p-3.5 text-center shadow-2xs">
               <span className="text-xs text-text-muted">Hoàn thành</span>
-              <p className="text-xl font-extrabold text-emerald-600">{completedCount}</p>
+              <p className="text-xl font-extrabold text-emerald-600">
+                {completedCount}
+              </p>
             </Card>
             <Card className="rounded-xl border border-border/60 bg-surface p-3.5 text-center shadow-2xs">
               <span className="text-xs text-text-muted">Đang làm dở</span>
-              <p className="text-xl font-extrabold text-amber-600">{inProgressCount}</p>
+              <p className="text-xl font-extrabold text-amber-600">
+                {inProgressCount}
+              </p>
             </Card>
             <Card className="rounded-xl border border-border/60 bg-surface p-3.5 text-center shadow-2xs">
               <span className="text-xs text-text-muted">Chưa bắt đầu</span>
-              <p className="text-xl font-extrabold text-text-muted">{notStartedCount}</p>
+              <p className="text-xl font-extrabold text-text-muted">
+                {notStartedCount}
+              </p>
             </Card>
             <Card className="rounded-xl border border-border/60 bg-surface p-3.5 text-center shadow-2xs">
               <span className="text-xs text-text-muted">Đã đạt tiêu chuẩn</span>
-              <p className="text-xl font-extrabold text-primary">{passedCount}</p>
+              <p className="text-xl font-extrabold text-primary">
+                {passedCount}
+              </p>
             </Card>
           </div>
         )}
@@ -465,7 +496,10 @@ export function TeacherAssignmentDetailPage({
         {resultsResource.loading ? (
           <Card className="rounded-2xl border border-border/80 p-5 space-y-3">
             {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="flex items-center justify-between py-2 border-b border-border/40">
+              <div
+                key={i}
+                className="flex items-center justify-between py-2 border-b border-border/40"
+              >
                 <Skeleton className="h-5 w-40" />
                 <Skeleton className="h-5 w-24" />
                 <Skeleton className="h-5 w-20" />
@@ -499,19 +533,34 @@ export function TeacherAssignmentDetailPage({
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="border-b border-border/60 bg-muted/30 text-text-muted font-semibold">
-                    <th scope="col" className="px-5 py-3">Học viên</th>
-                    <th scope="col" className="px-5 py-3">Trạng thái</th>
-                    <th scope="col" className="px-5 py-3">Lượt làm bài</th>
-                    <th scope="col" className="px-5 py-3">Điểm cao nhất</th>
-                    <th scope="col" className="px-5 py-3">Kết quả</th>
-                    <th scope="col" className="px-5 py-3">Hoàn thành lúc</th>
+                    <th scope="col" className="px-5 py-3">
+                      Học viên
+                    </th>
+                    <th scope="col" className="px-5 py-3">
+                      Trạng thái
+                    </th>
+                    <th scope="col" className="px-5 py-3">
+                      Lượt làm bài
+                    </th>
+                    <th scope="col" className="px-5 py-3">
+                      Điểm cao nhất
+                    </th>
+                    <th scope="col" className="px-5 py-3">
+                      Kết quả
+                    </th>
+                    <th scope="col" className="px-5 py-3">
+                      Hoàn thành lúc
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/40">
                   {filteredResults.map((item) => {
                     const p = item.progress;
                     return (
-                      <tr key={item.student.id} className="hover:bg-muted/15 transition-colors">
+                      <tr
+                        key={item.student.id}
+                        className="hover:bg-muted/15 transition-colors"
+                      >
                         <td className="px-5 py-3.5 font-semibold text-foreground">
                           {item.student.displayName}
                         </td>
@@ -588,7 +637,9 @@ export function TeacherAssignmentDetailPage({
                 return (
                   <div key={item.student.id} className="p-4 space-y-2 text-xs">
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-foreground">{item.student.displayName}</span>
+                      <span className="font-bold text-foreground">
+                        {item.student.displayName}
+                      </span>
                       {p.state === 'COMPLETED' ? (
                         <Badge
                           variant="outline"
@@ -604,23 +655,32 @@ export function TeacherAssignmentDetailPage({
                           Đang làm
                         </Badge>
                       ) : (
-                        <Badge variant="outline" className="text-muted-foreground text-[11px]">
+                        <Badge
+                          variant="outline"
+                          className="text-muted-foreground text-[11px]"
+                        >
                           Chưa làm
                         </Badge>
                       )}
                     </div>
                     <div className="flex items-center justify-between text-text-muted">
-                      <span>Lượt: {p.runsStarted} / {assignment.maxRuns}</span>
+                      <span>
+                        Lượt: {p.runsStarted} / {assignment.maxRuns}
+                      </span>
                       <span>
                         Điểm:{' '}
                         <span className="font-bold text-foreground">
                           {p.percent != null ? `${p.percent}%` : '—'}
                         </span>
                         {p.passed === true && (
-                          <span className="ml-1 text-emerald-600 font-semibold">(Đạt)</span>
+                          <span className="ml-1 text-emerald-600 font-semibold">
+                            (Đạt)
+                          </span>
                         )}
                         {p.passed === false && (
-                          <span className="ml-1 text-destructive font-semibold">(Chưa đạt)</span>
+                          <span className="ml-1 text-destructive font-semibold">
+                            (Chưa đạt)
+                          </span>
                         )}
                       </span>
                     </div>
@@ -640,8 +700,14 @@ export function TeacherAssignmentDetailPage({
         {resultsMeta && resultsMeta.totalPages > 1 && (
           <div className="flex items-center justify-between border-t border-border/60 pt-4">
             <p className="text-xs text-text-muted">
-              Trang <span className="font-semibold text-foreground">{resultsMeta.page}</span> /{' '}
-              <span className="font-semibold text-foreground">{resultsMeta.totalPages}</span>
+              Trang{' '}
+              <span className="font-semibold text-foreground">
+                {resultsMeta.page}
+              </span>{' '}
+              /{' '}
+              <span className="font-semibold text-foreground">
+                {resultsMeta.totalPages}
+              </span>
             </p>
             <div className="flex items-center gap-2">
               <Button
@@ -657,7 +723,9 @@ export function TeacherAssignmentDetailPage({
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => setResultsPage((p) => Math.min(resultsMeta.totalPages, p + 1))}
+                onClick={() =>
+                  setResultsPage((p) => Math.min(resultsMeta.totalPages, p + 1))
+                }
                 disabled={resultsMeta.page >= resultsMeta.totalPages}
                 className="gap-1 h-8 px-2.5 text-xs"
               >
@@ -692,23 +760,27 @@ export function TeacherAssignmentDetailPage({
             </DialogTitle>
             <DialogDescription className="text-xs leading-relaxed text-text-muted">
               Giao bài tập sẽ kích hoạt bài tập và chuyển trạng thái sang{' '}
-              <strong className="text-foreground">ĐÃ GIAO</strong>. Học viên trong các lớp được chọn
-              sẽ nhìn thấy bài tập trong mục Bài tập được giao và có thể bắt đầu làm bài.
+              <strong className="text-foreground">ĐÃ GIAO</strong>. Học viên
+              trong các lớp được chọn sẽ nhìn thấy bài tập trong mục Bài tập
+              được giao và có thể bắt đầu làm bài.
             </DialogDescription>
           </DialogHeader>
 
           {actionError && (
             <Alert variant="destructive" className="py-2.5">
               <AlertCircle className="size-4" />
-              <AlertDescription className="text-xs">{actionError}</AlertDescription>
+              <AlertDescription className="text-xs">
+                {actionError}
+              </AlertDescription>
             </Alert>
           )}
 
           <div className="rounded-xl border border-amber-500/20 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200">
             <p className="font-semibold mb-1">Lưu ý quan trọng:</p>
             <p>
-              Sau khi giao bài tập thành công, cấu hình bài tập (chủ đề, hạn nộp, tiêu chí đạt) sẽ được
-              khóa cố định để đảm bảo tính công bằng và toàn vẹn kết quả của học viên.
+              Sau khi giao bài tập thành công, cấu hình bài tập (chủ đề, hạn
+              nộp, tiêu chí đạt) sẽ được khóa cố định để đảm bảo tính công bằng
+              và toàn vẹn kết quả của học viên.
             </p>
           </div>
 
@@ -742,15 +814,18 @@ export function TeacherAssignmentDetailPage({
               <span>Xác nhận lưu trữ bài tập</span>
             </DialogTitle>
             <DialogDescription className="text-xs leading-relaxed text-text-muted">
-              Lưu trữ bài tập sẽ ngăn học viên bắt đầu lượt làm bài mới. Toàn bộ lịch sử và kết quả bài làm
-              của học viên trước đây vẫn được lưu trữ và hiển thị đầy đủ cho bạn xem lại.
+              Lưu trữ bài tập sẽ ngăn học viên bắt đầu lượt làm bài mới. Toàn bộ
+              lịch sử và kết quả bài làm của học viên trước đây vẫn được lưu trữ
+              và hiển thị đầy đủ cho bạn xem lại.
             </DialogDescription>
           </DialogHeader>
 
           {actionError && (
             <Alert variant="destructive" className="py-2.5">
               <AlertCircle className="size-4" />
-              <AlertDescription className="text-xs">{actionError}</AlertDescription>
+              <AlertDescription className="text-xs">
+                {actionError}
+              </AlertDescription>
             </Alert>
           )}
 

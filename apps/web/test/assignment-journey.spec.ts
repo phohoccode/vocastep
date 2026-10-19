@@ -26,7 +26,12 @@ const SAMPLE_TOPIC: Topic = {
   slug: 'family-and-home',
   title: 'Gia đình & Mái ấm',
   description: 'Từ vựng chủ đề gia đình',
-  level: { code: 'A2', label: 'A2', sortOrder: 3, description: 'Pre-intermediate' },
+  level: {
+    code: 'A2',
+    label: 'A2',
+    sortOrder: 3,
+    description: 'Pre-intermediate',
+  },
   publishedAt: '2026-01-01T00:00:00.000Z',
   cover: null,
 };
@@ -231,7 +236,12 @@ test.describe('Teacher Assignment Management Journey (Mocked API)', () => {
       const url = route.request().url();
       if (url.includes('status=DRAFT')) {
         return route.fulfill({
-          json: envelope([draftAsg], { page: 1, limit: 12, total: 1, totalPages: 1 }),
+          json: envelope([draftAsg], {
+            page: 1,
+            limit: 12,
+            total: 1,
+            totalPages: 1,
+          }),
         });
       }
       return route.fulfill({
@@ -247,13 +257,19 @@ test.describe('Teacher Assignment Management Journey (Mocked API)', () => {
     await page.goto('/teacher/assignments');
 
     // Header check
-    await expect(page.getByRole('heading', { name: 'Quản lý Bài tập' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Tạo bài tập mới' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Quản lý Bài tập' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Tạo bài tập mới' }),
+    ).toBeVisible();
 
     // Published card content
     await expect(page.getByText('Bài tập Từ vựng Gia đình A2')).toBeVisible();
     await expect(page.getByText('Đã giao').first()).toBeVisible();
-    await expect(page.getByText('Tối đa 3 lần · Đạt 75%').first()).toBeVisible();
+    await expect(
+      page.getByText('Tối đa 3 lần · Đạt 75%').first(),
+    ).toBeVisible();
 
     // Switch to Draft tab
     await page.getByRole('tab', { name: /Bản nháp/ }).click();
@@ -287,11 +303,15 @@ test.describe('Teacher Assignment Management Journey (Mocked API)', () => {
     // Click CTA to open create dialog
     await page.getByRole('button', { name: 'Tạo bài tập mới' }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Tạo bài tập mới' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Tạo bài tập mới' }),
+    ).toBeVisible();
 
     // Fill form
     await page.getByLabel(/Tiêu đề bài tập/).fill('Bài tập Kiểm tra Tuần 1');
-    await page.getByLabel(/Hướng dẫn làm bài/).fill('Các em hoàn thành trước Chủ nhật');
+    await page
+      .getByLabel(/Hướng dẫn làm bài/)
+      .fill('Các em hoàn thành trước Chủ nhật');
 
     // Set future due date (2027)
     await page.getByLabel(/Hạn nộp bài/).fill('2027-12-31T23:59');
@@ -317,40 +337,58 @@ test.describe('Teacher Assignment Management Journey (Mocked API)', () => {
       }),
     );
 
-    await page.route('**/api/v1/teacher/assignments/asg-draft-2/results?*', (route) =>
-      route.fulfill({
-        json: envelope(SAMPLE_RESULTS, { page: 1, limit: 20, total: 2, totalPages: 1 }),
-      }),
+    await page.route(
+      '**/api/v1/teacher/assignments/asg-draft-2/results?*',
+      (route) =>
+        route.fulfill({
+          json: envelope(SAMPLE_RESULTS, {
+            page: 1,
+            limit: 20,
+            total: 2,
+            totalPages: 1,
+          }),
+        }),
     );
 
     let publishCalled = false;
-    await page.route('**/api/v1/teacher/assignments/asg-draft-2/publish', (route) => {
-      publishCalled = true;
-      return route.fulfill({
-        json: envelope({
-          ...draftAsg,
-          status: 'PUBLISHED',
-          publishedAt: '2026-10-19T10:00:00.000Z',
-        }),
-      });
-    });
+    await page.route(
+      '**/api/v1/teacher/assignments/asg-draft-2/publish',
+      (route) => {
+        publishCalled = true;
+        return route.fulfill({
+          json: envelope({
+            ...draftAsg,
+            status: 'PUBLISHED',
+            publishedAt: '2026-10-19T10:00:00.000Z',
+          }),
+        });
+      },
+    );
 
     await page.goto('/teacher/assignments/asg-draft-2');
 
     // Verify detail page elements
-    await expect(page.getByRole('heading', { name: 'Bản nháp Ôn tập Động từ' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Bản nháp Ôn tập Động từ' }),
+    ).toBeVisible();
     await expect(page.getByText('Bản nháp').first()).toBeVisible();
 
     // Student results section
     await expect(page.getByText('Tiến độ và Kết quả học viên')).toBeVisible();
-    await expect(page.getByRole('cell', { name: 'Nguyễn Văn An' })).toBeVisible();
+    await expect(
+      page.getByRole('cell', { name: 'Nguyễn Văn An' }),
+    ).toBeVisible();
     await expect(page.getByRole('cell', { name: /96%/ })).toBeVisible();
     await expect(page.getByText('ĐẠT').first()).toBeVisible();
-    await expect(page.getByRole('cell', { name: 'Trần Thị Bình' })).toBeVisible();
+    await expect(
+      page.getByRole('cell', { name: 'Trần Thị Bình' }),
+    ).toBeVisible();
 
     // Publish action modal
     await page.getByRole('button', { name: 'Giao bài tập' }).click();
-    await expect(page.getByRole('heading', { name: 'Xác nhận giao bài tập' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Xác nhận giao bài tập' }),
+    ).toBeVisible();
     await page.getByRole('button', { name: 'Xác nhận giao bài' }).click();
 
     expect(publishCalled).toBe(true);
@@ -380,18 +418,23 @@ test.describe('Learner Assigned Work Journey (Mocked API)', () => {
     const mockSession = sessionFixture();
     let startCalled = false;
 
-    await page.route('**/api/v1/learner/assignments/asg-test-1/start', (route) => {
-      startCalled = true;
-      return route.fulfill({
-        status: 201,
-        json: envelope(mockSession),
-      });
-    });
+    await page.route(
+      '**/api/v1/learner/assignments/asg-test-1/start',
+      (route) => {
+        startCalled = true;
+        return route.fulfill({
+          status: 201,
+          json: envelope(mockSession),
+        });
+      },
+    );
 
     await page.goto('/assignments');
 
     // Header and cards
-    await expect(page.getByRole('heading', { name: 'Bài tập được giao' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Bài tập được giao' }),
+    ).toBeVisible();
     await expect(page.getByText('Bài tập Từ vựng Gia đình A2')).toBeVisible();
     await expect(page.getByText('Chưa làm').first()).toBeVisible();
 
@@ -436,20 +479,25 @@ test.describe('Learner Assigned Work Journey (Mocked API)', () => {
     const mockSession = sessionFixture();
     let retryCalled = false;
 
-    await page.route('**/api/v1/learner/assignments/asg-test-1/start', (route) => {
-      const body = route.request().postDataJSON();
-      if (body?.retry === true) {
-        retryCalled = true;
-      }
-      return route.fulfill({
-        status: 201,
-        json: envelope(mockSession),
-      });
-    });
+    await page.route(
+      '**/api/v1/learner/assignments/asg-test-1/start',
+      (route) => {
+        const body = route.request().postDataJSON();
+        if (body?.retry === true) {
+          retryCalled = true;
+        }
+        return route.fulfill({
+          status: 201,
+          json: envelope(mockSession),
+        });
+      },
+    );
 
     await page.goto('/assignments/asg-test-1');
 
-    await expect(page.getByRole('heading', { name: 'Bài tập Từ vựng Gia đình A2' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Bài tập Từ vựng Gia đình A2' }),
+    ).toBeVisible();
     await expect(page.getByText('ĐÃ ĐẠT TIÊU CHUẨN').first()).toBeVisible();
     await expect(page.getByText('80%')).toBeVisible();
 

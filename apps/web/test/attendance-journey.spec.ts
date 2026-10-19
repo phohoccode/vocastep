@@ -187,9 +187,7 @@ test.describe('Teacher Attendance Management Flows (Mocked)', () => {
     await expect(
       page.getByRole('heading', { name: 'Buổi điểm danh lớp học' }),
     ).toBeVisible();
-    await expect(
-      page.getByText('Buổi học từ vựng sáng thứ Hai'),
-    ).toBeVisible();
+    await expect(page.getByText('Buổi học từ vựng sáng thứ Hai')).toBeVisible();
     await expect(page.getByText('Đang mở')).toBeVisible();
 
     // Click "Vào điểm danh"
@@ -231,7 +229,12 @@ test.describe('Teacher Attendance Management Flows (Mocked)', () => {
             success: true,
             message: 'OK',
             data: sessionList,
-            meta: { page: 1, limit: 20, total: sessionList.length, totalPages: 1 },
+            meta: {
+              page: 1,
+              limit: 20,
+              total: sessionList.length,
+              totalPages: 1,
+            },
           },
         }),
     );
@@ -242,7 +245,10 @@ test.describe('Teacher Attendance Management Flows (Mocked)', () => {
       '**/api/v1/classrooms/cls-1/attendance-sessions',
       async (route) => {
         if (route.request().method() === 'POST') {
-          const body = (await route.request().postDataJSON()) as Record<string, string>;
+          const body = (await route.request().postDataJSON()) as Record<
+            string,
+            string
+          >;
           createdTitle = body.title;
           createdStartsAt = body.startsAt;
           const newSession: AttendanceSession = {
@@ -257,7 +263,10 @@ test.describe('Teacher Attendance Management Flows (Mocked)', () => {
             updatedAt: '2026-10-19T10:00:00.000Z',
           };
           sessionList = [
-            { ...newSession, classroom: { id: 'cls-1', name: 'Lớp 10A1 Chuyên Anh' } },
+            {
+              ...newSession,
+              classroom: { id: 'cls-1', name: 'Lớp 10A1 Chuyên Anh' },
+            },
             ...sessionList,
           ];
           await route.fulfill({
@@ -281,10 +290,15 @@ test.describe('Teacher Attendance Management Flows (Mocked)', () => {
     ).toBeVisible();
 
     // Fill in title
-    await page.getByLabel('Tiêu đề buổi học / điểm danh').fill('Buổi thảo luận bài tập B1');
+    await page
+      .getByLabel('Tiêu đề buổi học / điểm danh')
+      .fill('Buổi thảo luận bài tập B1');
 
     // Submit form
-    await page.getByRole('button', { name: 'Tạo buổi điểm danh' }).last().click();
+    await page
+      .getByRole('button', { name: 'Tạo buổi điểm danh' })
+      .last()
+      .click();
 
     // Check payload
     expect(createdTitle).toBe('Buổi thảo luận bài tập B1');
@@ -309,7 +323,10 @@ test.describe('Teacher Attendance Management Flows (Mocked)', () => {
     await page.route(
       '**/api/v1/attendance-sessions/att-sess-1/records/stu-2',
       async (route) => {
-        const body = (await route.request().postDataJSON()) as Record<string, string>;
+        const body = (await route.request().postDataJSON()) as Record<
+          string,
+          string
+        >;
         markedStatus = body.status;
         currentDetail = {
           ...currentDetail,
@@ -411,9 +428,7 @@ test.describe('Teacher Attendance Management Flows (Mocked)', () => {
     await expect(
       page.getByRole('heading', { name: 'Đóng buổi điểm danh' }),
     ).toBeVisible();
-    await expect(
-      page.getByText('chỉ đọc (read-only) vĩnh viễn'),
-    ).toBeVisible();
+    await expect(page.getByText('chỉ đọc (read-only) vĩnh viễn')).toBeVisible();
     await expect(
       page.getByText('chưa điểm danh sẽ được giữ nguyên'),
     ).toBeVisible();
@@ -424,7 +439,9 @@ test.describe('Teacher Attendance Management Flows (Mocked)', () => {
       .click();
 
     // Verify status updated to read-only
-    await expect(page.getByText('Chế độ chỉ đọc', { exact: true }).first()).toBeVisible();
+    await expect(
+      page.getByText('Chế độ chỉ đọc', { exact: true }).first(),
+    ).toBeVisible();
   });
 });
 
@@ -454,9 +471,7 @@ test.describe('Learner Attendance Flows (Mocked)', () => {
     ).toBeVisible();
 
     // Verify history card
-    await expect(
-      page.getByText('Buổi học từ vựng sáng thứ Hai'),
-    ).toBeVisible();
+    await expect(page.getByText('Buổi học từ vựng sáng thứ Hai')).toBeVisible();
     await expect(page.getByText('Lớp: Lớp 10A1 Chuyên Anh')).toBeVisible();
     await expect(page.getByText('Có mặt')).toBeVisible();
     await expect(
@@ -473,9 +488,7 @@ test.describe('Learner Attendance Flows (Mocked)', () => {
     await page.goto('/teacher/attendance');
 
     // Verify 403 Forbidden
-    await expect(
-      page.getByText('403 — Không có quyền truy cập'),
-    ).toBeVisible();
+    await expect(page.getByText('403 — Không có quyền truy cập')).toBeVisible();
   });
 });
 

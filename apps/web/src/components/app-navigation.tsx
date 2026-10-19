@@ -98,8 +98,16 @@ export function AppNavigation({
       : effectiveRole === 'TEACHER'
         ? [
             { href: '/teacher/classrooms', label: 'Lớp học', icon: Users },
-            { href: '/teacher/assignments', label: 'Bài tập', icon: ClipboardList },
-            { href: '/teacher/attendance', label: 'Điểm danh', icon: CalendarCheck },
+            {
+              href: '/teacher/assignments',
+              label: 'Bài tập',
+              icon: ClipboardList,
+            },
+            {
+              href: '/teacher/attendance',
+              label: 'Điểm danh',
+              icon: CalendarCheck,
+            },
             { href: '/teacher/reports', label: 'Báo cáo', icon: BarChart3 },
             { href: '/topics', label: 'Chủ đề', icon: BookOpen },
             { href: '/levels', label: 'Trình độ', icon: GraduationCap },

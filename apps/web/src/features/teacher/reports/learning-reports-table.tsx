@@ -4,11 +4,7 @@ import { useCallback, useState } from 'react';
 import { useAuth } from '@/components/auth-provider';
 import { api, ApiClientError } from '@/lib/api-client';
 import { useResource } from '@/lib/use-resource';
-import {
-  CEFR_CODES,
-  type CefrCode,
-  type ReportPeriodQuery,
-} from '@/lib/types';
+import { CEFR_CODES, type CefrCode, type ReportPeriodQuery } from '@/lib/types';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -115,7 +111,10 @@ export function LearningReportsTable({
       {resource.loading ? (
         <div className="space-y-2">
           {[1, 2, 3, 4].map((i) => (
-            <Card key={i} className="p-4 rounded-xl border border-border/60 bg-surface">
+            <Card
+              key={i}
+              className="p-4 rounded-xl border border-border/60 bg-surface"
+            >
               <Skeleton className="h-6 w-full" />
             </Card>
           ))}
@@ -143,12 +142,16 @@ export function LearningReportsTable({
         </Card>
       ) : items.length === 0 ? (
         <Card className="rounded-2xl border border-dashed border-border/80 bg-muted/20 py-12 px-4 text-center space-y-2">
-          <GraduationCap aria-hidden className="size-10 mx-auto text-text-muted/60" />
+          <GraduationCap
+            aria-hidden
+            className="size-10 mx-auto text-text-muted/60"
+          />
           <h3 className="text-sm font-semibold text-foreground">
             Chưa có dữ liệu luyện tập
           </h3>
           <p className="text-xs text-text-muted max-w-sm mx-auto">
-            Chưa có lượt làm bài nào của học viên được ghi nhận cho bộ lọc và khoảng thời gian này.
+            Chưa có lượt làm bài nào của học viên được ghi nhận cho bộ lọc và
+            khoảng thời gian này.
           </p>
         </Card>
       ) : (
@@ -158,12 +161,24 @@ export function LearningReportsTable({
             <table className="w-full text-xs text-left">
               <thead className="bg-muted/50 border-b border-border/60 text-text-muted font-medium uppercase tracking-wider text-[11px]">
                 <tr>
-                  <th scope="col" className="px-4 py-3">Chủ đề từ vựng</th>
-                  <th scope="col" className="px-4 py-3">Trình độ</th>
-                  <th scope="col" className="px-4 py-3">Dạng bài tập</th>
-                  <th scope="col" className="px-4 py-3">Lượt hoàn thành</th>
-                  <th scope="col" className="px-4 py-3">Điểm đạt</th>
-                  <th scope="col" className="px-4 py-3">Độ chính xác</th>
+                  <th scope="col" className="px-4 py-3">
+                    Chủ đề từ vựng
+                  </th>
+                  <th scope="col" className="px-4 py-3">
+                    Trình độ
+                  </th>
+                  <th scope="col" className="px-4 py-3">
+                    Dạng bài tập
+                  </th>
+                  <th scope="col" className="px-4 py-3">
+                    Lượt hoàn thành
+                  </th>
+                  <th scope="col" className="px-4 py-3">
+                    Điểm đạt
+                  </th>
+                  <th scope="col" className="px-4 py-3">
+                    Độ chính xác
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
@@ -176,13 +191,17 @@ export function LearningReportsTable({
                       {item.topic.title}
                     </td>
                     <td className="px-4 py-3.5">
-                      <Badge variant="secondary" className="text-[11px] font-bold">
+                      <Badge
+                        variant="secondary"
+                        className="text-[11px] font-bold"
+                      >
                         {item.level}
                       </Badge>
                     </td>
                     <td className="px-4 py-3.5">
                       <span className="font-medium text-foreground">
-                        {ACTIVITY_TYPE_LABELS[item.activityType] ?? item.activityType}
+                        {ACTIVITY_TYPE_LABELS[item.activityType] ??
+                          item.activityType}
                       </span>
                     </td>
                     <td className="px-4 py-3.5 text-text-muted">
@@ -191,7 +210,8 @@ export function LearningReportsTable({
                     <td className="px-4 py-3.5 text-text-muted">
                       {item.totalScore !== null && item.maxScore !== null ? (
                         <span>
-                          {item.totalScore} / {item.maxScore} ({item.scoredAttempts} lượt chấm)
+                          {item.totalScore} / {item.maxScore} (
+                          {item.scoredAttempts} lượt chấm)
                         </span>
                       ) : (
                         <span>—</span>
@@ -220,30 +240,42 @@ export function LearningReportsTable({
                     <span className="font-bold text-sm text-foreground truncate">
                       {item.topic.title}
                     </span>
-                    <Badge variant="secondary" className="text-[10px] font-bold">
+                    <Badge
+                      variant="secondary"
+                      className="text-[10px] font-bold"
+                    >
                       {item.level}
                     </Badge>
                   </div>
                   <div className="text-xs text-text-muted font-medium">
-                    {ACTIVITY_TYPE_LABELS[item.activityType] ?? item.activityType}
+                    {ACTIVITY_TYPE_LABELS[item.activityType] ??
+                      item.activityType}
                   </div>
                 </div>
 
                 <div className="grid grid-cols-3 gap-2 pt-2 border-t border-border/40 text-center text-xs">
                   <div>
-                    <div className="text-[10px] text-text-muted uppercase">Lượt làm</div>
+                    <div className="text-[10px] text-text-muted uppercase">
+                      Lượt làm
+                    </div>
                     <div className="font-semibold text-foreground">
                       {item.completedAttempts}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] text-text-muted uppercase">Điểm</div>
+                    <div className="text-[10px] text-text-muted uppercase">
+                      Điểm
+                    </div>
                     <div className="font-semibold text-foreground">
-                      {item.totalScore !== null ? `${item.totalScore}/${item.maxScore}` : '—'}
+                      {item.totalScore !== null
+                        ? `${item.totalScore}/${item.maxScore}`
+                        : '—'}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] text-text-muted uppercase">Chính xác</div>
+                    <div className="text-[10px] text-text-muted uppercase">
+                      Chính xác
+                    </div>
                     <div className="font-semibold text-foreground">
                       {formatPercent(item.accuracyPercent)}
                     </div>

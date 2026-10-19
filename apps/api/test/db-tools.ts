@@ -5,6 +5,7 @@ import { testDatabaseService } from './support/database-client';
 import { localTestDatabase, databaseFailure } from './support/local-database';
 import { xamppDatabase } from './support/xampp-database';
 import { inspectDatabase } from './support/database-schema';
+import { prismaPreflightTarget } from '../src/config/prisma-command-policy';
 
 async function main(): Promise<void> {
   // Check before spawning the test runner or creating a connection.
@@ -67,7 +68,11 @@ async function main(): Promise<void> {
       process.execPath,
       [cli, 'migrate', mode === 'migrate' ? 'deploy' : 'status'],
       {
-        env: { ...process.env, DATABASE_URL: target.toString() },
+        env: {
+          ...process.env,
+          DATABASE_URL: target.toString(),
+          VOCASTEP_PRISMA_PREFLIGHT: prismaPreflightTarget(target),
+        },
         encoding: 'utf8',
         timeout: 60000,
         maxBuffer: 1024 * 1024,

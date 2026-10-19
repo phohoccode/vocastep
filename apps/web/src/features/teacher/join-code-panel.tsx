@@ -4,7 +4,13 @@ import { useState } from 'react';
 import { useAuth } from '@/components/auth-provider';
 import { api, ApiClientError } from '@/lib/api-client';
 import type { ClassroomTeacherView } from '@/lib/types';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -56,7 +62,7 @@ export function JoinCodePanel({
 
   const isExpired = Boolean(
     classroom.joinCodeExpiresAt &&
-      mountTime > new Date(classroom.joinCodeExpiresAt).getTime(),
+    mountTime > new Date(classroom.joinCodeExpiresAt).getTime(),
   );
 
   async function handleRotateCode() {
@@ -119,7 +125,9 @@ export function JoinCodePanel({
       setCopied(true);
       setTimeout(() => setCopied(false), 3000);
     } catch {
-      setError('Không thể sao chép vào bộ nhớ tạm. Vui lòng tự sao chép thủ công.');
+      setError(
+        'Không thể sao chép vào bộ nhớ tạm. Vui lòng tự sao chép thủ công.',
+      );
     }
   }
 
@@ -141,7 +149,10 @@ export function JoinCodePanel({
 
           <div className="flex items-center gap-2">
             {isArchived ? (
-              <Badge variant="outline" className="border-border bg-muted/40 text-text-muted">
+              <Badge
+                variant="outline"
+                className="border-border bg-muted/40 text-text-muted"
+              >
                 Lớp đã lưu trữ (Mã đã khóa)
               </Badge>
             ) : classroom.joinCodeEnabled && !isExpired ? (
@@ -161,7 +172,10 @@ export function JoinCodePanel({
                 Đã hết hạn
               </Badge>
             ) : (
-              <Badge variant="outline" className="border-border bg-muted/30 text-text-muted">
+              <Badge
+                variant="outline"
+                className="border-border bg-muted/30 text-text-muted"
+              >
                 Chưa bật mã
               </Badge>
             )}
@@ -186,7 +200,8 @@ export function JoinCodePanel({
                 Mã tham gia mới vừa tạo
               </span>
               <span className="text-xs text-text-muted">
-                Hạn sử dụng: <strong>{formatDate(newCodeExpiresAt)}</strong> (7 ngày)
+                Hạn sử dụng: <strong>{formatDate(newCodeExpiresAt)}</strong> (7
+                ngày)
               </span>
             </div>
 
@@ -215,7 +230,10 @@ export function JoinCodePanel({
             </div>
 
             <p className="text-xs text-text-muted leading-relaxed">
-              Hãy sao chép mã và chia sẻ cho học viên ngay bây giờ. Vì lý do bảo mật, máy chủ chỉ lưu bản băm mật mã SHA-256; mã này sẽ <strong>không được hiển thị lại</strong> sau khi bạn tải lại trang.
+              Hãy sao chép mã và chia sẻ cho học viên ngay bây giờ. Vì lý do bảo
+              mật, máy chủ chỉ lưu bản băm mật mã SHA-256; mã này sẽ{' '}
+              <strong>không được hiển thị lại</strong> sau khi bạn tải lại
+              trang.
             </p>
           </div>
         )}
@@ -223,7 +241,10 @@ export function JoinCodePanel({
         {/* Security / Status Explanation Notice */}
         {!newCode && (
           <div className="flex items-start gap-3 rounded-xl border border-border/60 bg-muted/30 p-3.5 text-xs text-text-muted leading-relaxed">
-            <Info aria-hidden className="size-4 shrink-0 mt-0.5 text-text-muted" />
+            <Info
+              aria-hidden
+              className="size-4 shrink-0 mt-0.5 text-text-muted"
+            />
             <div>
               {classroom.joinCodeEnabled && !isExpired ? (
                 <>
@@ -231,7 +252,9 @@ export function JoinCodePanel({
                   <strong className="text-foreground">
                     {formatDate(classroom.joinCodeExpiresAt)}
                   </strong>
-                  . Máy chủ chỉ lưu trữ mã băm an toàn. Nếu bạn quên mã tham gia, hãy bấm nút <strong>Cấp lại mã mới</strong> bên dưới để tạo mã mới cho học viên.
+                  . Máy chủ chỉ lưu trữ mã băm an toàn. Nếu bạn quên mã tham
+                  gia, hãy bấm nút <strong>Cấp lại mã mới</strong> bên dưới để
+                  tạo mã mới cho học viên.
                 </>
               ) : classroom.joinCodeEnabled && isExpired ? (
                 <>
@@ -239,11 +262,14 @@ export function JoinCodePanel({
                   <strong className="text-foreground">
                     {formatDate(classroom.joinCodeExpiresAt)}
                   </strong>
-                  . Học viên không thể sử dụng mã cũ để tham gia. Hãy bấm <strong>Cấp lại mã mới</strong> để tiếp tục nhận học viên.
+                  . Học viên không thể sử dụng mã cũ để tham gia. Hãy bấm{' '}
+                  <strong>Cấp lại mã mới</strong> để tiếp tục nhận học viên.
                 </>
               ) : (
                 <>
-                  Lớp học hiện chưa bật mã tham gia hoặc mã đã bị tắt. Bấm <strong>Tạo mã tham gia</strong> để tạo mã 32 ký tự có hiệu lực trong 7 ngày.
+                  Lớp học hiện chưa bật mã tham gia hoặc mã đã bị tắt. Bấm{' '}
+                  <strong>Tạo mã tham gia</strong> để tạo mã 32 ký tự có hiệu
+                  lực trong 7 ngày.
                 </>
               )}
             </div>
@@ -259,7 +285,10 @@ export function JoinCodePanel({
             disabled={rotating || isArchived}
             className="gap-2"
           >
-            <RotateCw aria-hidden className={`size-4 ${rotating ? 'animate-spin' : ''}`} />
+            <RotateCw
+              aria-hidden
+              className={`size-4 ${rotating ? 'animate-spin' : ''}`}
+            />
             <span>
               {rotating
                 ? 'Đang tạo mã…'

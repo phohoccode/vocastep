@@ -81,10 +81,14 @@ export function JoinClassroomDialog({
             'Bạn đã thử nhập mã quá nhiều lần (tối đa 10 lần/phút). Vui lòng chờ 1 phút rồi thử lại.',
           );
         } else {
-          setError(err.message || 'Không thể tham gia lớp học. Vui lòng thử lại.');
+          setError(
+            err.message || 'Không thể tham gia lớp học. Vui lòng thử lại.',
+          );
         }
       } else {
-        setError('Đã xảy ra lỗi kết nối mạng. Vui lòng kiểm tra lại đường truyền.');
+        setError(
+          'Đã xảy ra lỗi kết nối mạng. Vui lòng kiểm tra lại đường truyền.',
+        );
       }
     } finally {
       setSubmitting(false);
@@ -111,7 +115,8 @@ export function JoinClassroomDialog({
               Tham gia lớp học
             </DialogTitle>
             <DialogDescription className="text-sm text-text-muted">
-              Nhập mã tham gia 32 ký tự do giáo viên của bạn cung cấp để gia nhập lớp học.
+              Nhập mã tham gia 32 ký tự do giáo viên của bạn cung cấp để gia
+              nhập lớp học.
             </DialogDescription>
           </DialogHeader>
 
@@ -137,7 +142,8 @@ export function JoinClassroomDialog({
               required
             />
             <p className="text-xs text-text-muted">
-              Mã gồm 32 ký tự số và chữ cái. Bạn có thể dán trực tiếp mã từ giáo viên.
+              Mã gồm 32 ký tự số và chữ cái. Bạn có thể dán trực tiếp mã từ giáo
+              viên.
             </p>
           </div>
 

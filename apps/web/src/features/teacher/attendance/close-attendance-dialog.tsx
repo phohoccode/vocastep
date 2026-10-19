@@ -78,13 +78,13 @@ export function CloseAttendanceDialog({
         <div className="rounded-xl border border-border/80 bg-muted/30 p-3.5 text-xs text-text-muted leading-relaxed space-y-2">
           <p>
             • Khi đóng, buổi điểm danh sẽ chuyển sang trạng thái{' '}
-            <strong className="text-foreground">chỉ đọc (read-only)</strong> vĩnh viễn. Không thể mở lại hoặc sửa đổi sau khi đóng.
+            <strong className="text-foreground">chỉ đọc (read-only)</strong>{' '}
+            vĩnh viễn. Không thể mở lại hoặc sửa đổi sau khi đóng.
           </p>
+          <p>• Toàn bộ kết quả đã ghi nhận sẽ được lưu giữ cố định.</p>
           <p>
-            • Toàn bộ kết quả đã ghi nhận sẽ được lưu giữ cố định.
-          </p>
-          <p>
-            • Những học viên <strong>chưa điểm danh sẽ được giữ nguyên</strong> là chưa điểm danh (hệ thống không tự động đánh vắng).
+            • Những học viên <strong>chưa điểm danh sẽ được giữ nguyên</strong>{' '}
+            là chưa điểm danh (hệ thống không tự động đánh vắng).
           </p>
         </div>
 

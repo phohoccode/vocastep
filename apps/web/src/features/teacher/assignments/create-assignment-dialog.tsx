@@ -58,7 +58,9 @@ export function CreateAssignmentDialog({
   const [dueDateLocal, setDueDateLocal] = useState('');
   const [maxRuns, setMaxRuns] = useState<number>(1);
   const [passPercent, setPassPercent] = useState<string>('');
-  const [selectedClassroomIds, setSelectedClassroomIds] = useState<string[]>([]);
+  const [selectedClassroomIds, setSelectedClassroomIds] = useState<string[]>(
+    [],
+  );
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
 
   // Async dependencies
@@ -82,7 +84,11 @@ export function CreateAssignmentDialog({
         const [topicsRes, classroomsRes] = await Promise.all([
           api.topics(targetCefrLevel, 1, 50),
           session!.authenticated((token) =>
-            api.teacherClassrooms(token, { status: 'ACTIVE', page: 1, limit: 50 }),
+            api.teacherClassrooms(token, {
+              status: 'ACTIVE',
+              page: 1,
+              limit: 50,
+            }),
           ),
         ]);
 
@@ -123,7 +129,9 @@ export function CreateAssignmentDialog({
       } catch (err) {
         if (active) {
           if (err instanceof ApiClientError) {
-            setError(err.message || 'Không thể tải danh sách lớp học và chủ đề.');
+            setError(
+              err.message || 'Không thể tải danh sách lớp học và chủ đề.',
+            );
           } else {
             setError('Lỗi kết nối khi tải danh sách chủ đề và lớp học.');
           }
@@ -280,7 +288,8 @@ export function CreateAssignmentDialog({
               Tạo bài tập mới
             </DialogTitle>
             <DialogDescription className="text-sm text-text-muted">
-              Giao bài tập từ vựng cho toàn bộ lớp học hoặc chỉ định học viên cụ thể.
+              Giao bài tập từ vựng cho toàn bộ lớp học hoặc chỉ định học viên cụ
+              thể.
             </DialogDescription>
           </DialogHeader>
 
@@ -310,7 +319,10 @@ export function CreateAssignmentDialog({
           {/* Topic & Target CEFR */}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="assignment-topic" className="text-sm font-semibold">
+              <Label
+                htmlFor="assignment-topic"
+                className="text-sm font-semibold"
+              >
                 Chủ đề từ vựng <span className="text-destructive">*</span>
               </Label>
               <select
@@ -318,7 +330,9 @@ export function CreateAssignmentDialog({
                 aria-label="Chủ đề từ vựng"
                 value={selectedTopicId}
                 onChange={handleTopicChange}
-                disabled={submitting || loadingDependencies || topics.length === 0}
+                disabled={
+                  submitting || loadingDependencies || topics.length === 0
+                }
                 className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 required
               >
@@ -335,18 +349,25 @@ export function CreateAssignmentDialog({
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-sm font-semibold">Trình độ CEFR mục tiêu</Label>
+              <Label className="text-sm font-semibold">
+                Trình độ CEFR mục tiêu
+              </Label>
               <div className="flex h-9 items-center gap-2 rounded-md border border-border bg-muted/30 px-3 text-sm font-medium text-foreground">
                 <GraduationCap aria-hidden className="size-4 text-primary" />
                 <span>Trình độ {targetCefrLevel}</span>
-                <span className="text-xs text-text-muted">(Theo chủ đề đã chọn)</span>
+                <span className="text-xs text-text-muted">
+                  (Theo chủ đề đã chọn)
+                </span>
               </div>
             </div>
           </div>
 
           {/* Instructions */}
           <div className="space-y-1.5">
-            <Label htmlFor="assignment-instructions" className="text-sm font-semibold">
+            <Label
+              htmlFor="assignment-instructions"
+              className="text-sm font-semibold"
+            >
               Hướng dẫn làm bài
             </Label>
             <Textarea
@@ -363,7 +384,10 @@ export function CreateAssignmentDialog({
           {/* Due date, Max runs, Pass percentage */}
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="space-y-1.5">
-              <Label htmlFor="assignment-due-at" className="text-sm font-semibold">
+              <Label
+                htmlFor="assignment-due-at"
+                className="text-sm font-semibold"
+              >
                 Hạn nộp bài
               </Label>
               <Input
@@ -374,11 +398,16 @@ export function CreateAssignmentDialog({
                 disabled={submitting}
                 className="text-xs"
               />
-              <p className="text-[11px] text-text-muted">Để trống nếu không có hạn.</p>
+              <p className="text-[11px] text-text-muted">
+                Để trống nếu không có hạn.
+              </p>
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="assignment-max-runs" className="text-sm font-semibold">
+              <Label
+                htmlFor="assignment-max-runs"
+                className="text-sm font-semibold"
+              >
                 Lượt làm tối đa
               </Label>
               <select
@@ -395,11 +424,16 @@ export function CreateAssignmentDialog({
                   </option>
                 ))}
               </select>
-              <p className="text-[11px] text-text-muted">Từ 1 đến 5 lượt làm lại.</p>
+              <p className="text-[11px] text-text-muted">
+                Từ 1 đến 5 lượt làm lại.
+              </p>
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="assignment-pass-percent" className="text-sm font-semibold">
+              <Label
+                htmlFor="assignment-pass-percent"
+                className="text-sm font-semibold"
+              >
                 Điểm đạt (%)
               </Label>
               <Input
@@ -412,7 +446,9 @@ export function CreateAssignmentDialog({
                 onChange={(e) => setPassPercent(e.target.value)}
                 disabled={submitting}
               />
-              <p className="text-[11px] text-text-muted">Để trống nếu không đặt điểm đạt.</p>
+              <p className="text-[11px] text-text-muted">
+                Để trống nếu không đặt điểm đạt.
+              </p>
             </div>
           </div>
 
@@ -462,7 +498,8 @@ export function CreateAssignmentDialog({
               <div className="flex items-center justify-between">
                 <Label className="text-sm font-semibold flex items-center gap-1.5">
                   <Users aria-hidden className="size-4 text-primary" />
-                  Giao thêm cho học viên cụ thể ({selectedStudentIds.length} học viên)
+                  Giao thêm cho học viên cụ thể ({selectedStudentIds.length} học
+                  viên)
                 </Label>
               </div>
               <div className="flex flex-wrap gap-2 pt-1 max-h-36 overflow-y-auto p-1">

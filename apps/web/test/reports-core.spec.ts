@@ -85,9 +85,16 @@ test.describe('Teacher Reports Contracts & Runtime Type Guards', () => {
   test('isReportPeriodView validates UTC dates and timezone', () => {
     expect(isReportPeriodView(samplePeriod)).toBe(true);
     // Rejects non-UTC timezone
-    expect(isReportPeriodView({ ...samplePeriod, timezone: 'Asia/Ho_Chi_Minh' as 'UTC' })).toBe(false);
+    expect(
+      isReportPeriodView({
+        ...samplePeriod,
+        timezone: 'Asia/Ho_Chi_Minh' as 'UTC',
+      }),
+    ).toBe(false);
     // Rejects invalid date strings
-    expect(isReportPeriodView({ ...samplePeriod, from: 'not-a-date' })).toBe(false);
+    expect(isReportPeriodView({ ...samplePeriod, from: 'not-a-date' })).toBe(
+      false,
+    );
     expect(isReportPeriodView(null)).toBe(false);
   });
 
@@ -106,7 +113,9 @@ test.describe('Teacher Reports Contracts & Runtime Type Guards', () => {
       }),
     ).toBe(true);
     // Rejects negative numbers
-    expect(isReportAssignmentMetrics({ ...sampleAssignmentMetrics, completed: -1 })).toBe(false);
+    expect(
+      isReportAssignmentMetrics({ ...sampleAssignmentMetrics, completed: -1 }),
+    ).toBe(false);
     // Rejects non-AVAILABLE availability
     expect(
       isReportAssignmentMetrics({
@@ -165,14 +174,17 @@ test.describe('Teacher Reports Contracts & Runtime Type Guards', () => {
     expect(
       isReportUnavailable({
         availability: 'UNAVAILABLE',
-        reason: 'OTHER_REASON' as unknown as 'SELF_STUDY_NOT_CLASS_ATTRIBUTABLE',
+        reason:
+          'OTHER_REASON' as unknown as 'SELF_STUDY_NOT_CLASS_ATTRIBUTABLE',
       }),
     ).toBe(false);
   });
 
   test('isReportSummaryView validates complete summary projection', () => {
     expect(isReportSummaryView(sampleSummary)).toBe(true);
-    expect(isReportSummaryView({ ...sampleSummary, classroomCount: -1 })).toBe(false);
+    expect(isReportSummaryView({ ...sampleSummary, classroomCount: -1 })).toBe(
+      false,
+    );
   });
 
   test('isReportStudentItem validates learner report without sessions field', () => {
@@ -262,7 +274,8 @@ test.describe('Teacher Reports Contracts & Runtime Type Guards', () => {
     expect(
       isReportLearningItem({
         ...learningItem,
-        activityType: 'UNKNOWN_ACTIVITY' as unknown as ReportLearningItem['activityType'],
+        activityType:
+          'UNKNOWN_ACTIVITY' as unknown as ReportLearningItem['activityType'],
       }),
     ).toBe(false);
   });
@@ -271,7 +284,9 @@ test.describe('Teacher Reports Contracts & Runtime Type Guards', () => {
 test.describe('Role-based Routing for Teacher Reports', () => {
   test('isPathAllowedForRole restricts /teacher/reports to TEACHER only', () => {
     expect(isPathAllowedForRole('/teacher/reports', 'TEACHER')).toBe(true);
-    expect(isPathAllowedForRole('/teacher/reports?classroomId=cls-1', 'TEACHER')).toBe(true);
+    expect(
+      isPathAllowedForRole('/teacher/reports?classroomId=cls-1', 'TEACHER'),
+    ).toBe(true);
     expect(isPathAllowedForRole('/teacher/reports', 'STUDENT')).toBe(false);
     expect(isPathAllowedForRole('/teacher/reports', 'ADMIN')).toBe(false);
   });
@@ -286,7 +301,10 @@ test.describe('API Client Reports URL and Query Serialization', () => {
   test.beforeEach(() => {
     capturedUrl = null;
     capturedHeaders = {};
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    globalThis.fetch = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
       capturedUrl = typeof input === 'string' ? input : input.toString();
       capturedHeaders = (init?.headers as Record<string, string>) || {};
       return new Response(
@@ -369,7 +387,9 @@ test.describe('API Client Reports URL and Query Serialization', () => {
       to: '2026-05-15',
     });
 
-    expect(capturedUrl).toContain('/classrooms/cls%2Fspecial-1/reports/summary?');
+    expect(capturedUrl).toContain(
+      '/classrooms/cls%2Fspecial-1/reports/summary?',
+    );
     expect(capturedUrl).toContain('from=2026-05-01');
     expect(capturedUrl).toContain('to=2026-05-15');
   });

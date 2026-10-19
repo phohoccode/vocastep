@@ -23,13 +23,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import {
-  AlertCircle,
-  Check,
-  GraduationCap,
-  Pencil,
-  Users,
-} from 'lucide-react';
+import { AlertCircle, Check, GraduationCap, Pencil, Users } from 'lucide-react';
 
 interface EditAssignmentDialogProps {
   open: boolean;
@@ -54,7 +48,9 @@ export function EditAssignmentDialog({
 
   // Form fields
   const [title, setTitle] = useState(assignment.title);
-  const [instructions, setInstructions] = useState(assignment.instructions || '');
+  const [instructions, setInstructions] = useState(
+    assignment.instructions || '',
+  );
   const [selectedTopicId, setSelectedTopicId] = useState(assignment.topicId);
   const [targetCefrLevel, setTargetCefrLevel] = useState<CefrCode>(
     assignment.targetCefrLevel,
@@ -87,12 +83,8 @@ export function EditAssignmentDialog({
     setSelectedTopicId(a.topicId);
     setTargetCefrLevel(a.targetCefrLevel);
     setMaxRuns(a.maxRuns);
-    setPassPercent(
-      a.passPercent != null ? String(a.passPercent) : '',
-    );
-    setSelectedClassroomIds(
-      a.classroomTargets.map((ct) => ct.classroomId),
-    );
+    setPassPercent(a.passPercent != null ? String(a.passPercent) : '');
+    setSelectedClassroomIds(a.classroomTargets.map((ct) => ct.classroomId));
     setSelectedStudentIds(a.studentTargets.map((st) => st.studentId));
 
     if (a.dueAt) {
@@ -131,7 +123,11 @@ export function EditAssignmentDialog({
         const [topicsRes, classroomsRes] = await Promise.all([
           api.topics(assignment.targetCefrLevel, 1, 50),
           session!.authenticated((token) =>
-            api.teacherClassrooms(token, { status: 'ACTIVE', page: 1, limit: 50 }),
+            api.teacherClassrooms(token, {
+              status: 'ACTIVE',
+              page: 1,
+              limit: 50,
+            }),
           ),
         ]);
 
@@ -255,7 +251,9 @@ export function EditAssignmentDialog({
       onSuccess(res.data);
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setError(err.message || 'Không thể cập nhật bài tập. Vui lòng thử lại.');
+        setError(
+          err.message || 'Không thể cập nhật bài tập. Vui lòng thử lại.',
+        );
       } else {
         setError('Đã xảy ra lỗi kết nối khi cập nhật bài tập.');
       }
@@ -276,7 +274,8 @@ export function EditAssignmentDialog({
               Chỉnh sửa bài tập (Bản nháp)
             </DialogTitle>
             <DialogDescription className="text-sm text-text-muted">
-              Cập nhật nội dung, hạn nộp và đối tượng nhận bài tập trước khi giao.
+              Cập nhật nội dung, hạn nộp và đối tượng nhận bài tập trước khi
+              giao.
             </DialogDescription>
           </DialogHeader>
 
@@ -289,7 +288,10 @@ export function EditAssignmentDialog({
 
           {/* Title */}
           <div className="space-y-1.5">
-            <Label htmlFor="edit-assignment-title" className="text-sm font-semibold">
+            <Label
+              htmlFor="edit-assignment-title"
+              className="text-sm font-semibold"
+            >
               Tiêu đề bài tập <span className="text-destructive">*</span>
             </Label>
             <Input
@@ -305,7 +307,10 @@ export function EditAssignmentDialog({
           {/* Topic & Target CEFR */}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="edit-assignment-topic" className="text-sm font-semibold">
+              <Label
+                htmlFor="edit-assignment-topic"
+                className="text-sm font-semibold"
+              >
                 Chủ đề từ vựng <span className="text-destructive">*</span>
               </Label>
               <select
@@ -326,7 +331,9 @@ export function EditAssignmentDialog({
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-sm font-semibold">Trình độ CEFR mục tiêu</Label>
+              <Label className="text-sm font-semibold">
+                Trình độ CEFR mục tiêu
+              </Label>
               <div className="flex h-9 items-center gap-2 rounded-md border border-border bg-muted/30 px-3 text-sm font-medium text-foreground">
                 <GraduationCap aria-hidden className="size-4 text-primary" />
                 <span>Trình độ {targetCefrLevel}</span>
@@ -355,7 +362,10 @@ export function EditAssignmentDialog({
           {/* Due date, Max runs, Pass percentage */}
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="space-y-1.5">
-              <Label htmlFor="edit-assignment-due-at" className="text-sm font-semibold">
+              <Label
+                htmlFor="edit-assignment-due-at"
+                className="text-sm font-semibold"
+              >
                 Hạn nộp bài
               </Label>
               <Input

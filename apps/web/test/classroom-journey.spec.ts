@@ -117,6 +117,11 @@ async function setupCommonClassroomRoutes(page: Page) {
       json: envelope(CEFR_LEVELS),
     }),
   );
+  await page.route('**/api/v1/classrooms/*/attendance-sessions*', (route) =>
+    route.fulfill({
+      json: envelope([], { page: 1, limit: 20, total: 0, totalPages: 0 }),
+    }),
+  );
 }
 
 test.describe('Teacher & Student Classroom Journey (Mocked API)', () => {
@@ -409,7 +414,9 @@ test.describe('Teacher & Student Classroom Journey (Mocked API)', () => {
     expect(storageCheck.allSession).not.toContain(rotatedCode);
 
     // Grant clipboard permissions for copy test
-    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page
+      .context()
+      .grantPermissions(['clipboard-read', 'clipboard-write']);
 
     // Click copy button
     const copyBtn = page.getByRole('button', { name: 'Sao chép mã' });
@@ -507,9 +514,11 @@ test.describe('Teacher & Student Classroom Journey (Mocked API)', () => {
     await page.goto('/teacher/classrooms/cls-active-1');
 
     // Locate remove button for student 1
-    const removeBtn = page.getByRole('button', {
-      name: 'Xóa khỏi lớp',
-    }).first();
+    const removeBtn = page
+      .getByRole('button', {
+        name: 'Xóa khỏi lớp',
+      })
+      .first();
     await removeBtn.click();
 
     // Dialog appears with reassuring messaging
@@ -517,11 +526,15 @@ test.describe('Teacher & Student Classroom Journey (Mocked API)', () => {
       page.getByRole('heading', { name: 'Xác nhận xóa học viên' }),
     ).toBeVisible();
     await expect(
-      page.getByText('Toàn bộ tiến độ học tập, lịch sử luyện tập và từ vựng cá nhân của học viên trên VocaStep KHÔNG bị xóa'),
+      page.getByText(
+        'Toàn bộ tiến độ học tập, lịch sử luyện tập và từ vựng cá nhân của học viên trên VocaStep KHÔNG bị xóa',
+      ),
     ).toBeVisible();
 
     // Confirm removal
-    await page.getByRole('button', { name: 'Xác nhận xóa', exact: true }).click();
+    await page
+      .getByRole('button', { name: 'Xác nhận xóa', exact: true })
+      .click();
 
     // Dialog closes
     await expect(page.getByRole('dialog')).not.toBeVisible();
@@ -548,26 +561,20 @@ test.describe('Teacher & Student Classroom Journey (Mocked API)', () => {
       }),
     );
 
-    await page.route(
-      '**/api/v1/classrooms/cls-active-1/archive',
-      (route) => {
-        classroom = {
-          ...classroom,
-          status: 'ARCHIVED',
-          joinCodeEnabled: false,
-          archivedAt: '2026-10-19T20:00:00.000Z',
-        };
-        return route.fulfill({ json: envelope(classroom) });
-      },
-    );
+    await page.route('**/api/v1/classrooms/cls-active-1/archive', (route) => {
+      classroom = {
+        ...classroom,
+        status: 'ARCHIVED',
+        joinCodeEnabled: false,
+        archivedAt: '2026-10-19T20:00:00.000Z',
+      };
+      return route.fulfill({ json: envelope(classroom) });
+    });
 
-    await page.route(
-      '**/api/v1/classrooms/cls-active-1/unarchive',
-      (route) => {
-        classroom = { ...classroom, status: 'ACTIVE', archivedAt: null };
-        return route.fulfill({ json: envelope(classroom) });
-      },
-    );
+    await page.route('**/api/v1/classrooms/cls-active-1/unarchive', (route) => {
+      classroom = { ...classroom, status: 'ACTIVE', archivedAt: null };
+      return route.fulfill({ json: envelope(classroom) });
+    });
 
     await page.goto('/teacher/classrooms/cls-active-1');
 
@@ -638,7 +645,9 @@ test.describe('Teacher & Student Classroom Journey (Mocked API)', () => {
     ).toBeVisible();
 
     // Click join button
-    await page.getByRole('button', { name: 'Nhập mã tham gia lớp học' }).click();
+    await page
+      .getByRole('button', { name: 'Nhập mã tham gia lớp học' })
+      .click();
 
     // Dialog appears
     await expect(
@@ -686,7 +695,9 @@ test.describe('Teacher & Student Classroom Journey (Mocked API)', () => {
 
     await page.goto('/classrooms');
 
-    await page.getByRole('button', { name: 'Nhập mã tham gia lớp học' }).click();
+    await page
+      .getByRole('button', { name: 'Nhập mã tham gia lớp học' })
+      .click();
     await page
       .getByLabel(/Mã tham gia lớp học/)
       .fill('00000000000000000000000000000000');
@@ -694,7 +705,9 @@ test.describe('Teacher & Student Classroom Journey (Mocked API)', () => {
 
     // Displays generic, safe error message without breaking UI
     await expect(
-      page.getByText('Mã tham gia không chính xác, đã hết hạn hoặc lớp học đã bị lưu trữ.'),
+      page.getByText(
+        'Mã tham gia không chính xác, đã hết hạn hoặc lớp học đã bị lưu trữ.',
+      ),
     ).toBeVisible();
   });
 
@@ -733,7 +746,9 @@ test.describe('Teacher & Student Classroom Journey (Mocked API)', () => {
       page.getByRole('heading', { name: '403 — Không có quyền truy cập' }),
     ).toBeVisible();
     await expect(
-      page.getByText('Khu vực Quản lý lớp học chỉ dành riêng cho tài khoản Giáo viên'),
+      page.getByText(
+        'Khu vực Quản lý lớp học chỉ dành riêng cho tài khoản Giáo viên',
+      ),
     ).toBeVisible();
   });
 

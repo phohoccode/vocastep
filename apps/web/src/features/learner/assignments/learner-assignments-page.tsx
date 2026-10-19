@@ -80,7 +80,10 @@ export function LearnerAssignmentsPage() {
     return Number.isFinite(d.getTime()) && d.getTime() < now;
   }
 
-  async function handleStartOrContinue(assignment: LearnerAssignmentView, retry = false) {
+  async function handleStartOrContinue(
+    assignment: LearnerAssignmentView,
+    retry = false,
+  ) {
     if (startingId) return;
     setStartingId(assignment.id);
     setActionError(null);
@@ -104,7 +107,9 @@ export function LearnerAssignmentsPage() {
   // Filter based on tab
   const filteredAssignments = allAssignments.filter((a) => {
     if (tab === 'PENDING') {
-      return a.progress.state === 'AVAILABLE' || a.progress.state === 'IN_PROGRESS';
+      return (
+        a.progress.state === 'AVAILABLE' || a.progress.state === 'IN_PROGRESS'
+      );
     }
     if (tab === 'COMPLETED') {
       return a.progress.state === 'COMPLETED';
@@ -113,7 +118,8 @@ export function LearnerAssignmentsPage() {
   });
 
   const pendingCount = allAssignments.filter(
-    (a) => a.progress.state === 'AVAILABLE' || a.progress.state === 'IN_PROGRESS',
+    (a) =>
+      a.progress.state === 'AVAILABLE' || a.progress.state === 'IN_PROGRESS',
   ).length;
   const completedCount = allAssignments.filter(
     (a) => a.progress.state === 'COMPLETED',
@@ -136,7 +142,8 @@ export function LearnerAssignmentsPage() {
             </Badge>
           </div>
           <p className="text-sm text-text-muted">
-            Hoàn thành các bài tập từ vựng đúng thời hạn để rèn luyện và ghi nhận điểm số lớp học.
+            Hoàn thành các bài tập từ vựng đúng thời hạn để rèn luyện và ghi
+            nhận điểm số lớp học.
           </p>
         </div>
       </div>
@@ -218,7 +225,10 @@ export function LearnerAssignmentsPage() {
       {resource.loading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3].map((i) => (
-            <Card key={i} className="rounded-2xl border border-border/80 p-5 space-y-3">
+            <Card
+              key={i}
+              className="rounded-2xl border border-border/80 p-5 space-y-3"
+            >
               <div className="flex items-center justify-between">
                 <Skeleton className="h-5 w-24" />
                 <Skeleton className="h-5 w-16" />
@@ -328,9 +338,14 @@ export function LearnerAssignmentsPage() {
                       )}
                     </div>
 
-                    {(assignment.targetCefrLevel || assignment.topic?.cefrLevel) && (
-                      <Badge variant="secondary" className="font-mono text-xs font-bold">
-                        {assignment.targetCefrLevel ?? assignment.topic?.cefrLevel}
+                    {(assignment.targetCefrLevel ||
+                      assignment.topic?.cefrLevel) && (
+                      <Badge
+                        variant="secondary"
+                        className="font-mono text-xs font-bold"
+                      >
+                        {assignment.targetCefrLevel ??
+                          assignment.topic?.cefrLevel}
                       </Badge>
                     )}
                   </div>
@@ -355,14 +370,23 @@ export function LearnerAssignmentsPage() {
                   <div className="space-y-1.5 rounded-xl border border-border/50 bg-muted/20 p-3 text-xs">
                     {assignment.topic && (
                       <div className="flex items-center gap-2 text-foreground font-medium">
-                        <BookOpen aria-hidden className="size-3.5 text-primary shrink-0" />
-                        <span className="truncate">{assignment.topic.title}</span>
+                        <BookOpen
+                          aria-hidden
+                          className="size-3.5 text-primary shrink-0"
+                        />
+                        <span className="truncate">
+                          {assignment.topic.title}
+                        </span>
                       </div>
                     )}
 
                     <div className="flex items-center gap-2 text-text-muted">
                       <Calendar aria-hidden className="size-3.5 shrink-0" />
-                      <span className={overdue ? 'text-destructive font-semibold' : ''}>
+                      <span
+                        className={
+                          overdue ? 'text-destructive font-semibold' : ''
+                        }
+                      >
                         Hạn: {formatDate(assignment.dueAt)}
                       </span>
                     </div>
@@ -370,7 +394,11 @@ export function LearnerAssignmentsPage() {
                     {/* Progress details */}
                     <div className="flex items-center justify-between pt-1 border-t border-border/40 text-[11px] text-text-muted">
                       <span>
-                        Lượt làm: <strong className="text-foreground">{p.runsStarted}</strong> / {assignment.maxRuns}
+                        Lượt làm:{' '}
+                        <strong className="text-foreground">
+                          {p.runsStarted}
+                        </strong>{' '}
+                        / {assignment.maxRuns}
                       </span>
                       <span>
                         Điểm cao nhất:{' '}
@@ -386,31 +414,45 @@ export function LearnerAssignmentsPage() {
                 <div className="mt-4 pt-3 border-t border-border/60 space-y-2">
                   {p.state === 'IN_PROGRESS' && p.mayStart ? (
                     <Button
-                      onClick={() => void handleStartOrContinue(assignment, false)}
+                      onClick={() =>
+                        void handleStartOrContinue(assignment, false)
+                      }
                       disabled={isStarting}
                       className="w-full gap-2 h-10 font-semibold shadow-xs"
                     >
                       <Play aria-hidden className="size-4 fill-current" />
-                      <span>{isStarting ? 'Đang tải bài làm…' : 'Tiếp tục bài làm'}</span>
+                      <span>
+                        {isStarting ? 'Đang tải bài làm…' : 'Tiếp tục bài làm'}
+                      </span>
                     </Button>
                   ) : p.state === 'AVAILABLE' && p.mayStart ? (
                     <Button
-                      onClick={() => void handleStartOrContinue(assignment, false)}
+                      onClick={() =>
+                        void handleStartOrContinue(assignment, false)
+                      }
                       disabled={isStarting}
                       className="w-full gap-2 h-10 font-semibold shadow-xs"
                     >
                       <Play aria-hidden className="size-4 fill-current" />
-                      <span>{isStarting ? 'Đang chuẩn bị…' : 'Bắt đầu làm bài'}</span>
+                      <span>
+                        {isStarting ? 'Đang chuẩn bị…' : 'Bắt đầu làm bài'}
+                      </span>
                     </Button>
                   ) : p.state === 'COMPLETED' && p.mayRetry ? (
                     <Button
                       variant="outline"
-                      onClick={() => void handleStartOrContinue(assignment, true)}
+                      onClick={() =>
+                        void handleStartOrContinue(assignment, true)
+                      }
                       disabled={isStarting}
                       className="w-full gap-2 h-10 font-semibold border-primary/40 text-primary hover:bg-primary/10"
                     >
                       <RotateCcw aria-hidden className="size-4" />
-                      <span>{isStarting ? 'Đang chuẩn bị…' : 'Làm lại để cải thiện điểm'}</span>
+                      <span>
+                        {isStarting
+                          ? 'Đang chuẩn bị…'
+                          : 'Làm lại để cải thiện điểm'}
+                      </span>
                     </Button>
                   ) : (
                     <Link
@@ -441,8 +483,12 @@ export function LearnerAssignmentsPage() {
       {meta && meta.totalPages > 1 && (
         <div className="flex items-center justify-between border-t border-border/60 pt-4">
           <p className="text-xs text-text-muted">
-            Trang <span className="font-semibold text-foreground">{meta.page}</span> /{' '}
-            <span className="font-semibold text-foreground">{meta.totalPages}</span> ({meta.total} bài tập)
+            Trang{' '}
+            <span className="font-semibold text-foreground">{meta.page}</span> /{' '}
+            <span className="font-semibold text-foreground">
+              {meta.totalPages}
+            </span>{' '}
+            ({meta.total} bài tập)
           </p>
           <div className="flex items-center gap-2">
             <Button

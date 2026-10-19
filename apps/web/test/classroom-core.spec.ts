@@ -177,7 +177,9 @@ test.describe('Role-based Routing for Teacher & Classrooms', () => {
     // TEACHER path permissions
     expect(isPathAllowedForRole('/teacher', 'TEACHER')).toBe(true);
     expect(isPathAllowedForRole('/teacher/classrooms', 'TEACHER')).toBe(true);
-    expect(isPathAllowedForRole('/teacher/classrooms/cls-1', 'TEACHER')).toBe(true);
+    expect(isPathAllowedForRole('/teacher/classrooms/cls-1', 'TEACHER')).toBe(
+      true,
+    );
     expect(isPathAllowedForRole('/topics', 'TEACHER')).toBe(true);
     expect(isPathAllowedForRole('/levels', 'TEACHER')).toBe(true);
 
@@ -266,7 +268,9 @@ test.describe('API Client Classroom Contract Mapping', () => {
         limit: 10,
       });
 
-      expect(capturedUrl).toContain('/classrooms?status=ACTIVE&page=2&limit=10');
+      expect(capturedUrl).toContain(
+        '/classrooms?status=ACTIVE&page=2&limit=10',
+      );
       expect(capturedHeaders['Authorization']).toBe('Bearer test-token');
       expect(res.data).toEqual([]);
       expect(res.meta?.page).toBe(2);

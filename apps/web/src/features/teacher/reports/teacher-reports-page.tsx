@@ -31,7 +31,8 @@ import { AssignmentReportsTable } from './assignment-reports-table';
 import { AttendanceReportsTable } from './attendance-reports-table';
 import { LearningReportsTable } from './learning-reports-table';
 
-type ReportTab = 'summary' | 'students' | 'assignments' | 'attendance' | 'learning';
+type ReportTab =
+  'summary' | 'students' | 'assignments' | 'attendance' | 'learning';
 
 export function TeacherReportsPage() {
   const { session } = useAuth();
@@ -44,7 +45,8 @@ export function TeacherReportsPage() {
   const paramTo = searchParams.get('to') || '';
   const paramTab = (searchParams.get('tab') as ReportTab) || 'summary';
 
-  const [selectedClassroomId, setSelectedClassroomId] = useState<string>(paramClassroomId);
+  const [selectedClassroomId, setSelectedClassroomId] =
+    useState<string>(paramClassroomId);
   const [period, setPeriod] = useState<PeriodFilterValue>({
     from: paramFrom || undefined,
     to: paramTo || undefined,
@@ -54,7 +56,11 @@ export function TeacherReportsPage() {
 
   // Sync state with URL params
   const updateUrl = useCallback(
-    (newClassroomId: string, newPeriod: PeriodFilterValue, newTab: ReportTab) => {
+    (
+      newClassroomId: string,
+      newPeriod: PeriodFilterValue,
+      newTab: ReportTab,
+    ) => {
       const p = new URLSearchParams();
       if (newClassroomId) p.set('classroomId', newClassroomId);
       if (newPeriod.from) p.set('from', newPeriod.from);
@@ -148,12 +154,18 @@ export function TeacherReportsPage() {
             </h1>
           </div>
           <p className="text-xs text-text-muted">
-            Theo dõi tiến độ học tập, tỷ lệ hoàn thành bài tập và chuyên cần của học viên theo thời gian thực.
+            Theo dõi tiến độ học tập, tỷ lệ hoàn thành bài tập và chuyên cần của
+            học viên theo thời gian thực.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
-          <Button asChild size="sm" variant="outline" className="gap-1.5 text-xs">
+          <Button
+            asChild
+            size="sm"
+            variant="outline"
+            className="gap-1.5 text-xs"
+          >
             <Link href="/teacher/classrooms">
               <Users aria-hidden className="size-3.5" />
               <span>Xem lớp học</span>
@@ -198,7 +210,10 @@ export function TeacherReportsPage() {
 
           {/* Export note (Codex API does not support CSV export) */}
           <div className="flex items-center gap-2 text-xs text-text-muted bg-muted/30 px-3 py-1.5 rounded-xl border border-border/40">
-            <FileSpreadsheet aria-hidden className="size-3.5 text-text-muted/80 shrink-0" />
+            <FileSpreadsheet
+              aria-hidden
+              className="size-3.5 text-text-muted/80 shrink-0"
+            />
             <span>Xuất CSV: Máy chủ chưa hỗ trợ (xem trực tiếp)</span>
           </div>
         </div>
@@ -241,7 +256,10 @@ export function TeacherReportsPage() {
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {[1, 2, 3, 4].map((i) => (
-              <Card key={i} className="p-4 rounded-xl border border-border/60 bg-surface space-y-2">
+              <Card
+                key={i}
+                className="p-4 rounded-xl border border-border/60 bg-surface space-y-2"
+              >
                 <Skeleton className="h-5 w-28" />
                 <Skeleton className="h-8 w-16" />
                 <Skeleton className="h-4 w-40" />
@@ -264,9 +282,21 @@ export function TeacherReportsPage() {
                   [
                     { key: 'summary', label: 'Tổng quan lớp', icon: Layers },
                     { key: 'students', label: 'Học viên', icon: Users },
-                    { key: 'assignments', label: 'Bài tập', icon: ClipboardList },
-                    { key: 'attendance', label: 'Điểm danh', icon: CalendarCheck },
-                    { key: 'learning', label: 'Hoạt động học tập', icon: GraduationCap },
+                    {
+                      key: 'assignments',
+                      label: 'Bài tập',
+                      icon: ClipboardList,
+                    },
+                    {
+                      key: 'attendance',
+                      label: 'Điểm danh',
+                      icon: CalendarCheck,
+                    },
+                    {
+                      key: 'learning',
+                      label: 'Hoạt động học tập',
+                      icon: GraduationCap,
+                    },
                   ] as const
                 ).map((tab) => {
                   const active = activeTab === tab.key;
@@ -292,7 +322,10 @@ export function TeacherReportsPage() {
 
               {/* Tab Content Panes */}
               {activeTab === 'summary' && (
-                <ReportSummaryCards summary={summary} isClassroomScoped={true} />
+                <ReportSummaryCards
+                  summary={summary}
+                  isClassroomScoped={true}
+                />
               )}
 
               {activeTab === 'students' && (
@@ -336,7 +369,8 @@ export function TeacherReportsPage() {
                       Muốn xem chi tiết từng học viên hoặc bài tập?
                     </h3>
                     <p className="text-xs text-text-muted">
-                      Chọn một lớp học cụ thể từ danh sách bên trên để khám phá danh sách học viên, bài tập và hoạt động học tập chi tiết.
+                      Chọn một lớp học cụ thể từ danh sách bên trên để khám phá
+                      danh sách học viên, bài tập và hoạt động học tập chi tiết.
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">

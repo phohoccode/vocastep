@@ -76,12 +76,18 @@ export function StudentAttendancePage() {
             </h1>
           </div>
           <p className="text-xs text-text-muted">
-            Theo dõi danh sách các buổi học trên lớp đã được giáo viên ghi nhận hiện diện.
+            Theo dõi danh sách các buổi học trên lớp đã được giáo viên ghi nhận
+            hiện diện.
           </p>
         </div>
 
         <div>
-          <Button asChild size="sm" variant="outline" className="gap-1.5 text-xs">
+          <Button
+            asChild
+            size="sm"
+            variant="outline"
+            className="gap-1.5 text-xs"
+          >
             <Link href="/classrooms">
               <Users aria-hidden className="size-3.5" />
               <span>Lớp học của tôi</span>
@@ -94,7 +100,10 @@ export function StudentAttendancePage() {
       {resource.loading ? (
         <div className="space-y-3">
           {[1, 2, 3, 4].map((i) => (
-            <Card key={i} className="p-4 rounded-xl border border-border/60 bg-surface space-y-2">
+            <Card
+              key={i}
+              className="p-4 rounded-xl border border-border/60 bg-surface space-y-2"
+            >
               <Skeleton className="h-5 w-56" />
               <Skeleton className="h-4 w-40" />
             </Card>
@@ -123,12 +132,16 @@ export function StudentAttendancePage() {
         </Card>
       ) : items.length === 0 ? (
         <Card className="rounded-2xl border border-dashed border-border/80 bg-muted/20 py-12 px-4 text-center space-y-2">
-          <CalendarDays aria-hidden className="size-10 mx-auto text-text-muted/60" />
+          <CalendarDays
+            aria-hidden
+            className="size-10 mx-auto text-text-muted/60"
+          />
           <h3 className="text-sm font-semibold text-foreground">
             Chưa có bản ghi điểm danh nào
           </h3>
           <p className="text-xs text-text-muted max-w-sm mx-auto">
-            Khi giáo viên thực hiện điểm danh cho buổi học trong lớp của bạn, kết quả hiện diện sẽ xuất hiện tại đây.
+            Khi giáo viên thực hiện điểm danh cho buổi học trong lớp của bạn,
+            kết quả hiện diện sẽ xuất hiện tại đây.
           </p>
           <div className="pt-2">
             <Button asChild size="sm" variant="outline" className="text-xs">
@@ -180,14 +193,21 @@ export function StudentAttendancePage() {
                         Lớp: {item.session.classroom.name}
                       </span>
                       <span className="flex items-center gap-1">
-                        <Clock aria-hidden className="size-3.5 text-text-muted" />
-                        Thời gian buổi học: {formatLocalDateTime(item.session.startsAt)}
+                        <Clock
+                          aria-hidden
+                          className="size-3.5 text-text-muted"
+                        />
+                        Thời gian buổi học:{' '}
+                        {formatLocalDateTime(item.session.startsAt)}
                       </span>
                     </div>
 
                     {item.note && (
                       <p className="text-xs text-text-muted italic flex items-center gap-1.5 pt-1">
-                        <MessageSquare aria-hidden className="size-3 text-primary/70" />
+                        <MessageSquare
+                          aria-hidden
+                          className="size-3 text-primary/70"
+                        />
                         <span>Ghi chú từ giáo viên: {item.note}</span>
                       </p>
                     )}

@@ -69,7 +69,9 @@ export function TeacherAttendanceSessionPage({
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
 
   // Local note draft state per student
-  const [activeNoteStudentId, setActiveNoteStudentId] = useState<string | null>(null);
+  const [activeNoteStudentId, setActiveNoteStudentId] = useState<string | null>(
+    null,
+  );
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
 
   const loadDetail = useCallback(() => {
@@ -154,11 +156,9 @@ export function TeacherAttendanceSessionPage({
 
   if (resource.error || !resource.data) {
     const isForbidden =
-      resource.error instanceof ApiClientError &&
-      resource.error.status === 403;
+      resource.error instanceof ApiClientError && resource.error.status === 403;
     const isNotFound =
-      resource.error instanceof ApiClientError &&
-      resource.error.status === 404;
+      resource.error instanceof ApiClientError && resource.error.status === 404;
 
     return (
       <div className="space-y-6">
@@ -215,14 +215,23 @@ export function TeacherAttendanceSessionPage({
     );
   }
 
-  const { session: sess, summary, roster } = resource.data as AttendanceDetailView;
+  const {
+    session: sess,
+    summary,
+    roster,
+  } = resource.data as AttendanceDetailView;
   const isClosed = sess.status === 'CLOSED';
 
   return (
     <div className="space-y-6">
       {/* Top navigation */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button asChild variant="ghost" size="sm" className="gap-1.5 text-xs text-text-muted hover:text-foreground">
+        <Button
+          asChild
+          variant="ghost"
+          size="sm"
+          className="gap-1.5 text-xs text-text-muted hover:text-foreground"
+        >
           <Link href={`/teacher/classrooms/${sess.classroomId}`}>
             <ArrowLeft aria-hidden className="size-3.5" />
             <span>Về trang lớp học</span>
@@ -230,7 +239,10 @@ export function TeacherAttendanceSessionPage({
         </Button>
 
         {isClosed ? (
-          <Badge variant="outline" className="gap-1.5 text-xs py-1 px-3 border-border/80 bg-muted/40 text-text-muted">
+          <Badge
+            variant="outline"
+            className="gap-1.5 text-xs py-1 px-3 border-border/80 bg-muted/40 text-text-muted"
+          >
             <Lock aria-hidden className="size-3.5" />
             <span>Đã đóng lúc: {formatLocalDateTime(sess.closedAt)}</span>
           </Badge>
@@ -256,7 +268,10 @@ export function TeacherAttendanceSessionPage({
                 {sess.title}
               </h1>
               {isClosed ? (
-                <Badge variant="outline" className="gap-1 text-xs border-zinc-400 text-zinc-600 dark:text-zinc-400">
+                <Badge
+                  variant="outline"
+                  className="gap-1 text-xs border-zinc-400 text-zinc-600 dark:text-zinc-400"
+                >
                   <Lock aria-hidden className="size-3" />
                   Chế độ chỉ đọc
                 </Badge>
@@ -283,7 +298,9 @@ export function TeacherAttendanceSessionPage({
           <Alert className="border-border bg-muted/30 text-xs text-text-muted">
             <Lock aria-hidden className="size-4 text-text-muted" />
             <AlertDescription>
-              Buổi điểm danh này đã được đóng và đang ở <strong>chế độ chỉ đọc</strong>. Toàn bộ bản ghi đã được cố định và không thể thay đổi.
+              Buổi điểm danh này đã được đóng và đang ở{' '}
+              <strong>chế độ chỉ đọc</strong>. Toàn bộ bản ghi đã được cố định
+              và không thể thay đổi.
             </AlertDescription>
           </Alert>
         )}
@@ -296,7 +313,9 @@ export function TeacherAttendanceSessionPage({
             Tổng học viên
           </span>
           <div className="flex items-baseline gap-1">
-            <span className="text-2xl font-black text-foreground">{summary.total}</span>
+            <span className="text-2xl font-black text-foreground">
+              {summary.total}
+            </span>
             <span className="text-xs text-text-muted">bạn</span>
           </div>
         </Card>
@@ -306,7 +325,9 @@ export function TeacherAttendanceSessionPage({
             Chưa điểm danh
           </span>
           <div className="flex items-baseline gap-1">
-            <span className="text-2xl font-black text-text-muted">{summary.unmarked}</span>
+            <span className="text-2xl font-black text-text-muted">
+              {summary.unmarked}
+            </span>
             <span className="text-xs text-text-muted">bạn</span>
           </div>
         </Card>
@@ -316,7 +337,9 @@ export function TeacherAttendanceSessionPage({
             Có mặt
           </span>
           <div className="flex items-baseline gap-1">
-            <span className="text-2xl font-black text-emerald-600">{summary.present}</span>
+            <span className="text-2xl font-black text-emerald-600">
+              {summary.present}
+            </span>
             <span className="text-xs text-emerald-700/70">bạn</span>
           </div>
         </Card>
@@ -326,7 +349,9 @@ export function TeacherAttendanceSessionPage({
             Đi muộn
           </span>
           <div className="flex items-baseline gap-1">
-            <span className="text-2xl font-black text-amber-600">{summary.late}</span>
+            <span className="text-2xl font-black text-amber-600">
+              {summary.late}
+            </span>
             <span className="text-xs text-amber-700/70">bạn</span>
           </div>
         </Card>
@@ -336,7 +361,9 @@ export function TeacherAttendanceSessionPage({
             Có phép
           </span>
           <div className="flex items-baseline gap-1">
-            <span className="text-2xl font-black text-sky-600">{summary.excused}</span>
+            <span className="text-2xl font-black text-sky-600">
+              {summary.excused}
+            </span>
             <span className="text-xs text-sky-700/70">bạn</span>
           </div>
         </Card>
@@ -346,7 +373,9 @@ export function TeacherAttendanceSessionPage({
             Vắng mặt
           </span>
           <div className="flex items-baseline gap-1">
-            <span className="text-2xl font-black text-destructive">{summary.absent}</span>
+            <span className="text-2xl font-black text-destructive">
+              {summary.absent}
+            </span>
             <span className="text-xs text-destructive/70">bạn</span>
           </div>
         </Card>
@@ -409,7 +438,10 @@ export function TeacherAttendanceSessionPage({
                         </span>
                         {/* Current Status Badge */}
                         {currentStatus === null ? (
-                          <Badge variant="outline" className="text-[11px] text-text-muted border-border font-normal">
+                          <Badge
+                            variant="outline"
+                            className="text-[11px] text-text-muted border-border font-normal"
+                          >
                             Chưa điểm danh
                           </Badge>
                         ) : currentStatus === 'PRESENT' ? (
@@ -438,7 +470,10 @@ export function TeacherAttendanceSessionPage({
                       {/* Display existing note if closed and note exists */}
                       {isClosed && currentNote && (
                         <p className="text-xs text-text-muted italic flex items-center gap-1.5 pt-0.5">
-                          <MessageSquare aria-hidden className="size-3 text-text-muted/70" />
+                          <MessageSquare
+                            aria-hidden
+                            className="size-3 text-text-muted/70"
+                          />
                           Ghi chú: {currentNote}
                         </p>
                       )}
@@ -455,7 +490,11 @@ export function TeacherAttendanceSessionPage({
                           <Button
                             type="button"
                             size="sm"
-                            variant={currentStatus === 'PRESENT' ? 'default' : 'outline'}
+                            variant={
+                              currentStatus === 'PRESENT'
+                                ? 'default'
+                                : 'outline'
+                            }
                             disabled={isMarking}
                             onClick={() =>
                               handleMark(
@@ -477,7 +516,9 @@ export function TeacherAttendanceSessionPage({
                           <Button
                             type="button"
                             size="sm"
-                            variant={currentStatus === 'LATE' ? 'default' : 'outline'}
+                            variant={
+                              currentStatus === 'LATE' ? 'default' : 'outline'
+                            }
                             disabled={isMarking}
                             onClick={() =>
                               handleMark(
@@ -499,7 +540,11 @@ export function TeacherAttendanceSessionPage({
                           <Button
                             type="button"
                             size="sm"
-                            variant={currentStatus === 'EXCUSED' ? 'default' : 'outline'}
+                            variant={
+                              currentStatus === 'EXCUSED'
+                                ? 'default'
+                                : 'outline'
+                            }
                             disabled={isMarking}
                             onClick={() =>
                               handleMark(
@@ -521,7 +566,9 @@ export function TeacherAttendanceSessionPage({
                           <Button
                             type="button"
                             size="sm"
-                            variant={currentStatus === 'ABSENT' ? 'default' : 'outline'}
+                            variant={
+                              currentStatus === 'ABSENT' ? 'default' : 'outline'
+                            }
                             disabled={isMarking}
                             onClick={() =>
                               handleMark(
@@ -548,7 +595,9 @@ export function TeacherAttendanceSessionPage({
                             disabled={isMarking}
                             onClick={() =>
                               setActiveNoteStudentId((cur) =>
-                                cur === item.student.id ? null : item.student.id,
+                                cur === item.student.id
+                                  ? null
+                                  : item.student.id,
                               )
                             }
                             title="Thêm hoặc sửa ghi chú cho học viên"
@@ -563,7 +612,10 @@ export function TeacherAttendanceSessionPage({
                           </Button>
 
                           {isMarking && (
-                            <Loader2 aria-hidden className="size-4 animate-spin text-primary ml-1" />
+                            <Loader2
+                              aria-hidden
+                              className="size-4 animate-spin text-primary ml-1"
+                            />
                           )}
                         </>
                       )}

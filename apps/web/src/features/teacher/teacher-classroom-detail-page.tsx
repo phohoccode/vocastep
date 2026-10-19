@@ -44,7 +44,8 @@ export function TeacherClassroomDetailPage({
 }: TeacherClassroomDetailPageProps) {
   const { session } = useAuth();
   const [refreshKey, setRefreshKey] = useState(0);
-  const [localClassroom, setLocalClassroom] = useState<ClassroomTeacherView | null>(null);
+  const [localClassroom, setLocalClassroom] =
+    useState<ClassroomTeacherView | null>(null);
 
   // Edit dialog state
   const [editOpen, setEditOpen] = useState(false);
@@ -218,7 +219,8 @@ export function TeacherClassroomDetailPage({
             </h1>
 
             <p className="text-sm text-text-muted leading-relaxed max-w-2xl">
-              {classroom.description || 'Chưa có thông tin mô tả chi tiết cho lớp học này.'}
+              {classroom.description ||
+                'Chưa có thông tin mô tả chi tiết cho lớp học này.'}
             </p>
           </div>
 
@@ -342,10 +344,13 @@ export function TeacherClassroomDetailPage({
 
           <div className="rounded-xl border border-border/80 bg-muted/30 p-3.5 text-xs text-text-muted leading-relaxed space-y-2">
             <p>
-              • Mã tham gia sẽ được <strong>khóa và thu hồi ngay lập tức</strong>. Học viên mới không thể tham gia lớp học này nữa.
+              • Mã tham gia sẽ được{' '}
+              <strong>khóa và thu hồi ngay lập tức</strong>. Học viên mới không
+              thể tham gia lớp học này nữa.
             </p>
             <p>
-              • Danh sách học viên và toàn bộ lịch sử học tập được <strong>giữ nguyên vẹn</strong> an toàn.
+              • Danh sách học viên và toàn bộ lịch sử học tập được{' '}
+              <strong>giữ nguyên vẹn</strong> an toàn.
             </p>
           </div>
 
@@ -387,12 +392,15 @@ export function TeacherClassroomDetailPage({
             </DialogTitle>
             <DialogDescription className="text-sm text-text-muted leading-relaxed pt-2">
               Khôi phục lớp học{' '}
-              <strong className="text-foreground">{classroom.name}</strong> về trạng thái hoạt động?
+              <strong className="text-foreground">{classroom.name}</strong> về
+              trạng thái hoạt động?
             </DialogDescription>
           </DialogHeader>
 
           <div className="rounded-xl border border-border/80 bg-muted/30 p-3.5 text-xs text-text-muted leading-relaxed">
-            Lớp học sẽ trở lại danh sách hoạt động. Vì lý do bảo mật, mã tham gia cũ vẫn bị tắt cho đến khi bạn bấm <strong>Cấp lại mã mới</strong>.
+            Lớp học sẽ trở lại danh sách hoạt động. Vì lý do bảo mật, mã tham
+            gia cũ vẫn bị tắt cho đến khi bạn bấm{' '}
+            <strong>Cấp lại mã mới</strong>.
           </div>
 
           {lifecycleError && (

@@ -44,7 +44,9 @@ function formatLocalDateTime(isoString: string): string {
 export function TeacherAttendanceOverviewPage() {
   const { session } = useAuth();
   const [page, setPage] = useState(1);
-  const [statusFilter, setStatusFilter] = useState<'ALL' | AttendanceSessionStatus>('ALL');
+  const [statusFilter, setStatusFilter] = useState<
+    'ALL' | AttendanceSessionStatus
+  >('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -92,12 +94,18 @@ export function TeacherAttendanceOverviewPage() {
             </h1>
           </div>
           <p className="text-xs text-text-muted">
-            Theo dõi và ghi nhận hiện diện của học viên tại các buổi học thuộc các lớp học của bạn.
+            Theo dõi và ghi nhận hiện diện của học viên tại các buổi học thuộc
+            các lớp học của bạn.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
-          <Button asChild size="sm" variant="outline" className="gap-1.5 text-xs">
+          <Button
+            asChild
+            size="sm"
+            variant="outline"
+            className="gap-1.5 text-xs"
+          >
             <Link href="/teacher/classrooms">
               <Users aria-hidden className="size-3.5" />
               <span>Xem danh sách lớp học</span>
@@ -164,7 +172,10 @@ export function TeacherAttendanceOverviewPage() {
       {resource.loading ? (
         <div className="space-y-3">
           {[1, 2, 3, 4].map((i) => (
-            <Card key={i} className="p-4 rounded-xl border border-border/60 bg-surface space-y-2">
+            <Card
+              key={i}
+              className="p-4 rounded-xl border border-border/60 bg-surface space-y-2"
+            >
               <Skeleton className="h-5 w-64" />
               <Skeleton className="h-4 w-40" />
             </Card>
@@ -193,7 +204,10 @@ export function TeacherAttendanceOverviewPage() {
         </Card>
       ) : filteredItems.length === 0 ? (
         <Card className="rounded-2xl border border-dashed border-border/80 bg-muted/20 py-12 px-4 text-center space-y-2">
-          <CalendarDays aria-hidden className="size-10 mx-auto text-text-muted/60" />
+          <CalendarDays
+            aria-hidden
+            className="size-10 mx-auto text-text-muted/60"
+          />
           <h3 className="text-sm font-semibold text-foreground">
             {searchQuery
               ? 'Không tìm thấy buổi điểm danh nào phù hợp'
@@ -232,7 +246,10 @@ export function TeacherAttendanceOverviewPage() {
                           Đang mở
                         </Badge>
                       ) : (
-                        <Badge variant="outline" className="text-text-muted gap-1 text-[11px]">
+                        <Badge
+                          variant="outline"
+                          className="text-text-muted gap-1 text-[11px]"
+                        >
                           <Lock aria-hidden className="size-3" />
                           Đã đóng
                         </Badge>
@@ -245,14 +262,22 @@ export function TeacherAttendanceOverviewPage() {
                         Lớp: {item.classroom.name}
                       </span>
                       <span className="flex items-center gap-1">
-                        <Clock aria-hidden className="size-3.5 text-text-muted" />
+                        <Clock
+                          aria-hidden
+                          className="size-3.5 text-text-muted"
+                        />
                         {formatLocalDateTime(item.startsAt)}
                       </span>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
-                    <Button asChild size="sm" variant={isOpen ? 'default' : 'outline'} className="gap-1 text-xs">
+                    <Button
+                      asChild
+                      size="sm"
+                      variant={isOpen ? 'default' : 'outline'}
+                      className="gap-1 text-xs"
+                    >
                       <Link href={`/teacher/attendance/${item.id}`}>
                         <span>{isOpen ? 'Vào điểm danh' : 'Xem kết quả'}</span>
                         <ArrowRight aria-hidden className="size-3.5" />

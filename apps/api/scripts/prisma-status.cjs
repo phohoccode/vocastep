@@ -1,19 +1,21 @@
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
-require('dotenv').config({ quiet: true });
-
-if (!process.env.DATABASE_URL) {
-  console.error(
-    'Set DATABASE_URL for an explicitly verified local database before running migration status.',
-  );
-  process.exit(1);
-}
-const cli = path.join(
-  path.dirname(require.resolve('prisma/package.json')),
-  'build',
-  'index.js',
+// Reuse explicit DATABASE_URL_TEST/disposable-target checks and sanitized output.
+// Do not load the API's private .env or forward Prisma's raw datasource output.
+const result = spawnSync(
+  process.execPath,
+  [
+    '--require',
+    require.resolve('ts-node/register'),
+    path.resolve(__dirname, '../test/db-tools.ts'),
+    'status',
+  ],
+  {
+    stdio: 'inherit',
+    env: {
+      ...process.env,
+      TS_NODE_PROJECT: path.resolve(__dirname, '../tsconfig.db.json'),
+    },
+  },
 );
-const result = spawnSync(process.execPath, [cli, 'migrate', 'status'], {
-  stdio: 'inherit',
-});
 process.exit(result.status ?? 1);

@@ -76,7 +76,10 @@ export function AssignmentReportsTable({
       {resource.loading ? (
         <div className="space-y-2">
           {[1, 2, 3, 4].map((i) => (
-            <Card key={i} className="p-4 rounded-xl border border-border/60 bg-surface">
+            <Card
+              key={i}
+              className="p-4 rounded-xl border border-border/60 bg-surface"
+            >
               <Skeleton className="h-6 w-full" />
             </Card>
           ))}
@@ -104,7 +107,10 @@ export function AssignmentReportsTable({
         </Card>
       ) : items.length === 0 ? (
         <Card className="rounded-2xl border border-dashed border-border/80 bg-muted/20 py-12 px-4 text-center space-y-2">
-          <ClipboardList aria-hidden className="size-10 mx-auto text-text-muted/60" />
+          <ClipboardList
+            aria-hidden
+            className="size-10 mx-auto text-text-muted/60"
+          />
           <h3 className="text-sm font-semibold text-foreground">
             Không có bài tập nào trong kỳ này
           </h3>
@@ -119,11 +125,21 @@ export function AssignmentReportsTable({
             <table className="w-full text-xs text-left">
               <thead className="bg-muted/50 border-b border-border/60 text-text-muted font-medium uppercase tracking-wider text-[11px]">
                 <tr>
-                  <th scope="col" className="px-4 py-3">Bài tập</th>
-                  <th scope="col" className="px-4 py-3">Hạn nộp</th>
-                  <th scope="col" className="px-4 py-3">Hoàn thành</th>
-                  <th scope="col" className="px-4 py-3">Quá hạn</th>
-                  <th scope="col" className="px-4 py-3">Điểm TB cao nhất</th>
+                  <th scope="col" className="px-4 py-3">
+                    Bài tập
+                  </th>
+                  <th scope="col" className="px-4 py-3">
+                    Hạn nộp
+                  </th>
+                  <th scope="col" className="px-4 py-3">
+                    Hoàn thành
+                  </th>
+                  <th scope="col" className="px-4 py-3">
+                    Quá hạn
+                  </th>
+                  <th scope="col" className="px-4 py-3">
+                    Điểm TB cao nhất
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
@@ -139,7 +155,10 @@ export function AssignmentReportsTable({
                             {item.assignment.title}
                           </span>
                           {item.assignment.status === 'ARCHIVED' ? (
-                            <Badge variant="outline" className="text-text-muted text-[10px] gap-1">
+                            <Badge
+                              variant="outline"
+                              className="text-text-muted text-[10px] gap-1"
+                            >
                               <Lock aria-hidden className="size-2.5" />
                               Đã lưu trữ
                             </Badge>
@@ -150,7 +169,8 @@ export function AssignmentReportsTable({
                           )}
                         </div>
                         <div className="text-[11px] text-text-muted">
-                          Phát hành: {formatDateTime(item.assignment.publishedAt)}
+                          Phát hành:{' '}
+                          {formatDateTime(item.assignment.publishedAt)}
                         </div>
                       </div>
                     </td>
@@ -205,7 +225,10 @@ export function AssignmentReportsTable({
                       {item.assignment.title}
                     </span>
                     {item.assignment.status === 'ARCHIVED' ? (
-                      <Badge variant="outline" className="text-text-muted text-[10px]">
+                      <Badge
+                        variant="outline"
+                        className="text-text-muted text-[10px]"
+                      >
                         Lưu trữ
                       </Badge>
                     ) : (
@@ -215,13 +238,18 @@ export function AssignmentReportsTable({
                     )}
                   </div>
                   <div className="text-xs text-text-muted">
-                    Hạn nộp: {item.assignment.dueAt ? formatDateTime(item.assignment.dueAt) : 'Không hạn'}
+                    Hạn nộp:{' '}
+                    {item.assignment.dueAt
+                      ? formatDateTime(item.assignment.dueAt)
+                      : 'Không hạn'}
                   </div>
                 </div>
 
                 <div className="grid grid-cols-3 gap-2 pt-2 border-t border-border/40 text-center text-xs">
                   <div>
-                    <div className="text-[10px] text-text-muted uppercase">Hoàn thành</div>
+                    <div className="text-[10px] text-text-muted uppercase">
+                      Hoàn thành
+                    </div>
                     <div className="font-semibold text-foreground">
                       {formatPercent(item.completionPercent)}
                     </div>
@@ -230,13 +258,17 @@ export function AssignmentReportsTable({
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] text-text-muted uppercase">Quá hạn</div>
+                    <div className="text-[10px] text-text-muted uppercase">
+                      Quá hạn
+                    </div>
                     <div className="font-semibold text-amber-600">
                       {item.overdue}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] text-text-muted uppercase">Điểm TB</div>
+                    <div className="text-[10px] text-text-muted uppercase">
+                      Điểm TB
+                    </div>
                     <div className="font-semibold text-foreground">
                       {formatPercent(item.averageBestPercent)}
                     </div>
