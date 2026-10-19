@@ -37,12 +37,14 @@ Use these tokens as the initial brand palette. Prefer CSS variables/design token
 | `--color-background` | `#F8FAFC` | Main application background |
 | `--color-surface` | `#FFFFFF` | Cards, dialogs and content panels |
 | `--color-text` | `#0F172A` | Primary text |
-| `--color-text-muted` | `#64748B` | Secondary metadata and hints |
+| `--color-text-muted` | `#475569` | Secondary metadata and hints; strengthened for small text on light surfaces |
 | `--color-border` | `#E2E8F0` | Dividers, card outlines and input borders |
 | `--color-success` | `#15803D` | Correct/success status with text or icon |
 | `--color-warning` | `#B45309` | Warnings and needs-review status |
 | `--color-error` | `#B91C1C` | Incorrect/error status with text or icon |
 | `--color-info` | `#0369A1` | Informational state |
+
+The shadcn tokens `--background`, `--foreground`, `--card`, `--primary`, `--secondary`, `--muted`, `--accent`, `--destructive`, `--border`, `--input` and `--ring` are mapped once to these brand colors in `globals.css`. Input borders use `#64748B` for visible control contrast; yellow accents always use dark foreground text. Button variants are primary, outline, secondary, ghost, destructive and link. Controls target at least 44px, with wrapping text and a visible 2px blue keyboard outline. Cards use 16px radius, controls 12px.
 
 Keep color meaning consistent across all pages. Validate foreground/background contrast for real component combinations before release. Do not rely on the accent yellow for body text or small labels.
 
@@ -153,6 +155,13 @@ Always verify real layouts at narrow mobile widths, tablet widths and desktop. A
 - Avoid arbitrary hex values and ad hoc radii/shadows in individual components when a design token exists.
 - Before building a new page, inspect existing components and extend them where suitable.
 - When completing a UI task, check responsive layout, keyboard interaction, loading/error/empty states and text contrast.
+
+### Shared component and icon examples
+
+- Use `Button`/`buttonVariants` for actions and action links, `Card` for related content panels, `Input`/`Textarea`/`Label`/`NativeSelect` for forms, and `Alert`/`Badge`/`Progress`/`Skeleton` for states. These are project-owned shadcn/ui source backed by Radix where interaction behavior requires it.
+- Use `Dialog` for confirmations and destructive actions, `Sheet` for mobile navigation, `DropdownMenu` for account actions, and `Tooltip` only when it adds discoverability to an icon-only control. Radix manages focus containment, Escape dismissal and restoration.
+- Import named `lucide-react` icons individually. Keep a 20px/2px functional icon pattern, pair icons with action text where needed, and give every icon-only control an accessible name.
+- Domain-specific matching and media controls may remain custom when they preserve keyboard/click/touch alternatives, safe media fallbacks and server-authoritative learning behavior.
 
 ## 12. Definition of done for UI changes
 

@@ -1,11 +1,20 @@
 'use client';
 
+import { Card } from '@/components/ui/card';
+
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
+
 import { useCallback, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { Filter, FolderPlus, ImagePlay, Pencil } from 'lucide-react';
 import { useAuth } from '@/components/auth-provider';
 import {
   cardClass,
+  EmptyState,
   inputClass,
   Loading,
   Pagination,
@@ -58,9 +67,9 @@ function ResourceState({
   ) : error ? (
     <div className="space-y-4">
       <AdminError error={error} />
-      <button className={secondaryButton} onClick={retry}>
+      <Button className={secondaryButton} onClick={retry}>
         Tải lại
-      </button>
+      </Button>
     </div>
   ) : null;
 }
@@ -105,6 +114,7 @@ function Topics() {
         </p>
       </PageHeading>
       <Link className={primaryButton} href="/admin/content/topics/new">
+        <FolderPlus aria-hidden />
         Tạo chủ đề
       </Link>
       <form
@@ -120,60 +130,63 @@ function Topics() {
           });
         }}
       >
-        <label>
+        <Label>
           Tìm tên / mô tả
-          <input name="search" maxLength={100} className={inputClass} />
-        </label>
-        <label>
+          <Input name="search" maxLength={100} className={inputClass} />
+        </Label>
+        <Label>
           CEFR
-          <select name="level" className={inputClass}>
+          <NativeSelect name="level" className={inputClass}>
             <option value="">Tất cả</option>
             {CEFR_CODES.map((level) => (
               <option key={level}>{level}</option>
             ))}
-          </select>
-        </label>
-        <label>
+          </NativeSelect>
+        </Label>
+        <Label>
           Trạng thái
-          <select name="status" className={inputClass}>
+          <NativeSelect name="status" className={inputClass}>
             <option value="">Tất cả</option>
             {['DRAFT', 'PUBLISHED', 'ARCHIVED'].map((status) => (
               <option key={status}>{status}</option>
             ))}
-          </select>
-        </label>
-        <button className={`${secondaryButton} self-end`}>Lọc chủ đề</button>
+          </NativeSelect>
+        </Label>
+        <Button className={`${secondaryButton} self-end`}>
+          <Filter aria-hidden />
+          Lọc chủ đề
+        </Button>
       </form>
       <ResourceState {...result} retry={result.retry} />
       {result.data && (
         <>
           <div className="grid gap-4 md:grid-cols-2">
             {result.data.data.length === 0 ? (
-              <p>Chưa có chủ đề phù hợp.</p>
+              <EmptyState>Chưa có chủ đề phù hợp.</EmptyState>
             ) : (
               result.data.data.map((topic) => (
-                <article
-                  key={topic.id}
-                  className={`${cardClass} min-w-0 space-y-3`}
-                >
-                  <h2 className="break-words text-xl font-semibold">
-                    {topic.title}
-                  </h2>
-                  <StatusBadge status={topic.status} />
-                  <p>
-                    {topic.cefrLevel} · {topic.vocabularyCount ?? '—'} nghĩa
-                    được liên kết
-                  </p>
-                  <p className="break-all text-sm text-text-muted">
-                    {topic.slug}
-                  </p>
-                  <Link
-                    className={secondaryButton}
-                    href={`/admin/content/topics/${encodeURIComponent(topic.id)}`}
-                  >
-                    Biên tập chủ đề
-                  </Link>
-                </article>
+                <Card asChild key={topic.id}>
+                  <article className={`${cardClass} min-w-0 space-y-3`}>
+                    <h2 className="break-words text-xl font-semibold">
+                      {topic.title}
+                    </h2>
+                    <StatusBadge status={topic.status} />
+                    <p>
+                      {topic.cefrLevel} · {topic.vocabularyCount ?? '—'} nghĩa
+                      được liên kết
+                    </p>
+                    <p className="break-all text-sm text-text-muted">
+                      {topic.slug}
+                    </p>
+                    <Link
+                      className={secondaryButton}
+                      href={`/admin/content/topics/${encodeURIComponent(topic.id)}`}
+                    >
+                      <Pencil aria-hidden />
+                      Biên tập chủ đề
+                    </Link>
+                  </article>
+                </Card>
               ))
             )}
           </div>
@@ -489,51 +502,53 @@ function Entries() {
           });
         }}
       >
-        <label>
+        <Label>
           Tìm từ
-          <input className={inputClass} name="search" maxLength={100} />
-        </label>
-        <label>
+          <Input className={inputClass} name="search" maxLength={100} />
+        </Label>
+        <Label>
           Trạng thái từ
-          <select className={inputClass} name="status">
+          <NativeSelect className={inputClass} name="status">
             <option value="">Tất cả</option>
             {['DRAFT', 'PUBLISHED', 'ARCHIVED'].map((s) => (
               <option key={s}>{s}</option>
             ))}
-          </select>
-        </label>
-        <button className={secondaryButton}>Lọc từ</button>
+          </NativeSelect>
+        </Label>
+        <Button className={secondaryButton}>
+          <Filter aria-hidden />
+          Lọc từ
+        </Button>
       </form>
       <ResourceState {...result} retry={result.retry} />
       {result.data && (
         <>
           <div className="grid gap-4 md:grid-cols-2">
             {result.data.data.length === 0 ? (
-              <p>Chưa có từ phù hợp.</p>
+              <EmptyState>Chưa có từ phù hợp.</EmptyState>
             ) : (
               result.data.data.map((entry) => (
-                <article
-                  className={`${cardClass} min-w-0 space-y-3`}
-                  key={entry.id}
-                >
-                  <h2 className="break-words text-xl font-semibold">
-                    {entry.headword}
-                  </h2>
-                  <StatusBadge status={entry.status} />
-                  <ul>
-                    {entry.senses?.map((sense) => (
-                      <li className="break-words" key={sense.id}>
-                        {sense.meaningVi} · {sense.cefrLevel} · ID: {sense.id}
-                      </li>
-                    ))}
-                  </ul>
-                  <Link
-                    className={secondaryButton}
-                    href={`/admin/content/entries/${encodeURIComponent(entry.id)}`}
-                  >
-                    Biên tập từ & nghĩa
-                  </Link>
-                </article>
+                <Card asChild key={entry.id}>
+                  <article className={`${cardClass} min-w-0 space-y-3`}>
+                    <h2 className="break-words text-xl font-semibold">
+                      {entry.headword}
+                    </h2>
+                    <StatusBadge status={entry.status} />
+                    <ul>
+                      {entry.senses?.map((sense) => (
+                        <li className="break-words" key={sense.id}>
+                          {sense.meaningVi} · {sense.cefrLevel} · ID: {sense.id}
+                        </li>
+                      ))}
+                    </ul>
+                    <Link
+                      className={secondaryButton}
+                      href={`/admin/content/entries/${encodeURIComponent(entry.id)}`}
+                    >
+                      Biên tập từ & nghĩa
+                    </Link>
+                  </article>
+                </Card>
               ))
             )}
           </div>
@@ -775,29 +790,34 @@ function MediaStudio() {
           });
         }}
       >
-        <label>
+        <Label>
           Loại
-          <select name="type" className={inputClass}>
+          <NativeSelect name="type" className={inputClass}>
             <option value="">Tất cả</option>
             <option>IMAGE</option>
             <option>AUDIO</option>
-          </select>
-        </label>
-        <label>
+          </NativeSelect>
+        </Label>
+        <Label>
           Trạng thái media
-          <select name="status" className={inputClass}>
+          <NativeSelect name="status" className={inputClass}>
             <option value="">Tất cả</option>
             <option>DRAFT</option>
             <option>APPROVED</option>
             <option>ARCHIVED</option>
-          </select>
-        </label>
-        <button className={secondaryButton}>Lọc media</button>
+          </NativeSelect>
+        </Label>
+        <Button className={secondaryButton}>
+          <Filter aria-hidden />
+          Lọc media
+        </Button>
       </form>
       <ResourceState {...result} retry={result.retry} />
       {result.data && (
         <>
-          {result.data.data.length === 0 && <p>Chưa có media phù hợp.</p>}
+          {result.data.data.length === 0 && (
+            <EmptyState>Chưa có media phù hợp.</EmptyState>
+          )}
           {result.data.data.map((media) => (
             <MediaCard
               key={`${media.id}-${media.updatedAt}`}
@@ -830,110 +850,113 @@ function MediaCard({
   const [failed, setFailed] = useState(false);
   const url = safeMediaUrl(media.publicUrl);
   return (
-    <article className="min-w-0 space-y-4 rounded-panel border border-border p-4 sm:p-6">
-      <h2 className="break-all text-xl font-semibold">
-        {media.type} · {media.id}
-      </h2>
-      <StatusBadge status={media.status} />
-      <p>
-        Người duyệt: {media.reviewedById ?? 'Chưa duyệt'} · Thời điểm (giờ địa
-        phương):{' '}
-        {media.reviewedAt ? (
-          <time dateTime={media.reviewedAt}>
-            {new Date(media.reviewedAt).toLocaleString('vi-VN')}
-          </time>
-        ) : (
-          '—'
+    <Card asChild>
+      <article className="min-w-0 space-y-4 rounded-panel border border-border p-4 sm:p-6">
+        <h2 className="break-all text-xl font-semibold">
+          {media.type} · {media.id}
+        </h2>
+        <StatusBadge status={media.status} />
+        <p>
+          Người duyệt: {media.reviewedById ?? 'Chưa duyệt'} · Thời điểm (giờ địa
+          phương):{' '}
+          {media.reviewedAt ? (
+            <time dateTime={media.reviewedAt}>
+              {new Date(media.reviewedAt).toLocaleString('vi-VN')}
+            </time>
+          ) : (
+            '—'
+          )}
+        </p>
+        {media.rejectionReason && (
+          <p className="break-words">
+            Lý do từ chối / thu hồi: {media.rejectionReason}
+          </p>
         )}
-      </p>
-      {media.rejectionReason && (
+        <p className="break-all text-sm">
+          URL: {media.publicUrl ?? 'Chưa có'} · Storage key:{' '}
+          {media.storageKey ?? 'Chưa có'}
+        </p>
         <p className="break-words">
-          Lý do từ chối / thu hồi: {media.rejectionReason}
+          Nguồn: {media.source ?? 'Chưa có'} · Ghi công:{' '}
+          {media.attribution ?? 'Chưa có'} · Giấy phép:{' '}
+          {media.license ?? 'Chưa có'}
         </p>
-      )}
-      <p className="break-all text-sm">
-        URL: {media.publicUrl ?? 'Chưa có'} · Storage key:{' '}
-        {media.storageKey ?? 'Chưa có'}
-      </p>
-      <p className="break-words">
-        Nguồn: {media.source ?? 'Chưa có'} · Ghi công:{' '}
-        {media.attribution ?? 'Chưa có'} · Giấy phép:{' '}
-        {media.license ?? 'Chưa có'}
-      </p>
-      <p className="text-sm text-text-muted">
-        Xem trước sẽ kết nối tới máy chủ chứa media. Không xác minh giấy phép
-        hoặc độ phù hợp bằng thao tác tải.
-      </p>
-      {!url ? (
-        <p>Không thể xem trước: thiếu URL HTTPS an toàn.</p>
-      ) : !preview ? (
-        <button className={secondaryButton} onClick={() => setPreview(true)}>
-          Tải bản xem trước
-        </button>
-      ) : failed ? (
-        <p role="status">
-          Không tải được media. Kiểm tra URL và quyền truy cập.
+        <p className="text-sm text-text-muted">
+          Xem trước sẽ kết nối tới máy chủ chứa media. Không xác minh giấy phép
+          hoặc độ phù hợp bằng thao tác tải.
         </p>
-      ) : media.type === 'IMAGE' ? (
-        <>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
+        {!url ? (
+          <p>Không thể xem trước: thiếu URL HTTPS an toàn.</p>
+        ) : !preview ? (
+          <Button className={secondaryButton} onClick={() => setPreview(true)}>
+            <ImagePlay aria-hidden />
+            Tải bản xem trước
+          </Button>
+        ) : failed ? (
+          <p role="status">
+            Không tải được media. Kiểm tra URL và quyền truy cập.
+          </p>
+        ) : media.type === 'IMAGE' ? (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={url}
+              alt={media.altText || 'Media đang chờ biên tập mô tả'}
+              referrerPolicy="no-referrer"
+              className="max-h-64 max-w-full rounded-control object-contain"
+              onError={() => setFailed(true)}
+            />
+          </>
+        ) : (
+          <audio
+            controls
+            preload="metadata"
+            aria-label={`Nghe thử media ${media.id}`}
             src={url}
-            alt={media.altText || 'Media đang chờ biên tập mô tả'}
-            referrerPolicy="no-referrer"
-            className="max-h-64 max-w-full rounded-control object-contain"
             onError={() => setFailed(true)}
+            className="w-full max-w-md"
           />
-        </>
-      ) : (
-        <audio
-          controls
-          preload="metadata"
-          aria-label={`Nghe thử media ${media.id}`}
-          src={url}
-          onError={() => setFailed(true)}
-          className="w-full max-w-md"
-        />
-      )}
-      <EditorForm
-        title={`Metadata ${media.id}`}
-        fields={mediaFields}
-        initial={{ ...media }}
-        disabled={busy || media.status === 'APPROVED'}
-        onSave={(input: AdminInput) =>
-          action(() =>
-            call((token) => adminApi.patchMedia(token, media.id, input)),
-          )
-        }
-      />
-      <p className="text-sm">
-        APPROVED không thể sửa trực tiếp: cần từ chối/thu hồi trước, gỡ xuất bản
-        các chủ đề phụ thuộc, sửa về DRAFT rồi duyệt lại. ARCHIVED kèm lý do là
-        trạng thái từ chối của API.
-      </p>
-      <div className="flex flex-wrap gap-3">
-        <ConfirmAction
-          label={`Duyệt media ${media.id}`}
-          disabled={busy || media.status !== 'DRAFT'}
-          description="Tôi đã kiểm tra nội dung, nguồn, ghi công, giấy phép và quyền sử dụng. Duyệt là xác nhận của con người; máy chủ kiểm tra metadata nhưng không tự xác minh bản quyền hoặc URL."
-          onConfirm={() =>
+        )}
+        <EditorForm
+          title={`Metadata ${media.id}`}
+          fields={mediaFields}
+          initial={{ ...media }}
+          disabled={busy || media.status === 'APPROVED'}
+          onSave={(input: AdminInput) =>
             action(() =>
-              call((token) => adminApi.approveMedia(token, media.id)),
+              call((token) => adminApi.patchMedia(token, media.id, input)),
             )
           }
         />
-        <ConfirmAction
-          label={`Từ chối / thu hồi ${media.id}`}
-          reason
-          disabled={busy}
-          description="Media chuyển sang ARCHIVED kèm lý do. Phải gỡ xuất bản các chủ đề đang dùng trước; máy chủ có thể từ chối khi còn phụ thuộc."
-          onConfirm={(reason) =>
-            action(() =>
-              call((token) => adminApi.rejectMedia(token, media.id, reason)),
-            )
-          }
-        />
-      </div>
-    </article>
+        <p className="text-sm">
+          APPROVED không thể sửa trực tiếp: cần từ chối/thu hồi trước, gỡ xuất
+          bản các chủ đề phụ thuộc, sửa về DRAFT rồi duyệt lại. ARCHIVED kèm lý
+          do là trạng thái từ chối của API.
+        </p>
+        <div className="flex flex-wrap gap-3">
+          <ConfirmAction
+            label={`Duyệt media ${media.id}`}
+            disabled={busy || media.status !== 'DRAFT'}
+            description="Tôi đã kiểm tra nội dung, nguồn, ghi công, giấy phép và quyền sử dụng. Duyệt là xác nhận của con người; máy chủ kiểm tra metadata nhưng không tự xác minh bản quyền hoặc URL."
+            onConfirm={() =>
+              action(() =>
+                call((token) => adminApi.approveMedia(token, media.id)),
+              )
+            }
+          />
+          <ConfirmAction
+            label={`Từ chối / thu hồi ${media.id}`}
+            reason
+            disabled={busy}
+            description="Media chuyển sang ARCHIVED kèm lý do. Phải gỡ xuất bản các chủ đề đang dùng trước; máy chủ có thể từ chối khi còn phụ thuộc."
+            onConfirm={(reason) =>
+              action(() =>
+                call((token) => adminApi.rejectMedia(token, media.id, reason)),
+              )
+            }
+          />
+        </div>
+      </article>
+    </Card>
   );
 }

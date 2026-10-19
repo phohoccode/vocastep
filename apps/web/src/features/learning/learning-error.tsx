@@ -1,5 +1,8 @@
+import { Button } from '@/components/ui/button';
 import { ApiClientError } from '@/lib/api-client';
 import { secondaryButton } from '@/components/ui';
+import { Alert } from '@/components/ui/alert';
+import { CircleAlert, RotateCcw } from 'lucide-react';
 
 export function learningErrorMessage(error: unknown) {
   if (!(error instanceof ApiClientError))
@@ -32,10 +35,11 @@ export function LearningError({
   onRetry?: () => void;
 }) {
   return (
-    <div
-      role="alert"
+    <Alert
+      variant="destructive"
       className="space-y-3 rounded-control border border-error bg-surface p-4"
     >
+      <CircleAlert aria-hidden />
       <p className="font-medium text-error">{learningErrorMessage(error)}</p>
       {error instanceof ApiClientError &&
         error.requestId &&
@@ -45,10 +49,10 @@ export function LearningError({
           </p>
         )}
       {onRetry && (
-        <button type="button" className={secondaryButton} onClick={onRetry}>
-          Tải lại trạng thái
-        </button>
+        <Button type="button" className={secondaryButton} onClick={onRetry}>
+          <RotateCcw aria-hidden /> Tải lại trạng thái
+        </Button>
       )}
-    </div>
+    </Alert>
   );
 }

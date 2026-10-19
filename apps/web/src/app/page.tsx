@@ -1,51 +1,95 @@
+import { Card } from '@/components/ui/card';
 import Link from 'next/link';
 import { primaryButton, secondaryButton } from '@/components/ui';
+import {
+  ArrowRight,
+  BookOpenCheck,
+  Sparkles,
+  Headphones,
+  Image as ImageIcon,
+  Keyboard,
+  PencilLine,
+  Volume2,
+} from 'lucide-react';
+import { Brand } from '@/components/brand';
 
 export default function Home() {
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-5xl flex-col px-6 sm:px-10">
+    <div className="mx-auto flex min-h-screen w-full max-w-6xl flex-col px-5 sm:px-8">
       <header className="flex items-center gap-3 border-b border-border py-6">
-        <span
-          aria-hidden="true"
-          className="flex size-10 items-center justify-center rounded-control bg-primary font-bold text-white"
-        >
-          V
-        </span>
-        <span className="text-xl font-semibold">VocaStep</span>
+        <Brand />
       </header>
       <main
         id="main-content"
-        className="flex flex-1 items-center py-12 sm:py-16"
+        className="grid flex-1 items-center gap-8 py-12 sm:py-16 lg:grid-cols-[1.2fr_1fr]"
       >
-        <section
-          aria-labelledby="welcome-title"
-          className="w-full max-w-2xl space-y-6 rounded-panel border border-border bg-surface p-6 shadow-sm sm:p-10"
-        >
-          <p className="text-sm font-semibold text-primary">
-            A Vocabulary Learning Platform
-          </p>
-          <h1
-            id="welcome-title"
-            className="text-3xl font-bold leading-tight sm:text-4xl"
+        <Card asChild>
+          <section
+            aria-labelledby="welcome-title"
+            className="w-full space-y-6 border-0 bg-transparent p-0 shadow-none sm:pr-6"
           >
-            Thêm từ mới. Thêm một bước tiến.
-          </h1>
-          <p className="max-w-xl leading-relaxed text-text-muted">
-            Chọn mục tiêu CEFR, khám phá chủ đề và làm quen với từ vựng tiếng
-            Anh qua những nghĩa cụ thể.
-          </p>
-          <div className="flex flex-wrap gap-3">
-            <Link href="/login" className={primaryButton}>
-              Đăng nhập để khám phá →
-            </Link>
-            <Link href="/register" className={secondaryButton}>
-              Tạo tài khoản
-            </Link>
+            <p className="text-sm font-semibold text-primary">
+              <Sparkles aria-hidden className="mr-1 inline" /> A Vocabulary
+              Learning Platform
+            </p>
+            <h1
+              id="welcome-title"
+              className="text-3xl font-bold leading-tight sm:text-4xl"
+            >
+              Thêm từ mới. Thêm một bước tiến.
+            </h1>
+            <p className="max-w-xl leading-relaxed text-text-muted">
+              Chọn mục tiêu CEFR, khám phá chủ đề và làm quen với từ vựng tiếng
+              Anh qua những nghĩa cụ thể.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <Link href="/login" className={primaryButton}>
+                <ArrowRight aria-hidden /> Đăng nhập để khám phá
+              </Link>
+              <Link href="/register" className={secondaryButton}>
+                Tạo tài khoản
+              </Link>
+            </div>
+            <p className="flex items-center gap-2 text-sm text-text-muted">
+              <BookOpenCheck aria-hidden className="text-primary" />
+              Học theo mục tiêu của bạn, từng bước một.
+            </p>
+          </section>
+        </Card>
+        <Card className="space-y-5 border-primary/20 bg-primary-soft p-6 sm:p-8">
+          <div className="flex items-center gap-3">
+            <span className="rounded-control bg-accent p-3 text-accent-foreground">
+              <BookOpenCheck aria-hidden />
+            </span>
+            <div>
+              <h2 className="text-xl font-bold">Năm bước, một hành trình</h2>
+              <p className="text-sm text-text-muted">Nghe · nhìn · ghi nhớ</p>
+            </div>
           </div>
+          <ol className="space-y-3">
+            {[
+              { label: 'Nghe và chọn từ', icon: Headphones },
+              { label: 'Đọc từ và chọn hình', icon: ImageIcon },
+              { label: 'Nghe và chọn hình', icon: Volume2 },
+              { label: 'Hoàn thành từ', icon: PencilLine },
+              { label: 'Nghe và viết lại', icon: Keyboard },
+            ].map(({ label, icon: Icon }, index) => (
+              <li
+                key={label}
+                className="flex items-center gap-3 rounded-control border bg-surface p-3"
+              >
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary-soft text-sm font-bold text-primary">
+                  {index + 1}
+                </span>
+                <Icon aria-hidden className="text-primary" />
+                <span className="font-medium">{label}</span>
+              </li>
+            ))}
+          </ol>
           <p className="text-sm text-text-muted">
-            Các hoạt động luyện tập và báo cáo tiến độ sẽ được bổ sung sau.
+            Bắt đầu với mục tiêu từ Pre-A1 đến C2.
           </p>
-        </section>
+        </Card>
       </main>
       <footer className="border-t border-border py-6 text-sm text-text-muted">
         VocaStep · One step at a time.

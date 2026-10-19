@@ -1,4 +1,6 @@
-import Link from 'next/link';
+import { Brand } from '@/components/brand';
+import { Card } from '@/components/ui/card';
+import { GraduationCap } from 'lucide-react';
 import { Suspense } from 'react';
 import { Loading } from '@/components/ui';
 
@@ -10,24 +12,28 @@ export default function AuthLayout({
   return (
     <div className="mx-auto min-h-screen max-w-6xl px-5 sm:px-8">
       <header className="border-b border-border py-5">
-        <Link
-          href="/"
-          className="inline-flex min-h-11 items-center gap-3 text-xl font-bold"
-        >
-          <span
-            aria-hidden
-            className="flex size-10 items-center justify-center rounded-control bg-primary text-white"
-          >
-            V
-          </span>
-          VocaStep
-        </Link>
+        <Brand />
       </header>
       <main id="main-content" className="py-10 sm:py-16">
         <Suspense fallback={<Loading />}>
-          <section className="mx-auto max-w-xl rounded-panel border border-border bg-surface p-6 shadow-sm sm:p-10">
-            {children}
-          </section>
+          <div className="grid items-center gap-10 lg:grid-cols-2">
+            <aside className="hidden space-y-5 lg:block">
+              <GraduationCap aria-hidden className="text-primary" />
+              <p className="text-sm font-semibold text-primary">
+                A Vocabulary Learning Platform
+              </p>
+              <h2 className="text-4xl font-bold leading-tight">
+                Mỗi từ mới mở thêm một cánh cửa.
+              </h2>
+              <p className="max-w-md text-text-muted">
+                Chọn mục tiêu của bạn. Khám phá từ vựng theo chủ đề và luyện tập
+                từng bước với VocaStep.
+              </p>
+            </aside>
+            <Card className="mx-auto w-full max-w-xl gap-0 p-6 sm:p-10">
+              {children}
+            </Card>
+          </div>
         </Suspense>
       </main>
     </div>

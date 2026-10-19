@@ -1,5 +1,11 @@
 'use client';
 
+import { Card } from '@/components/ui/card';
+
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+
 import { useState } from 'react';
 import { inputClass, secondaryButton } from '@/components/ui';
 import type { LearningAttempt, LearningQuestion } from '@/lib/types';
@@ -36,7 +42,7 @@ function MatchingActivity({
       </p>
       <div aria-label="Chọn câu để ghép" className="flex flex-wrap gap-2">
         {attempt.questions.map((q) => (
-          <button
+          <Button
             key={q.id}
             type="button"
             className={secondaryButton}
@@ -56,12 +62,8 @@ function MatchingActivity({
           >
             Câu {q.ordinal}
             {q.prompt.word ? ` · ${q.prompt.word}` : ''} ·{' '}
-            {saved.has(q.id)
-              ? '✓ Đã lưu'
-              : draft[q.id]
-                ? '✓ Đã ghép'
-                : 'Chưa ghép'}
-          </button>
+            {saved.has(q.id) ? 'Đã lưu' : draft[q.id] ? 'Đã ghép' : 'Chưa ghép'}
+          </Button>
         ))}
       </div>
       <p role="status" className="text-sm text-text-muted">
@@ -74,45 +76,48 @@ function MatchingActivity({
         className="grid items-start gap-6 sm:grid-cols-2"
         aria-describedby="matching-help"
       >
-        <div className="space-y-4 rounded-panel border border-border bg-surface p-5">
-          <h3 className="text-lg font-bold">1. Câu cần ghép</h3>
-          {selected ? (
-            <>
-              <p className="font-semibold">Câu {selected.ordinal}</p>
-              {selected.prompt.word && (
-                <p lang="en" className="break-words text-2xl font-bold">
-                  {selected.prompt.word}
-                </p>
-              )}
-              {selected.prompt.audio && (
-                <ActivityAudio
-                  key={selected.id}
-                  url={selected.prompt.audio.url}
-                  ordinal={selected.ordinal}
-                />
-              )}
-              {draft[selected.id] && (
-                <p className="text-sm text-text-muted">
-                  Đã ghép với lựa chọn{' '}
-                  {options.findIndex((o) => o.id === draft[selected.id]) + 1}
-                  {saved.has(selected.id) ? ' · Đã lưu' : ''}
-                </p>
-              )}
-              {draft[selected.id] && !saved.has(selected.id) && (
-                <button
-                  type="button"
-                  className={secondaryButton}
-                  disabled={disabled}
-                  onClick={() => onChange(selected.id, '')}
-                >
-                  Bỏ ghép câu {selected.ordinal}
-                </button>
-              )}
-            </>
-          ) : (
-            <p>Chọn một câu ở phía trên để xem từ hoặc nghe âm thanh.</p>
-          )}
-        </div>
+        <Card asChild>
+          <div className="space-y-4 rounded-panel border border-border bg-surface p-5">
+            <h3 className="text-lg font-bold">1. Câu cần ghép</h3>
+            {selected ? (
+              <>
+                <p className="font-semibold">Câu {selected.ordinal}</p>
+                {selected.prompt.word && (
+                  <p lang="en" className="break-words text-2xl font-bold">
+                    {selected.prompt.word}
+                  </p>
+                )}
+                {selected.prompt.audio && (
+                  <ActivityAudio
+                    key={selected.id}
+                    url={selected.prompt.audio.url}
+                    ordinal={selected.ordinal}
+                  />
+                )}
+                {draft[selected.id] && (
+                  <p className="text-sm text-text-muted">
+                    Đã ghép với lựa chọn{' '}
+                    {options.findIndex((o) => o.id === draft[selected.id]) + 1}
+                    {saved.has(selected.id) ? ' · Đã lưu' : ''}
+                  </p>
+                )}
+                {draft[selected.id] && !saved.has(selected.id) && (
+                  <Button
+                    variant="outline"
+                    type="button"
+                    className={secondaryButton}
+                    disabled={disabled}
+                    onClick={() => onChange(selected.id, '')}
+                  >
+                    Bỏ ghép câu {selected.ordinal}
+                  </Button>
+                )}
+              </>
+            ) : (
+              <p>Chọn một câu ở phía trên để xem từ hoặc nghe âm thanh.</p>
+            )}
+          </div>
+        </Card>
         <div className="space-y-3">
           <h3 className="text-lg font-bold">2. Chọn đáp án</h3>
           <div className="grid grid-cols-2 gap-3">
@@ -122,10 +127,11 @@ function MatchingActivity({
               );
               const unavailable = !!owner && owner.id !== selectedId;
               return (
-                <button
+                <Button
                   key={option.id}
+                  variant="outline"
                   type="button"
-                  className={`min-h-11 min-w-0 space-y-2 rounded-panel border p-3 text-left disabled:opacity-60 ${selected && draft[selected.id] === option.id ? 'border-primary bg-primary-soft' : 'border-border bg-surface'}`}
+                  className={`block h-auto min-h-11 min-w-0 space-y-2 rounded-panel border p-3 text-left disabled:opacity-60 ${selected && draft[selected.id] === option.id ? 'border-primary bg-primary-soft' : 'border-border bg-surface'}`}
                   aria-pressed={!!selected && draft[selected.id] === option.id}
                   disabled={
                     disabled ||
@@ -181,7 +187,7 @@ function MatchingActivity({
                   {option.image && (
                     <ActivityImage key={option.id} image={option.image} />
                   )}
-                </button>
+                </Button>
               );
             })}
           </div>
@@ -216,55 +222,57 @@ function TextQuestion({
 }) {
   const locked = question.responses.length > 0;
   return (
-    <fieldset
-      className="space-y-4 rounded-panel border border-border bg-surface p-5"
-      disabled={disabled}
-    >
-      <legend className="px-2 font-bold">
-        Câu {question.ordinal}
-        {locked ? ' · Đã lưu' : ''}
-      </legend>
-      {fill && question.prompt.image && (
-        <ActivityImage image={question.prompt.image} />
-      )}
-      {fill && (
-        <p
-          className="break-all text-center font-mono text-xl tracking-widest"
-          aria-label={`Mẫu từ: ${question.prompt.mask}`}
-        >
-          {question.prompt.mask}
+    <Card asChild>
+      <fieldset
+        className="space-y-4 rounded-panel border border-border bg-surface p-5"
+        disabled={disabled}
+      >
+        <legend className="px-2 font-bold">
+          Câu {question.ordinal}
+          {locked ? ' · Đã lưu' : ''}
+        </legend>
+        {fill && question.prompt.image && (
+          <ActivityImage image={question.prompt.image} />
+        )}
+        {fill && (
+          <p
+            className="break-all text-center font-mono text-xl tracking-widest"
+            aria-label={`Mẫu từ: ${question.prompt.mask}`}
+          >
+            {question.prompt.mask}
+          </p>
+        )}
+        {/* Audio stays outside disabled text controls so saved questions can be replayed. */}
+        {!fill && question.prompt.audio && (
+          <ActivityAudio
+            url={question.prompt.audio.url}
+            ordinal={question.ordinal}
+          />
+        )}
+        <Label className="block space-y-2" htmlFor={`answer-${question.id}`}>
+          <span>Đáp án câu {question.ordinal}</span>
+          <Input
+            id={`answer-${question.id}`}
+            className={inputClass}
+            type="text"
+            value={value}
+            maxLength={255}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            disabled={locked}
+            lang="en"
+            onChange={(event) => onChange(event.target.value)}
+            aria-describedby={`hint-${question.id}`}
+          />
+        </Label>
+        <p id={`hint-${question.id}`} className="text-sm text-text-muted">
+          {fill
+            ? 'Nhập cả từ hoặc cụm từ theo mẫu, không chỉ những chữ còn thiếu.'
+            : 'Nhập toàn bộ từ hoặc cụm từ bạn nghe được.'}
         </p>
-      )}
-      {/* Audio stays outside disabled text controls so saved questions can be replayed. */}
-      {!fill && question.prompt.audio && (
-        <ActivityAudio
-          url={question.prompt.audio.url}
-          ordinal={question.ordinal}
-        />
-      )}
-      <label className="block space-y-2" htmlFor={`answer-${question.id}`}>
-        <span>Đáp án câu {question.ordinal}</span>
-        <input
-          id={`answer-${question.id}`}
-          className={inputClass}
-          type="text"
-          value={value}
-          maxLength={255}
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          disabled={locked}
-          lang="en"
-          onChange={(event) => onChange(event.target.value)}
-          aria-describedby={`hint-${question.id}`}
-        />
-      </label>
-      <p id={`hint-${question.id}`} className="text-sm text-text-muted">
-        {fill
-          ? 'Nhập cả từ hoặc cụm từ theo mẫu, không chỉ những chữ còn thiếu.'
-          : 'Nhập toàn bộ từ hoặc cụm từ bạn nghe được.'}
-      </p>
-    </fieldset>
+      </fieldset>
+    </Card>
   );
 }
 

@@ -1,5 +1,9 @@
 'use client';
 
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
@@ -13,6 +17,7 @@ import {
 } from '@/components/ui';
 import { api, ApiClientError } from '@/lib/api-client';
 import { safeNextPath } from '@/lib/safe-next';
+import { CheckCircle2, Eye, EyeOff, LockKeyhole, Mail } from 'lucide-react';
 
 export function AuthForm({ register = false }: { register?: boolean }) {
   const {
@@ -132,7 +137,7 @@ export function AuthForm({ register = false }: { register?: boolean }) {
         >
           <p>{logoutNotice}</p>
           {logoutNotice !== 'Đã đăng xuất.' && (
-            <button
+            <Button
               type="button"
               className={secondaryButton}
               disabled={pending}
@@ -146,7 +151,7 @@ export function AuthForm({ register = false }: { register?: boolean }) {
               }}
             >
               Thử đăng xuất lại
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -161,10 +166,10 @@ export function AuthForm({ register = false }: { register?: boolean }) {
       <form onSubmit={submit} noValidate className="space-y-5">
         {register && (
           <div className="space-y-2">
-            <label className="block font-medium" htmlFor="displayName">
+            <Label className="block font-medium" htmlFor="displayName">
               Tên hiển thị
-            </label>
-            <input
+            </Label>
+            <Input
               className={inputClass}
               id="displayName"
               name="displayName"
@@ -185,10 +190,14 @@ export function AuthForm({ register = false }: { register?: boolean }) {
           </div>
         )}
         <div className="space-y-2">
-          <label className="block font-medium" htmlFor="email">
+          <Label
+            className="flex items-center gap-2 space-y-0 font-medium"
+            htmlFor="email"
+          >
+            <Mail aria-hidden />
             Email
-          </label>
-          <input
+          </Label>
+          <Input
             className={inputClass}
             id="email"
             name="email"
@@ -210,10 +219,14 @@ export function AuthForm({ register = false }: { register?: boolean }) {
           )}
         </div>
         <div className="space-y-2">
-          <label className="block font-medium" htmlFor="password">
+          <Label
+            className="flex items-center gap-2 space-y-0 font-medium"
+            htmlFor="password"
+          >
+            <LockKeyhole aria-hidden />
             Mật khẩu
-          </label>
-          <input
+          </Label>
+          <Input
             className={inputClass}
             id="password"
             name="password"
@@ -232,15 +245,24 @@ export function AuthForm({ register = false }: { register?: boolean }) {
                   : undefined
             }
           />
-          <button
+          <Button
             type="button"
             className="min-h-11 text-sm font-medium text-primary"
             aria-controls="password"
+            variant="ghost"
             aria-pressed={showPassword}
             onClick={() => setShowPassword(!showPassword)}
           >
-            {showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-          </button>
+            {showPassword ? (
+              <>
+                <EyeOff aria-hidden /> Ẩn mật khẩu
+              </>
+            ) : (
+              <>
+                <Eye aria-hidden /> Hiện mật khẩu
+              </>
+            )}
+          </Button>
           {register && (
             <p id="password-hint" className="text-sm text-text-muted">
               12–128 ký tự. Bạn có thể dùng một cụm từ dễ nhớ.
@@ -252,13 +274,20 @@ export function AuthForm({ register = false }: { register?: boolean }) {
             </p>
           )}
         </div>
-        <button
+        <Button
           type="submit"
           className={`${primaryButton} w-full`}
           disabled={pending}
         >
-          {pending ? 'Đang xử lý…' : register ? 'Tạo tài khoản' : 'Đăng nhập'}
-        </button>
+          {pending ? (
+            'Đang xử lý…'
+          ) : (
+            <>
+              <CheckCircle2 aria-hidden />{' '}
+              {register ? 'Tạo tài khoản' : 'Đăng nhập'}
+            </>
+          )}
+        </Button>
       </form>
       <p className="text-sm text-text-muted">
         {register ? 'Đã có tài khoản? ' : 'Chưa có tài khoản? '}

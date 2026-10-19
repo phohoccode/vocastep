@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './browser-test';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -103,8 +104,8 @@ async function signIn(page: Page) {
 
 async function openSession(page: Page) {
   await page.goto('/topics/sample-topic');
-  await page.getByRole('button', { name: 'Bắt đầu / tiếp tục học →' }).click();
-  await page.getByRole('link', { name: 'Tiếp tục học →' }).click();
+  await page.getByRole('button', { name: 'Bắt đầu / tiếp tục học' }).click();
+  await page.getByRole('link', { name: 'Tiếp tục học' }).click();
   await expect(
     page.getByRole('button', { name: 'Bắt đầu hoạt động 1', exact: true }),
   ).toBeVisible();
@@ -152,7 +153,7 @@ test.describe('real LearningService with in-memory persistence; no MariaDB', () 
       await catalogue(page);
       await signIn(page);
       await page.locator('input[type=radio][value=A1]').check();
-      await page.getByRole('button', { name: 'Khám phá chủ đề →' }).click();
+      await page.getByRole('button', { name: 'Khám phá chủ đề' }).click();
       const id = await openSession(page);
       for (let i = 0; i < 5; i++) {
         await page
@@ -272,9 +273,7 @@ test.describe('real LearningService with in-memory persistence; no MariaDB', () 
         await expect(
           page.getByRole('region', { name: 'Kết quả hoạt động' }),
         ).toBeVisible();
-        await page
-          .getByRole('link', { name: 'Tiếp tục →', exact: true })
-          .click();
+        await page.getByRole('link', { name: 'Tiếp tục', exact: true }).click();
       }
       await expect(
         page.getByRole('region', { name: 'Tổng kết phiên học' }),
@@ -301,7 +300,7 @@ test.describe('real LearningService with in-memory persistence; no MariaDB', () 
       await expect(
         page.getByRole('heading', { name: 'Kết quả lần 2' }),
       ).toBeVisible();
-      await page.getByRole('link', { name: 'Tiếp tục →', exact: true }).click();
+      await page.getByRole('link', { name: 'Tiếp tục', exact: true }).click();
       expect(
         await page
           .getByRole('region', { name: 'Tổng kết phiên học' })
@@ -317,9 +316,9 @@ test.describe('real LearningService with in-memory persistence; no MariaDB', () 
       ).toBeVisible();
       await page.goto('/topics/sample-topic');
       await page
-        .getByRole('button', { name: 'Bắt đầu / tiếp tục học →' })
+        .getByRole('button', { name: 'Bắt đầu / tiếp tục học' })
         .click();
-      await page.getByRole('link', { name: 'Tiếp tục học →' }).click();
+      await page.getByRole('link', { name: 'Tiếp tục học' }).click();
       expect(new URL(page.url()).pathname).not.toBe('/learning/' + id); // completed run permits a new run
       await page
         .getByRole('button', { name: 'Kết thúc phiên / lần luyện đang mở' })
@@ -350,11 +349,11 @@ test('start/resume shares the server session and pending requests cannot duplica
   await catalogue(page);
   await signIn(page);
   await page.locator('input[type=radio][value=A1]').check();
-  await page.getByRole('button', { name: 'Khám phá chủ đề →' }).click();
+  await page.getByRole('button', { name: 'Khám phá chủ đề' }).click();
   const id = await openSession(page);
   await page.goto('/topics/sample-topic');
-  await page.getByRole('button', { name: 'Bắt đầu / tiếp tục học →' }).click();
-  await page.getByRole('link', { name: 'Tiếp tục học →' }).click();
+  await page.getByRole('button', { name: 'Bắt đầu / tiếp tục học' }).click();
+  await page.getByRole('link', { name: 'Tiếp tục học' }).click();
   await expect(page).toHaveURL('/learning/' + id);
   await page
     .getByRole('button', { name: 'Bắt đầu hoạt động 1', exact: true })
@@ -522,7 +521,7 @@ test.describe('touch and media recovery', () => {
     await catalogue(page);
     await signIn(page);
     await page.locator('input[type=radio][value=A1]').check();
-    await page.getByRole('button', { name: 'Khám phá chủ đề →' }).tap();
+    await page.getByRole('button', { name: 'Khám phá chủ đề' }).tap();
     await openSession(page);
     await page
       .getByRole('button', { name: 'Bắt đầu hoạt động 1', exact: true })
@@ -608,7 +607,7 @@ test('a failed answer write locks safely, then reload permits a confirmed retry'
   await catalogue(page);
   await signIn(page);
   await page.locator('input[type=radio][value=A1]').check();
-  await page.getByRole('button', { name: 'Khám phá chủ đề →' }).click();
+  await page.getByRole('button', { name: 'Khám phá chủ đề' }).click();
   await openSession(page);
   await page
     .getByRole('button', { name: 'Bắt đầu hoạt động 1', exact: true })
@@ -655,7 +654,7 @@ test('a lost save receipt reloads persisted answers without writing them twice',
   await catalogue(page);
   await signIn(page);
   await page.locator('input[type=radio][value=A1]').check();
-  await page.getByRole('button', { name: 'Khám phá chủ đề →' }).click();
+  await page.getByRole('button', { name: 'Khám phá chủ đề' }).click();
   await openSession(page);
   await page
     .getByRole('button', { name: 'Bắt đầu hoạt động 1', exact: true })
@@ -697,7 +696,7 @@ test('desktop drag, keyboard focus and explicit audio replay work with reduced m
   await catalogue(page);
   await signIn(page);
   await page.locator('input[type=radio][value=A1]').check();
-  await page.getByRole('button', { name: 'Khám phá chủ đề →' }).click();
+  await page.getByRole('button', { name: 'Khám phá chủ đề' }).click();
   await openSession(page);
   await page
     .getByRole('button', { name: 'Bắt đầu hoạt động 1', exact: true })
@@ -771,7 +770,7 @@ test('topic learning requires matching CEFR and retries safe session creation fa
   ).toBeVisible();
   await page.getByRole('link', { name: 'Chọn trình độ để học' }).click();
   await page.locator('input[type=radio][value=B1]').check();
-  await page.getByRole('button', { name: 'Khám phá chủ đề →' }).click();
+  await page.getByRole('button', { name: 'Khám phá chủ đề' }).click();
   await expect(
     page.getByText('Chủ đề ở trình độ A1;', { exact: false }),
   ).toBeVisible();
@@ -789,15 +788,13 @@ test('topic learning requires matching CEFR and retries safe session creation fa
       });
     return route.continue();
   });
-  await page.getByRole('button', { name: 'Bắt đầu / tiếp tục học →' }).click();
+  await page.getByRole('button', { name: 'Bắt đầu / tiếp tục học' }).click();
   await expect(
     page.getByRole('alert').filter({ hasText: 'Chủ đề chưa có đủ từ vựng' }),
   ).toBeVisible();
   failure = false;
-  await page.getByRole('button', { name: 'Bắt đầu / tiếp tục học →' }).click();
-  await expect(
-    page.getByRole('link', { name: 'Tiếp tục học →' }),
-  ).toBeVisible();
+  await page.getByRole('button', { name: 'Bắt đầu / tiếp tục học' }).click();
+  await expect(page.getByRole('link', { name: 'Tiếp tục học' })).toBeVisible();
 });
 
 for (const type of LEARNING_ACTIVITY_ORDER)
@@ -946,7 +943,7 @@ test('stale attempt keeps the session visible for explicit abandon recovery', as
   await catalogue(page);
   await signIn(page);
   await page.locator('input[type=radio][value=A1]').check();
-  await page.getByRole('button', { name: 'Khám phá chủ đề →' }).click();
+  await page.getByRole('button', { name: 'Khám phá chủ đề' }).click();
   const id = await openSession(page);
   await page
     .getByRole('button', { name: 'Bắt đầu hoạt động 1', exact: true })

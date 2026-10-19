@@ -39,6 +39,7 @@ This file applies to Codex and other coding agents working in this repository.
 - Keep audio/image alt text and accessible keyboard/touch alternatives for drag-and-drop activities.
 - Follow `docs/UI_DESIGN_SYSTEM.md` for color, typography, spacing, cards, responsive layouts, component states and motion. Reuse design tokens; do not introduce arbitrary visual styles without a reason.
 - Follow [docs/UI_RESOURCES.md](./docs/UI_RESOURCES.md) as the canonical policy for approved UI resources, component reuse, Lucide icons and dependency governance. Approval does not mean a resource is installed; verify manifests/source before use.
+- Reuse the adopted shadcn/ui components in `apps/web/src/components/ui/` and Lucide React icons before creating another common control. Keep Radix-backed focus, keyboard, dialog and menu behavior; domain-specific learning interactions may remain custom when their accessible alternatives are preserved.
 - Use UTC timestamps in storage; convert to the user's timezone in the UI.
 - Do not log passwords, tokens, full authentication cookies, or unnecessary student data.
 

@@ -1,5 +1,9 @@
 'use client';
 
+import { Card } from '@/components/ui/card';
+
+import { Button } from '@/components/ui/button';
+
 import { useCallback, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -20,6 +24,14 @@ import type { LearningActivityType, LearningAttempt } from '@/lib/types';
 import { LearningError } from './learning-error';
 import { AttemptCanvas } from './attempt-canvas';
 import { AttemptResult } from './attempt-result';
+import { CheckCircle2, CircleStop, Play, RotateCcw } from 'lucide-react';
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+} from '@/components/ui/dialog';
+import { ActivityIcon } from '@/components/activity-icon';
 
 export function LearningSessionPage({ sessionId }: { sessionId: string }) {
   const { session: auth } = useAuth();
@@ -32,7 +44,8 @@ export function LearningSessionPage({ sessionId }: { sessionId: string }) {
     {},
   );
   const lock = useRef(false);
-  const dialog = useRef<HTMLDialogElement>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const abandonTrigger = useRef<HTMLButtonElement>(null);
   const load = useCallback(async () => {
     if (!learningId(sessionId))
       throw new ApiClientError(404, 'NOT_FOUND', 'Bài học không khả dụng.');
@@ -93,7 +106,7 @@ export function LearningSessionPage({ sessionId }: { sessionId: string }) {
     });
   }
   async function abandon() {
-    dialog.current?.close();
+    setConfirmOpen(false);
     await action(async () => {
       await auth.authenticated((token) =>
         api.abandonLearningSession(token, sessionId),
@@ -139,11 +152,12 @@ export function LearningSessionPage({ sessionId }: { sessionId: string }) {
                 }
                 className={`rounded-control border px-3 py-3 text-sm ${attempt?.activityType === a.activityType ? 'border-primary bg-primary-soft font-semibold' : 'border-border bg-surface'}`}
               >
+                <ActivityIcon type={a.activityType} />
                 <span className="font-semibold">{a.sequenceOrder}. </span>
                 {activityLabels[a.activityType]}
                 <span className="mt-1 block text-xs">
                   {a.completed
-                    ? '✓ Hoàn tất'
+                    ? 'Hoàn tất'
                     : a.inProgressAttemptId
                       ? 'Đang học'
                       : a.available
@@ -175,16 +189,18 @@ export function LearningSessionPage({ sessionId }: { sessionId: string }) {
                   busy={busy}
                 />
               ) : attempt.status === 'ABANDONED' ? (
-                <div className={cardClass}>
-                  <h2 className="text-xl font-bold">Lần học đã kết thúc</h2>
-                  <p>Lịch sử được giữ lại. Bạn có thể trở về phiên học.</p>
-                  <Link
-                    className={secondaryButton}
-                    href={`/learning/${sessionId}`}
-                  >
-                    Xem phiên học
-                  </Link>
-                </div>
+                <Card asChild>
+                  <div className={cardClass}>
+                    <h2 className="text-xl font-bold">Lần học đã kết thúc</h2>
+                    <p>Lịch sử được giữ lại. Bạn có thể trở về phiên học.</p>
+                    <Link
+                      className={secondaryButton}
+                      href={`/learning/${sessionId}`}
+                    >
+                      Xem phiên học
+                    </Link>
+                  </div>
+                </Card>
               ) : (
                 <AttemptCanvas
                   key={
@@ -209,19 +225,23 @@ export function LearningSessionPage({ sessionId }: { sessionId: string }) {
           ) : (
             <>
               {current.status === 'COMPLETED' && (
-                <section
-                  aria-label="Tổng kết phiên học"
-                  className={`${cardClass} mb-6 space-y-3`}
-                >
-                  <h2 className="text-2xl font-bold">✓ Hoàn tất chủ đề</h2>
-                  <p className="text-xl font-bold">
-                    Điểm phiên học ban đầu: {current.totalScore ?? '—'}
-                  </p>
-                  <p className="text-text-muted">
-                    Tổng điểm từ lần hoàn tất đầu tiên của mỗi hoạt động. Luyện
-                    lại không thay đổi tổng điểm này.
-                  </p>
-                </section>
+                <Card asChild>
+                  <section
+                    aria-label="Tổng kết phiên học"
+                    className={`${cardClass} mb-6 space-y-3`}
+                  >
+                    <h2 className="flex items-center gap-2 text-2xl font-bold">
+                      <CheckCircle2 aria-hidden /> Hoàn tất chủ đề
+                    </h2>
+                    <p className="text-xl font-bold">
+                      Điểm phiên học ban đầu: {current.totalScore ?? '—'}
+                    </p>
+                    <p className="text-text-muted">
+                      Tổng điểm từ lần hoàn tất đầu tiên của mỗi hoạt động.
+                      Luyện lại không thay đổi tổng điểm này.
+                    </p>
+                  </section>
+                </Card>
               )}
               {current.status === 'ABANDONED' && (
                 <p
@@ -234,66 +254,76 @@ export function LearningSessionPage({ sessionId }: { sessionId: string }) {
               )}
               <ul className="space-y-4">
                 {current.activities.map((a) => (
-                  <li key={a.activityType} className={`${cardClass} space-y-4`}>
-                    <h2 className="text-lg font-bold">
-                      {a.sequenceOrder}. {activityLabels[a.activityType]}
-                    </h2>
-                    <div className="flex flex-wrap gap-3">
-                      {a.inProgressAttemptId ? (
-                        <Link
-                          className={primaryButton}
-                          href={`/learning/${sessionId}?attempt=${encodeURIComponent(a.inProgressAttemptId)}`}
-                        >
-                          Tiếp tục hoạt động {a.sequenceOrder}
-                        </Link>
-                      ) : (
-                        <button
-                          type="button"
-                          className={
-                            a.completed ? secondaryButton : primaryButton
-                          }
-                          disabled={!a.available || busy || error !== null}
-                          onClick={() => void start(a.activityType)}
-                        >
-                          {a.completed
-                            ? `Luyện lại hoạt động ${a.sequenceOrder}`
-                            : a.available
-                              ? `Bắt đầu hoạt động ${a.sequenceOrder}`
-                              : `Hoạt động ${a.sequenceOrder} chưa mở`}
-                        </button>
-                      )}
-                    </div>
-                    {a.attempts.length > 0 && (
-                      <ul
-                        aria-label={`Lịch sử hoạt động ${a.sequenceOrder}`}
-                        className="space-y-2 text-sm"
-                      >
-                        {a.attempts.map((t) => (
-                          <li
-                            key={t.id}
-                            className="flex flex-wrap items-center justify-between gap-3"
+                  <Card asChild key={a.activityType}>
+                    <li className={`${cardClass} space-y-4`}>
+                      <h2 className="text-lg font-bold">
+                        {a.sequenceOrder}. {activityLabels[a.activityType]}
+                      </h2>
+                      <div className="flex flex-wrap gap-3">
+                        {a.inProgressAttemptId ? (
+                          <Link
+                            className={primaryButton}
+                            href={`/learning/${sessionId}?attempt=${encodeURIComponent(a.inProgressAttemptId)}`}
                           >
-                            <span>
-                              Lần {t.attemptNumber} ·{' '}
-                              {t.status === 'COMPLETED'
-                                ? `Hoàn tất · Điểm ${t.score ?? '—'}/${t.maxScore ?? '—'}`
-                                : t.status === 'ABANDONED'
-                                  ? 'Đã kết thúc'
-                                  : 'Đang học'}
-                            </span>
-                            <Link
-                              className="inline-flex min-h-11 items-center text-primary underline"
-                              href={`/learning/${sessionId}?attempt=${encodeURIComponent(t.id)}`}
+                            Tiếp tục hoạt động {a.sequenceOrder}
+                          </Link>
+                        ) : (
+                          <Button
+                            type="button"
+                            className={
+                              a.completed ? secondaryButton : primaryButton
+                            }
+                            disabled={!a.available || busy || error !== null}
+                            onClick={() => void start(a.activityType)}
+                          >
+                            {a.completed ? (
+                              <>
+                                <RotateCcw aria-hidden /> Luyện lại hoạt động{' '}
+                                {a.sequenceOrder}
+                              </>
+                            ) : a.available ? (
+                              <>
+                                <Play aria-hidden /> Bắt đầu hoạt động{' '}
+                                {a.sequenceOrder}
+                              </>
+                            ) : (
+                              `Hoạt động ${a.sequenceOrder} chưa mở`
+                            )}
+                          </Button>
+                        )}
+                      </div>
+                      {a.attempts.length > 0 && (
+                        <ul
+                          aria-label={`Lịch sử hoạt động ${a.sequenceOrder}`}
+                          className="space-y-2 text-sm"
+                        >
+                          {a.attempts.map((t) => (
+                            <li
+                              key={t.id}
+                              className="flex flex-wrap items-center justify-between gap-3"
                             >
-                              {t.status === 'COMPLETED'
-                                ? 'Xem kết quả'
-                                : 'Xem lần học'}
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </li>
+                              <span>
+                                Lần {t.attemptNumber} ·{' '}
+                                {t.status === 'COMPLETED'
+                                  ? `Hoàn tất · Điểm ${t.score ?? '—'}/${t.maxScore ?? '—'}`
+                                  : t.status === 'ABANDONED'
+                                    ? 'Đã kết thúc'
+                                    : 'Đang học'}
+                              </span>
+                              <Link
+                                className="inline-flex min-h-11 items-center text-primary underline"
+                                href={`/learning/${sessionId}?attempt=${encodeURIComponent(t.id)}`}
+                              >
+                                {t.status === 'COMPLETED'
+                                  ? 'Xem kết quả'
+                                  : 'Xem lần học'}
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </li>
+                  </Card>
                 ))}
               </ul>
             </>
@@ -309,46 +339,51 @@ export function LearningSessionPage({ sessionId }: { sessionId: string }) {
               Tổng quan phiên học
             </Link>
             {hasActive && (
-              <button
+              <Button
                 type="button"
                 className={secondaryButton}
                 disabled={busy}
-                onClick={() => dialog.current?.showModal()}
+                ref={abandonTrigger}
+                onClick={() => setConfirmOpen(true)}
               >
-                Kết thúc phiên / lần luyện đang mở
-              </button>
+                <CircleStop aria-hidden /> Kết thúc phiên / lần luyện đang mở
+              </Button>
             )}
           </div>
-          <dialog
-            ref={dialog}
-            aria-labelledby="abandon-title"
-            className="m-auto max-w-md space-y-4 rounded-panel border border-border bg-surface p-6 text-text backdrop:bg-text/50"
-          >
-            <h2 id="abandon-title" className="text-xl font-bold">
-              Kết thúc phần học đang mở?
-            </h2>
-            <p>
-              Lịch sử đã lưu được giữ lại. Phiên đang học sẽ được kết thúc;
-              phiên đã hoàn tất chỉ hủy lần luyện lại đang mở.
-            </p>
-            <div className="flex flex-wrap gap-3">
-              <button
-                type="button"
-                className={secondaryButton}
-                onClick={() => dialog.current?.close()}
-              >
-                Tiếp tục học
-              </button>
-              <button
-                type="button"
-                className={primaryButton}
-                disabled={busy}
-                onClick={() => void abandon()}
-              >
-                Xác nhận kết thúc
-              </button>
-            </div>
-          </dialog>
+          <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+            <DialogContent
+              showCloseButton={false}
+              onCloseAutoFocus={(event) => {
+                event.preventDefault();
+                abandonTrigger.current?.focus();
+              }}
+            >
+              <DialogTitle className="text-xl font-bold">
+                Kết thúc phần học đang mở?
+              </DialogTitle>
+              <DialogDescription>
+                Lịch sử đã lưu được giữ lại. Phiên đang học sẽ được kết thúc;
+                phiên đã hoàn tất chỉ hủy lần luyện lại đang mở.
+              </DialogDescription>
+              <div className="flex flex-wrap gap-3">
+                <Button
+                  type="button"
+                  className={secondaryButton}
+                  onClick={() => setConfirmOpen(false)}
+                >
+                  Tiếp tục học
+                </Button>
+                <Button
+                  type="button"
+                  className={primaryButton}
+                  disabled={busy}
+                  onClick={() => void abandon()}
+                >
+                  Xác nhận kết thúc
+                </Button>
+              </div>
+            </DialogContent>
+          </Dialog>
         </>
       )}
     </>

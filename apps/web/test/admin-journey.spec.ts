@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './browser-test';
 import { auth, mockAdmin } from './admin-fixtures';
 
 async function adminApi(page: Page, options: { publishError?: boolean } = {}) {

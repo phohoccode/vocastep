@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './browser-test';
 import {
   auth,
   mockAdmin,
@@ -477,12 +478,18 @@ test('failed mutation keeps dirty fields, field errors and dependent-topic confl
     'shared-topic',
   );
   await expect(page.getByLabel('Tên chủ đề')).toHaveValue('Keep this draft');
-  const dismissed = page.waitForEvent('dialog').then((d) => d.dismiss());
   await page
     .getByRole('link', { name: 'Về danh sách chủ đề', exact: true })
     .click();
-  await dismissed;
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByRole('button', { name: 'Tiếp tục biên tập' }).click();
   await expect(page).toHaveURL(/topics\/topic-1$/);
+  expect(state.topic.title).toBe('Editor topic');
+  await page
+    .getByRole('link', { name: 'Về danh sách chủ đề', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Rời trang và bỏ thay đổi' }).click();
+  await expect(page).toHaveURL('/admin/content');
   expect(state.topic.title).toBe('Editor topic');
 });
 

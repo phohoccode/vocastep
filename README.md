@@ -24,7 +24,7 @@ VocaStep là nền tảng học từ vựng tiếng Anh theo cấp độ CEFR, d
 
 ## Công nghệ đề xuất
 
-- **Frontend:** Next.js App Router, React, TypeScript, Tailwind CSS; shadcn/ui, Radix UI và Lucide React là các nguồn UI được duyệt cho tác vụ triển khai phù hợp, chưa được tích hợp trực tiếp vào web. Xem [UI_RESOURCES.md](./docs/UI_RESOURCES.md) để phân biệt tài nguyên đã cài và dự kiến.
+- **Frontend:** Next.js App Router, React, TypeScript, Tailwind CSS 4; shadcn/ui source, Radix UI và Lucide React đã được tích hợp vào web ở Prompt 16. Xem [UI_RESOURCES.md](./docs/UI_RESOURCES.md) để biết component và dependency hiện có.
 - **Backend:** NestJS, TypeScript, REST API.
 - **Database:** MySQL và Prisma ORM.
 - **Tương tác kéo thả:** dnd-kit; cung cấp thao tác thay thế bằng chạm/click cho thiết bị di động và khả năng truy cập.
@@ -135,3 +135,7 @@ ADMIN-only backend authoring/review/publication APIs are available for topics, e
 The backend now contains protected topic-run sessions, distinct activity retries, persisted shuffled questions, server-only answer checking, append-only responses and first-response scores for AUDIO_TO_WORD ? WORD_TO_IMAGE ? AUDIO_TO_IMAGE ? FILL_IN ? DICTATION. It preserves the existing frontend journey; interactive activity/results screens remain future work. See [LEARNING_API.md](./docs/LEARNING_API.md) for all seven routes, DTO/result shapes, sequence/scoring, media eligibility and stale-content recovery.
 
 The additive learning migration is created and checked offline, but **not applied**: guarded verification of the existing MariaDB10.4.32 vocastep_dev found two users, so deploy was refused. Status/test prerequisites failed and the four new DB scenarios did not execute. Existing accounts/content and all old migrations are preserved. Configure/prepare an appropriately safe target through the documented workflow before using the new persistence API; do not delete records or weaken guards for tests. Real licensed/approved opaque-named learning assets and separate MySQL8.4/production verification remain follow-up gates.
+
+## UI stack (Prompt 16)
+
+The existing Next.js web app uses Tailwind CSS 4 with project-owned shadcn/ui source configured by `apps/web/components.json` and the explicit Radix preset. Shared controls live in `apps/web/src/components/ui/`; `@/lib/utils` provides `cn`. Lucide React is the functional icon family used across landing, auth, learner, Learning and Admin routes. Add only feature-justified components with `pnpm dlx shadcn@latest add <component> -c apps/web`; do not scaffold another app or copy the full catalog.

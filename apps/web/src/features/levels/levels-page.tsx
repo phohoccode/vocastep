@@ -1,5 +1,9 @@
 'use client';
 
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+
 import { useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/components/auth-provider';
@@ -13,6 +17,7 @@ import { levelHelp, loadLevels } from '@/lib/catalogue';
 import { safeNextPath } from '@/lib/safe-next';
 import type { CefrCode } from '@/lib/types';
 import { useResource } from '@/lib/use-resource';
+import { Check, Target } from 'lucide-react';
 
 export function LevelsPage() {
   const { level, selectLevel } = useAuth();
@@ -57,11 +62,11 @@ export function LevelsPage() {
             <legend className="sr-only">Trình độ CEFR mục tiêu</legend>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {levels.data.map((item) => (
-                <label
+                <Label
                   key={item.code}
                   className={`flex cursor-pointer items-start gap-4 rounded-panel border p-5 transition-colors ${item.code === selected?.code ? 'border-primary bg-primary-soft' : 'border-border bg-surface hover:border-primary'}`}
                 >
-                  <input
+                  <Input
                     className="mt-2 size-5 shrink-0 accent-primary"
                     type="radio"
                     name="level"
@@ -71,10 +76,16 @@ export function LevelsPage() {
                   />
                   <span className="space-y-2">
                     <span className="block text-xl font-bold">
+                      <Target
+                        aria-hidden
+                        className="mr-1 inline text-primary"
+                      />
                       {item.label}{' '}
                       {item.code === selected?.code && (
                         <span className="text-sm font-medium text-primary">
-                          ✓ Đã chọn
+                          <>
+                            <Check aria-hidden className="inline" /> Đã chọn
+                          </>
                         </span>
                       )}
                     </span>
@@ -82,18 +93,18 @@ export function LevelsPage() {
                       {levelHelp[item.code]}
                     </span>
                   </span>
-                </label>
+                </Label>
               ))}
             </div>
           </fieldset>
           <div className="mt-8 flex flex-wrap items-center gap-4">
-            <button
+            <Button
               type="submit"
               disabled={!selected}
               className={primaryButton}
             >
-              Khám phá chủ đề →
-            </button>
+              Khám phá chủ đề
+            </Button>
             <p className="text-sm text-text-muted" aria-live="polite">
               {selected
                 ? `Mục tiêu đã chọn: ${selected.label}`

@@ -440,7 +440,7 @@ No DB command or browser suite was rerun in this review. The earlier isolated Ma
 The only edit made by this review is this record. No application source, package/lockfile, schema/migration, environment, secrets, database, CI/deployment or Git index/history was changed. Validation refreshed ignored generated/build artifacts. No install, stage, commit, push or user-data cleanup ran.
 
 
-## Prompt 15 ? Admin Content Studio completion and verification
+## Prompt 15 — Admin Content Studio completion and verification
 
 Inspected the existing Admin controller, DTOs, services, Swagger contract, auth/session lifecycle, UI helpers, current Admin UI and all uncommitted work before changes. The earlier handoff already contained the main `/admin/content` shell, topic editor, entry/sense editor, association controls and media review screen; this prompt completed verification and fixed only demonstrated UI gaps.
 
@@ -473,3 +473,82 @@ Demonstrated fixes: omit untouched null optional form fields instead of sending 
 Initial inherited browser suite: 33/35 passed, exposing ambiguous alert selectors and missing error-code visibility. Expanded runs exposed required-label selectors, dialog boundary focus and media preload behavior; targeted reruns fixed those causes. Final full run passed 55/55 with no retries. Three fixture screenshots were inspected at 375/768/1280; automated reflow checks cover all Admin editors, and dialog tests cover focus/escape/reduced motion. This is basic keyboard/visual QA, not exhaustive assistive-technology certification. Final protected-file SHA256 comparison covered 118 tracked API/config/migration and environment files with no changes; Git index stayed empty.
 
 Changed-file inventory for this completion slice: UI fixes in `admin-controls.tsx`, `admin-studio.tsx`, `admin-types.ts`; new test support/coverage in `admin-fixtures.ts`, `admin-core.spec.ts`, `admin-workflows.spec.ts`, expanded `admin-journey.spec.ts`, browser config and the existing `journey.spec.ts`; documentation in this plan and `FRONTEND.md`. The inherited Admin routes, shell, API client and learner navigation were reused. Earlier unrelated edits remain present.
+
+## Prompt 16 — UI stack adoption and route redesign
+
+Pre-refactor inventory: `/`, `/login`, `/register`, `/levels`, `/topics`, `/topics/[slug]`, `/learning/[sessionId]` (overview, five activities, results, history, abandon), `/admin/content`, `/admin/content/topics/{new,id}`, `/admin/content/entries`, `/admin/content/entries/{id}`, `/admin/content/media`, invalid Admin paths, and Next's default not-found page. No teacher routes exist. Shared components: auth provider, learner/admin/auth shells, UI state helpers, public media preview, learning media/canvas/interactions/results, Admin forms/status/confirmation.
+
+Baseline had a clean Git worktree at the start of Prompt 16 (earlier Prompt 15 work had been recorded outside this task). Verified Node 22.13.1, pnpm 10.34.5, Next 16.4.2, React 19.3.0, Tailwind 4.3.3 and the existing `@/* -> src/*` alias. Official Next shadcn setup, Radix introduction, Tailwind and Lucide React documentation were consulted before the CLI. The CLI was explicitly configured with `--base radix --preset nova`; Tailwind 4 and existing app structure are retained.
+
+### Adopted stack and component ownership
+
+`apps/web/components.json` records `radix-nova`, Lucide, CSS variables, Tailwind 4's CSS entry point and the existing aliases. Source components were generated through shadcn CLI 4.22.1 and adapted to VocaStep's blue/yellow tokens, 44px touch controls, readable muted text, contrasting input borders, 16px cards and visible keyboard outlines. Added runtime dependencies: `class-variance-authority` 0.7.1, `cn` 0.5.0, `lucide-react` 1.59.0, `radix-ui` 1.8.1 and `tw-animate-css` 1.4.0. The unified Radix package is the current supported shadcn import approach; only used component namespaces are imported. The shadcn CLI package itself was removed from application dependencies after generation; future source additions use `pnpm dlx`. Lockfile changes came from pnpm installation/removal and the frozen install succeeds.
+
+Shared source in `src/components/ui/`: Button, Input, Textarea, Label, NativeSelect, Card, Badge, Separator, Progress, Skeleton, Alert, Dialog, Sheet, DropdownMenu and Tooltip. `@/lib/utils` exports `cn`; `components/ui.tsx` now contains domain state/layout compositions rather than a parallel common-control implementation. Button class aliases derive from `buttonVariants` for semantic action links; the remaining card alias is padding only for `Card asChild` domain containers. No second toast system, form library or icon library was added.
+
+### Route/component coverage
+
+| Area/routes | Delivered redesign and preserved behavior | Browser evidence |
+|---|---|---|
+| `/`, shared branding/navigation, not-found | Responsive product introduction, real five-step explanation, common cards/actions, Lucide icons, branded 404; no fake content/metrics | UI-system journeys at 375/768/1280 |
+| `/login`, `/register` | Shared labels/inputs/buttons, Eye/EyeOff toggle, auth card and desktop introduction, existing validation/busy/error/auth redirects | Learner journeys plus UI-system keyboard/layout coverage |
+| `/levels` | Seven radio cards, Lucide target/check affordances, selected state and primary CTA; device-local preference unchanged | Seven-code, malformed preference, keyboard and responsive journeys |
+| `/topics`, `/topics/[slug]` | Shared cards, search controls, pagination, public media fallbacks, precise sense previews, existing start/resume gate | Learner discovery/preview/search/pagination/media/error journeys at target widths |
+| `/learning/[sessionId]` | Shared canvas/cards/buttons/inputs, activity-specific icons, Radix progress, server results/history/retry and Radix abandon confirmation | All five activities at 375/768/1280, keyboard/touch/desktop drag, reload, uncertain writes and secrecy tests |
+| Admin content overview/topics/new/edit | Calm shared cards/forms/filters, status badges/icons, confirmed publication/archive, Radix dialogs and dirty-link warning | Existing Admin contract/workflow/error/role tests and full route sweep |
+| Admin entries/list/edit/senses and media review | Shared forms/filters/cards, explicit entry/sense distinction, metadata preview/fallback, human review, distinct action icons | Admin workflows, no automatic approval, sense association/order/detach and responsive tests |
+| Loading, empty, error, disabled, forbidden and success | Skeleton/loading state, Alert, Badge, EmptyState, existing server-confirmed feedback, safe retry/back actions | Existing failure/empty/role journeys and UI-system sweep |
+
+Common custom buttons, text controls, select styles, cards and modal focus loops were replaced by the adopted source. Educational drag/drop/matching logic, native radio keyboard behavior, native audio controls and safe media handling remain domain-specific by design. The browser's unload prompt is retained for `beforeunload`; in-app dirty navigation now uses the shared Radix Dialog with cancel/continue coverage. Select/combobox, tabs and breadcrumbs were evaluated: native selection/FormData, existing routes and back links fit these screens without installing unused interaction components. Inline Alerts/status messages remain the notification mechanism.
+
+Lucide icons are visible in public/auth shells, learner navigation, CEFR options, search/media fallback, five activity types, learning actions/results and Admin filtering/editing/review/lifecycle controls. Functional Unicode glyphs were removed; text labels remain. The app favicon is the existing brand asset, not a functional control. Existing licensed vocabulary images/audio are not replaced with icons or fabricated.
+
+### Verification and boundaries
+
+Intermediate browser run found 2 failures out of 55: the logout test still expected a standalone button, and shadcn's outline-none masked the existing keyboard outline. The menu test now follows the real account menu; the shared global focus outline was restored. The final 55-test rerun passed, followed by expanded 58-test runs. A new diagnostic fixture captures unhandled page errors and application console warnings/errors throughout browser journeys; expected Chromium resource-error messages from deliberate failed API/media requests are excluded, with a stricter allowlist in the route sweep. Final post-change verification results are recorded below.
+
+No real Admin credential, API/database smoke or production connection was used. Admin uses intercepted synthetic responses; Learning/auth journeys use the real Nest test harness with in-memory repositories plus focused intercepted fixtures. No database-backed E2E claim is made. Real approved/licensed content availability and live Admin integration remain unverified external conditions, not fabricated data. Teacher routes do not exist and were not added by this visual task.
+
+Documentation updated: AGENTS.md, README.md, TECH_STACK.md, FRONTEND.md, UI_DESIGN_SYSTEM.md, UI_RESOURCES.md and this record. No backend/API contract, auth/session logic, Prisma/schema/migrations, database data, `.env`, secret, CI/deployment or Git index/history was changed. No stage/commit/push ran.
+
+### Prompt 16 verification result
+
+| Command/check | Result |
+|---|---|
+| `pnpm install --frozen-lockfile` | PASS; lockfile is consistent after the frontend dependency change. pnpm reported only the repository's existing ignored build-script notices. |
+| `pnpm --filter @vocastep/web typecheck` | PASS after final component/dialog changes |
+| `pnpm --filter @vocastep/web lint` | PASS, zero warnings/errors |
+| `pnpm --filter @vocastep/web test` | PASS: 29 web core tests |
+| `pnpm --filter @vocastep/web test:e2e` | PASS: 58/58 Chromium tests, including 55 existing learner/Learning/Admin journeys and 3 UI-system route/diagnostic journeys |
+| `pnpm validate` | PASS on the final worktree validation: Prisma schema and five migration checks, formatting, lint, strict typechecks, 101 API unit tests, 256 API HTTP/safety tests, 29 web core tests, and both production builds. |
+| `git diff --check` | PASS after the final documentation whitespace/line-ending cleanup |
+| Viewports | PASS at 375px, 768px and 1280px; browser checks assert no page overflow, keyboard focus and reduced motion. Representative landing/auth/Admin/Learning screenshots were inspected. |
+| Browser diagnostics | PASS: the new fixture fails on page exceptions and unexpected console warnings/errors; deliberate 401/404/network/media resource errors are excluded by the explicit test allowlist. |
+| Live API/database/production | NOT RUN/BLOCKED: no authorized ADMIN credential or real editorial content was supplied; Admin browser verification uses synthetic intercepted API responses and Learning uses in-memory repositories. |
+
+## Live Admin dev smoke follow-up ? 2026-10-19
+
+The user selected the existing dev environment and its existing administrator, rather than disposable test fixtures. This follow-up verifies live read paths only. Historical Prompt 15/16 NOT RUN entries above describe their original runs; live Admin reads are now verified as described here, while mutations and real Learning remain unverified.
+
+Target preflight used private local configuration without printing its URL or credentials: loopback port 3306, `vocastep_dev`, MariaDB 10.4.32. All five applied migration checksums matched the repository with no pending migrations. Read-only aggregate queries found one ACTIVE administrator, two DRAFT topics, one entry, two senses, zero PUBLISHED topics, and zero media assets (therefore zero APPROVED media). Postflight counts matched. Counts are evidence about row totals, not a byte-for-byte data comparison.
+
+The existing Chrome VocaStep session was reused through normal UI navigation; no password, token or cookie was extracted or forged. The API at port 3001 was initially unavailable; `pnpm --filter @vocastep/api dev` started with the existing private configuration and compiled with zero errors. Once available, the existing Admin session loaded real data. Reloaded Admin pages also recovered the session through the existing auth implementation. Auth bootstrap/refresh can update refresh-session records normally; this is not a claim of zero database writes. No content/account/role mutation was submitted.
+
+| Command/check actually performed | Result and scope |
+|---|---|
+| `node apps/web/test/real-api-read-smoke.cjs` | PASS, exit 0: 13 checks through the actual frontend API client against local HTTP; no mocks |
+| Inline Node fetch probe: anonymous GETs to Admin topics/list/detail, vocabulary entries/list/detail, and media list | PASS, exit 0: five routes returned 401 with `UNAUTHORIZED`; no bearer/cookie supplied |
+| Inline Prisma read-only preflight/postflight | PASS: verified local server/schema, complete checksum-matching migration history and aggregate counts; no DDL, seed or test-fixture write |
+| Existing-admin Chrome UI: topic list and existing A1 topic editor | PASS: two DRAFT topics listed; existing topic/sense association loaded with missing image/audio states |
+| Existing-admin Chrome UI: entry list/editor | PASS: existing `light` entry and distinct A1/B1 meanings loaded |
+| Existing-admin Chrome UI: media review page and IMAGE/APPROVED filter | PASS: genuine empty state; no media approval or upload attempted |
+| Topic filters/search | PASS: A1 and B1 returned their respective existing topics; no-match search and PUBLISHED filter returned empty states |
+| New-topic form and missing-topic editor | PASS: creation form opened without submission; nonexistent topic displayed 404 `NOT_FOUND` with request ID |
+| Live topic-list reload/reflow | PASS at viewport widths 375, 768 and 1280: existing topic remained visible, no page-level horizontal overflow, no `NETWORK_ERROR`; this does not establish every editor at every width |
+| Chrome console | WARNING: hydration mismatch logs include extension-injected `bis_skin_checked`, `bis_register` and processed-body attributes. Clean-console verification on an extension-free authenticated browser was not performed. Do not count this as a clean-console PASS. |
+
+The existing user tab changed independently during testing; the remaining form/404 checks used a separate tab with the same existing browser session. A `getByLabel` filter selector did not resolve, so the visible native combobox accessible role/name was used successfully; no source fix was made. No generated credentials, storage-state export, screenshots containing credentials, production data fixture, media licence assertion or automatic publication was created.
+
+Not run on dev: create/edit/archive writes; association attach/reorder/detach; media create/edit/approve/reject; publish/unpublish; authenticated STUDENT/TEACHER negative checks; complete real Learning browser flow. Running the disposable DB suites against populated dev was deliberately avoided: their exact-fixture and empty-auth prerequisites are not applicable to the user's chosen existing-account environment. Write smoke requires designated disposable records/content and an agreed restoration strategy. Real Learning still requires genuine approved/licensed media and a published eligible topic. MariaDB results do not prove Oracle MySQL 8.4 or production compatibility.
+
+The agent-started API watch session was interrupted after verification. A listener remained on port 3001 under a different PID whose ownership could not be established; it was preserved rather than terminating an unproven user process. The existing web/database services and user browser session were left intact; temporary viewport overrides were reset. Only this follow-up documentation was edited by the smoke task; application source, manifests/lockfile, schema/migrations, `.env`, secrets, CI/deployment and Git index/history were not edited. No install, migrate, seed, stage, commit or push ran. `git diff --check` passed (exit 0) after this record was written.

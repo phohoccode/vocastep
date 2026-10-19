@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './browser-test';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -96,7 +97,7 @@ test.describe('learner journey at responsive widths', () => {
     { width: 768, height: 900 },
     { width: 1280, height: 900 },
   ]) {
-    test(`register/login → CEFR → topic → preview at ${viewport.width}px`, async ({
+    test(`register/login CEFR topic preview at ${viewport.width}px`, async ({
       page,
     }) => {
       await page.setViewportSize(viewport);
@@ -114,10 +115,10 @@ test.describe('learner journey at responsive widths', () => {
         fullPage: true,
       });
       await expect(
-        page.getByRole('button', { name: 'Khám phá chủ đề →' }),
+        page.getByRole('button', { name: 'Khám phá chủ đề' }),
       ).toBeDisabled();
       await page.getByRole('radio', { name: /B1/ }).check();
-      await page.getByRole('button', { name: 'Khám phá chủ đề →' }).click();
+      await page.getByRole('button', { name: 'Khám phá chủ đề' }).click();
       await expect(page).toHaveURL('/topics');
       await expect(
         page.getByRole('heading', { name: 'Daily life' }),
@@ -131,7 +132,7 @@ test.describe('learner journey at responsive widths', () => {
         path: join(__dirname, `../test-results/topics-${viewport.width}.png`),
         fullPage: true,
       });
-      await page.getByRole('link', { name: 'Xem từ vựng →' }).click();
+      await page.getByRole('link', { name: 'Xem từ vựng' }).click();
       await expect(page).toHaveURL('/topics/daily-life');
       await expect(
         page.getByRole('heading', { name: 'routine' }),
@@ -300,7 +301,7 @@ test('malformed CEFR preference recovers, levels retry, keyboard selection and n
   const radios = page.getByRole('radio');
   await expect(radios).toHaveCount(7);
   await expect(
-    page.getByRole('button', { name: 'Khám phá chủ đề →' }),
+    page.getByRole('button', { name: 'Khám phá chủ đề' }),
   ).toBeDisabled();
   await radios.first().focus();
   await page.keyboard.press('Space');
@@ -314,7 +315,7 @@ test('malformed CEFR preference recovers, levels retry, keyboard selection and n
       ),
     ).toBe(true);
     const box = await page
-      .getByRole('button', { name: 'Khám phá chủ đề →' })
+      .getByRole('button', { name: 'Khám phá chủ đề' })
       .boundingBox();
     expect(box?.height).toBeGreaterThanOrEqual(44);
   }
@@ -341,7 +342,7 @@ test('topics require preference and exact selected query; empty response never s
   await page.goto('/topics');
   await expect(page).toHaveURL('/levels');
   await page.getByRole('radio', { name: /C2/ }).check();
-  await page.getByRole('button', { name: 'Khám phá chủ đề →' }).click();
+  await page.getByRole('button', { name: 'Khám phá chủ đề' }).click();
   await expect(
     page.getByRole('heading', {
       name: 'Chưa có chủ đề được xuất bản ở trình độ này.',
@@ -378,16 +379,15 @@ test('preview 404 and network failure provide safe retry/back navigation; logout
   await expect(
     page.getByRole('heading', { name: 'Chủ đề chưa khả dụng' }),
   ).toBeVisible();
-  await expect(
-    page.getByRole('link', { name: '← Trở về chủ đề' }),
-  ).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Trở về chủ đề' })).toBeVisible();
   await page.route('**/api/v1/topics/daily-life', (route) => route.abort());
   await page.getByRole('button', { name: 'Thử lại' }).click();
   await expect(
     page.locator('[role="alert"]').filter({ hasText: 'Không thể kết nối' }),
   ).toBeVisible();
   await page.route('**/api/v1/auth/logout', (route) => route.abort());
-  await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
+  await page.getByRole('button', { name: 'Tài khoản', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Đăng xuất', exact: true }).click();
   await expect(page).toHaveURL('/login');
   await expect(page.getByRole('status')).toContainText(
     'Chưa xác nhận thu hồi phiên tại máy chủ',
@@ -417,7 +417,7 @@ test('topic pagination and search use bounded submitted values; preview handles 
   });
   await signIn(page);
   await page.getByRole('radio', { name: /B1/ }).check();
-  await page.getByRole('button', { name: 'Khám phá chủ đề →' }).click();
+  await page.getByRole('button', { name: 'Khám phá chủ đề' }).click();
   await expect(page.getByRole('heading', { name: 'Daily life' })).toBeVisible();
   await page.getByRole('button', { name: 'Trang sau' }).click();
   await expect(page.getByText('13 mục · Trang 2 / 2')).toBeVisible();
@@ -465,7 +465,7 @@ test('topic pagination and search use bounded submitted values; preview handles 
       },
     }),
   );
-  await page.getByRole('link', { name: 'Xem từ vựng →' }).click();
+  await page.getByRole('link', { name: 'Xem từ vựng' }).click();
   await expect(
     page.getByText('Chưa có âm thanh', { exact: true }),
   ).toBeVisible();

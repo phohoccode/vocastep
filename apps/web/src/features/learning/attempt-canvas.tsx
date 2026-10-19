@@ -1,5 +1,9 @@
 'use client';
 
+import { Card } from '@/components/ui/card';
+
+import { Button } from '@/components/ui/button';
+
 import { useRef, useState } from 'react';
 import { useAuth } from '@/components/auth-provider';
 import { primaryButton, secondaryButton } from '@/components/ui';
@@ -8,6 +12,9 @@ import { activityLabels, pendingAnswers, savedDraft } from '@/lib/learning';
 import type { LearningAttempt } from '@/lib/types';
 import { ActivityInteraction } from './activities';
 import { LearningError } from './learning-error';
+import { Progress } from '@/components/ui/progress';
+import { Save } from 'lucide-react';
+import { ActivityIcon } from '@/components/activity-icon';
 
 export function AttemptCanvas({
   attempt,
@@ -87,31 +94,33 @@ export function AttemptCanvas({
   }
   if (attempt.questions.length === 0)
     return (
-      <div className="space-y-3 rounded-panel border border-border bg-surface p-6">
-        <h2 className="text-xl font-bold">Chưa có câu hỏi</h2>
-        <p>
-          Bài học chưa có câu hỏi phù hợp. Tải lại trạng thái hoặc trở về chủ
-          đề.
-        </p>
-        <button className={secondaryButton} onClick={onReload}>
-          Tải lại trạng thái
-        </button>
-      </div>
+      <Card asChild>
+        <div className="space-y-3 rounded-panel border border-border bg-surface p-6">
+          <h2 className="text-xl font-bold">Chưa có câu hỏi</h2>
+          <p>
+            Bài học chưa có câu hỏi phù hợp. Tải lại trạng thái hoặc trở về chủ
+            đề.
+          </p>
+          <Button className={secondaryButton} onClick={onReload}>
+            Tải lại trạng thái
+          </Button>
+        </div>
+      </Card>
     );
   return (
     <section aria-label="Bài luyện tập" className="space-y-6">
       <header className="space-y-3">
-        <h2 className="text-xl font-bold">
+        <h2 className="flex items-center gap-2 text-xl font-bold">
+          <ActivityIcon type={attempt.activityType} />
           {activityLabels[attempt.activityType]}
         </h2>
         <p className="text-text-muted">
           Hoàn thành {filled}/{attempt.questions.length} câu · Đã lưu{' '}
           {savedCount}/{attempt.questions.length}
         </p>
-        <progress
-          className="h-3 w-full accent-primary"
-          value={savedCount}
-          max={attempt.questions.length}
+        <Progress
+          value={(savedCount / attempt.questions.length) * 100}
+          getValueLabel={() => `${savedCount}/${attempt.questions.length}`}
           aria-label="Số câu đã lưu"
         />
         <p className="text-sm text-text-muted">
@@ -135,39 +144,42 @@ export function AttemptCanvas({
           onDraftChange(next);
         }}
       />
-      <div
-        className="flex flex-wrap items-center gap-4 rounded-panel border border-border bg-surface p-5"
-        aria-busy={busy}
-      >
-        <button
-          type="button"
-          className={primaryButton}
-          disabled={
-            busy ||
-            disabled ||
-            error !== null ||
-            (allSaved ? false : filled !== attempt.questions.length)
-          }
-          onClick={() => void write(allSaved)}
+      <Card asChild>
+        <div
+          className="flex flex-wrap items-center gap-4 rounded-panel border border-border bg-surface p-5"
+          aria-busy={busy}
         >
-          {busy
-            ? 'Đang lưu…'
-            : allSaved
-              ? 'Nộp bài để xem kết quả'
-              : 'Lưu câu trả lời'}
-        </button>
-        {!allSaved && (
-          <p className="text-sm text-text-muted">
-            Điền đủ các câu trước khi lưu. Đáp án đã lưu không bị ghi lại khi
-            tải lại.
-          </p>
-        )}
-        {allSaved && (
-          <p role="status" className="text-sm text-text-muted">
-            Máy chủ đã xác nhận lưu đủ câu trả lời. Sẵn sàng nộp bài.
-          </p>
-        )}
-      </div>
+          <Button
+            type="button"
+            className={primaryButton}
+            disabled={
+              busy ||
+              disabled ||
+              error !== null ||
+              (allSaved ? false : filled !== attempt.questions.length)
+            }
+            onClick={() => void write(allSaved)}
+          >
+            <Save aria-hidden />
+            {busy
+              ? 'Đang lưu…'
+              : allSaved
+                ? 'Nộp bài để xem kết quả'
+                : 'Lưu câu trả lời'}
+          </Button>
+          {!allSaved && (
+            <p className="text-sm text-text-muted">
+              Điền đủ các câu trước khi lưu. Đáp án đã lưu không bị ghi lại khi
+              tải lại.
+            </p>
+          )}
+          {allSaved && (
+            <p role="status" className="text-sm text-text-muted">
+              Máy chủ đã xác nhận lưu đủ câu trả lời. Sẵn sàng nộp bài.
+            </p>
+          )}
+        </div>
+      </Card>
     </section>
   );
 }

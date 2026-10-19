@@ -1,9 +1,12 @@
 'use client';
 
+import { Button } from '@/components/ui/button';
+
 import { useRef, useState } from 'react';
 import { secondaryButton } from '@/components/ui';
 import { safeLearningMedia } from '@/lib/learning';
 import type { LearningPromptImage } from '@/lib/types';
+import { Volume2 } from 'lucide-react';
 
 export function ActivityImage({ image }: { image: LearningPromptImage }) {
   const url = safeLearningMedia(image.url);
@@ -79,7 +82,7 @@ export function ActivityAudio({
           onError={() => setFailed(true)}
         />
       )}
-      <button
+      <Button
         type="button"
         disabled={!safeUrl || loading}
         onClick={() => void play()}
@@ -87,10 +90,14 @@ export function ActivityAudio({
         aria-busy={loading}
         aria-label={`${plays ? 'Nghe lại' : 'Nghe'} câu ${ordinal}`}
       >
-        {loading
-          ? 'Đang tải âm thanh…'
-          : `▶ ${plays ? 'Nghe lại' : 'Nghe âm thanh'}`}
-      </button>
+        {loading ? (
+          'Đang tải âm thanh…'
+        ) : (
+          <>
+            <Volume2 aria-hidden /> {plays ? 'Nghe lại' : 'Nghe âm thanh'}
+          </>
+        )}
+      </Button>
       {loading && <p role="status">Đang tải âm thanh…</p>}
       {(failed || !safeUrl) && (
         <p role="status" className="text-sm text-error">

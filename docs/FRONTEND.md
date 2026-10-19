@@ -4,10 +4,14 @@
 
 - Next.js App Router, React and TypeScript.
 - Tailwind CSS for styling.
-- Follow [UI_RESOURCES.md](./UI_RESOURCES.md) for the canonical approved-resource list, verified installation status and component/icon selection policy. Tailwind handles styling; shadcn/ui supplies project-owned component source, Radix supplies interaction primitives where needed, and Lucide React is the approved future icon default. Optional UI resources are not currently adopted as web dependencies/components; reuse the existing project helpers first.
+- Follow [UI_RESOURCES.md](./UI_RESOURCES.md) for the canonical approved-resource list and dependency governance. Tailwind handles styling; project-owned shadcn/ui source in `src/components/ui/` supplies reusable controls, Radix primitives provide accessible interaction behavior, and Lucide React supplies functional icons.
 - React Hook Form + Zod are selected options for future non-trivial forms; the current forms use native FormData and typed validation.
 - A typed API client around `fetch`. Add TanStack Query for client-side server-state caching and mutations when it materially simplifies the screen.
 - dnd-kit remains an option for future matching interactions that need it; current activities use native dragging with touch, keyboard and click alternatives (see section 10).
+
+The adopted shared component imports are `@/components/ui/*`; `@/lib/utils` exports `cn`. Use `Button`, `Input`, `Textarea`, `Label`, `NativeSelect`, `Card`, `Badge`, `Alert`, `Progress`, `Skeleton`, `Dialog`, `Sheet`, `DropdownMenu`, `Tooltip` and `Separator` before creating a common primitive. Use individual `lucide-react` icons with visible text for actions; icon-only controls need an accessible name and focus state. The source is generated/owned by the project through the Radix preset and is intentionally limited to components used by the current routes.
+
+Component workflow: inspect the existing source, then add only a needed component with `pnpm dlx shadcn@latest add <component> -c apps/web`. Review the generated source and dependencies before use; preserve the explicit Radix preset, Tailwind 4 CSS approach, `@/*` alias, tokens and 44px controls. Do not rerun init over working components. NativeSelect keeps HTML FormData/option behavior, while confirmations and dirty-link navigation use Radix Dialog. Browser unload/reload retains the platform `beforeunload` guard. Existing inline Alerts/status messages remain the notification system; there is no second toast library. Tabs/comboboxes/breadcrumb components were evaluated but not added: routes, back links and native filters already express the existing information hierarchy.
 
 ## 2. Visual design requirements
 
@@ -161,4 +165,4 @@ The route group `/admin/content` is a client-interactive Content Studio built on
 
 The Studio uses the documented Admin API contract for topic list/create/edit/publish/unpublish/archive, exact sense association/order/detach, entry/sense editing/archive and media metadata/review. It does not implement binary upload or claim that a URL is licensed. Preview accepts only HTTPS URLs without credentials/query/fragment, shows image/audio fallback states, and approval/rejection always requires an explicit human dialog. Mutations refetch server state; publication readiness, dependency conflicts and validation details remain server-authoritative.
 
-Forms retain drafts after failed writes, warn before dirty navigation, expose field-level errors and preserve keyboard focus through native dialogs. Browser coverage verifies 375px, 768px and 1280px layouts, keyboard/dialog behavior, loading/empty/network/401/403/404/409/503 states, no automatic media approval, and all supported client routes. Tests use synthetic browser responses because no safe ADMIN credential or published production content is available; no database rows are created by them.
+Forms retain drafts after failed writes, warn before dirty navigation, expose field-level errors and preserve keyboard focus through Radix-backed dialogs (adopted in Prompt 16). Browser coverage verifies 375px, 768px and 1280px layouts, keyboard/dialog behavior, loading/empty/network/401/403/404/409/503 states, no automatic media approval, and all supported client routes. Admin tests use synthetic browser responses; they do not verify the current database contents or create database rows.

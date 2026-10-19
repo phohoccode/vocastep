@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from './auth-provider';
-import { Loading, secondaryButton } from './ui';
+import { Loading } from './ui';
+import { Brand } from './brand';
+import { AppNavigation } from './app-navigation';
 
 export function LearnerShell({ children }: { children: React.ReactNode }) {
   const { status, user, logout } = useAuth();
@@ -29,57 +30,19 @@ export function LearnerShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="mx-auto min-h-screen max-w-6xl px-5 sm:px-8">
+    <div className="mx-auto flex min-h-screen max-w-6xl flex-col px-5 sm:px-8">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border py-5">
-        <Link
-          href="/"
-          className="inline-flex min-h-11 items-center gap-3 text-xl font-bold"
-        >
-          <span
-            aria-hidden
-            className="flex size-10 items-center justify-center rounded-control bg-primary text-white"
-          >
-            V
-          </span>
-          VocaStep
-        </Link>
+        <Brand />
         {status === 'authenticated' && (
-          <nav
-            aria-label="Điều hướng học viên"
-            className="flex flex-wrap items-center gap-4 text-sm"
-          >
-            <Link
-              href="/levels"
-              className="inline-flex min-h-11 items-center text-primary"
-            >
-              Trình độ
-            </Link>
-            <Link
-              href="/topics"
-              className="inline-flex min-h-11 items-center text-primary"
-            >
-              Chủ đề
-            </Link>
-            <button
-              type="button"
-              className={secondaryButton}
-              onClick={signOut}
-              disabled={signingOut}
-            >
-              {signingOut ? 'Đang đăng xuất…' : 'Đăng xuất'}
-            </button>
-            {user.role === 'ADMIN' && (
-              <Link
-                href="/admin/content"
-                className="inline-flex min-h-11 items-center text-primary"
-              >
-                Content Studio
-              </Link>
-            )}
-          </nav>
+          <AppNavigation
+            isAdmin={user.role === 'ADMIN'}
+            name={user.displayName}
+            busy={signingOut}
+            onLogout={() => void signOut()}
+          />
         )}
       </header>
-      <main id="main-content" className="py-8 sm:py-12">
+      <main id="main-content" className="min-w-0 flex-1 py-8 sm:py-12">
         {status === 'authenticated' ? (
           <>
             <p className="mb-6 break-words text-sm text-text-muted">

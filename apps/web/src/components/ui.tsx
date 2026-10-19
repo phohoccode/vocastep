@@ -1,14 +1,37 @@
+import { Button } from '@/components/ui/button';
 import Link from 'next/link';
 import { ApiClientError } from '@/lib/api-client';
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  CircleAlert,
+  LoaderCircle,
+  RotateCcw,
+  Sparkles,
+  Inbox,
+} from 'lucide-react';
+import { buttonVariants } from '@/components/ui/button';
+import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Card } from '@/components/ui/card';
 
-export const primaryButton =
-  'inline-flex min-h-11 items-center justify-center gap-2 rounded-control bg-primary px-5 py-3 text-center font-semibold text-white transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50';
-export const secondaryButton =
-  'inline-flex min-h-11 items-center justify-center gap-2 rounded-control border border-border bg-surface px-4 py-2 text-center font-medium transition-colors hover:bg-primary-soft disabled:cursor-not-allowed disabled:opacity-50';
-export const inputClass =
-  'min-h-11 w-full rounded-control border border-border bg-surface px-4 py-3 text-base disabled:opacity-50';
-export const cardClass =
-  'rounded-panel border border-border bg-surface p-6 shadow-sm';
+// Semantic links and domain containers use the same source/variants as controls.
+export const primaryButton = buttonVariants();
+export const secondaryButton = buttonVariants({ variant: 'outline' });
+export const inputClass = 'bg-surface';
+// Retained layout alias for domain containers composed with Card asChild.
+export const cardClass = 'p-6';
+
+export function EmptyState({ children }: { children: React.ReactNode }) {
+  return (
+    <Card className="flex flex-col items-center gap-3 py-8 text-center text-text-muted">
+      <Inbox aria-hidden className="text-primary" />
+      <div>{children}</div>
+    </Card>
+  );
+}
 
 export function Loading({
   children = 'Đang tải…',
@@ -16,9 +39,17 @@ export function Loading({
   children?: React.ReactNode;
 }) {
   return (
-    <p className="py-10 text-text-muted" role="status">
-      {children}
-    </p>
+    <div className="space-y-5 py-8" role="status" aria-live="polite">
+      <p className="flex items-center gap-3 text-text-muted">
+        <LoaderCircle aria-hidden className="motion-safe:animate-spin" />
+        {children}
+      </p>
+      <div aria-hidden className="grid gap-4 sm:grid-cols-3">
+        <Skeleton className="h-24 rounded-panel" />
+        <Skeleton className="h-24 rounded-panel" />
+        <Skeleton className="h-24 rounded-panel" />
+      </div>
+    </div>
   );
 }
 
@@ -55,10 +86,11 @@ export function ErrorNotice({
   auth?: boolean;
 }) {
   return (
-    <div
-      role="alert"
+    <Alert
+      variant="destructive"
       className="space-y-3 rounded-control border border-error bg-surface p-4"
     >
+      <CircleAlert aria-hidden />
       <p className="font-medium text-error">{errorMessage(error, auth)}</p>
       {error instanceof ApiClientError &&
         error.requestId &&
@@ -68,11 +100,12 @@ export function ErrorNotice({
           </p>
         )}
       {onRetry && (
-        <button type="button" className={secondaryButton} onClick={onRetry}>
+        <Button type="button" className={secondaryButton} onClick={onRetry}>
+          <RotateCcw aria-hidden />
           Thử lại
-        </button>
+        </Button>
       )}
-    </div>
+    </Alert>
   );
 }
 
@@ -86,8 +119,11 @@ export function PageHeading({
   children?: React.ReactNode;
 }) {
   return (
-    <header className="mb-8 max-w-3xl space-y-3">
-      <p className="text-sm font-semibold text-primary">{step}</p>
+    <header className="mb-8 max-w-3xl space-y-4">
+      <Badge variant="secondary" className="gap-2 px-3 py-2">
+        <Sparkles aria-hidden />
+        {step}
+      </Badge>
       <h1 className="break-words text-2xl font-bold sm:text-3xl">{title}</h1>
       {children && (
         <div className="leading-relaxed text-text-muted">{children}</div>
@@ -117,22 +153,24 @@ export function Pagination({
       </p>
       {totalPages > 1 && (
         <div className="flex gap-3">
-          <button
+          <Button
             type="button"
             className={secondaryButton}
             disabled={page <= 1}
             onClick={() => onPage(page - 1)}
           >
+            <ChevronLeft aria-hidden />
             Trang trước
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
             className={secondaryButton}
             disabled={page >= totalPages}
             onClick={() => onPage(page + 1)}
           >
             Trang sau
-          </button>
+            <ChevronRight aria-hidden />
+          </Button>
         </div>
       )}
     </nav>
@@ -145,7 +183,8 @@ export function BackToTopics() {
       className="mb-6 inline-flex min-h-11 items-center text-primary underline underline-offset-4"
       href="/topics"
     >
-      ← Trở về chủ đề
+      <ArrowLeft aria-hidden />
+      Trở về chủ đề
     </Link>
   );
 }

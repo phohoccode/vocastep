@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import type { PublicMedia } from '@/lib/types';
+import { Image as ImageIcon, VolumeX } from 'lucide-react';
 
 export function approvedMediaUrl(
   media: PublicMedia | null,
@@ -49,9 +50,7 @@ export function MediaImage({
         />
       ) : (
         <span className="flex flex-col items-center gap-2 p-4 text-center text-sm text-text-muted">
-          <span aria-hidden className="text-3xl text-primary">
-            ▧
-          </span>
+          <ImageIcon aria-hidden className="text-primary" />
           <span>{compact ? 'Chủ đề từ vựng' : 'Chưa có hình ảnh'}</span>
         </span>
       )}
@@ -71,6 +70,7 @@ export function MediaAudio({
   if (!url || failedUrl === url)
     return (
       <p className="text-sm text-text-muted">
+        <VolumeX aria-hidden className="mr-1 inline" />
         {failedUrl ? 'Không thể tải âm thanh.' : 'Chưa có âm thanh'}
       </p>
     );

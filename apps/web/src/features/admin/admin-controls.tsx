@@ -1,6 +1,36 @@
 'use client';
 
+import { Card } from '@/components/ui/card';
+
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
+
 import { useEffect, useId, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+  DialogTrigger,
+} from '@/components/ui/dialog';
+import { Badge } from '@/components/ui/badge';
+import { Alert } from '@/components/ui/alert';
+import {
+  Archive,
+  CheckCircle2,
+  CircleAlert,
+  FileText,
+  Link2Off,
+  Save,
+  Send,
+  ShieldCheck,
+  Undo2,
+  XCircle,
+} from 'lucide-react';
 import { ApiClientError } from '@/lib/api-client';
 import type { AdminInput } from '@/lib/admin-api';
 import { CEFR_CODES } from '@/lib/types';
@@ -95,6 +125,12 @@ export function safeMediaUrl(value: string | null | undefined): string | null {
 }
 
 export function StatusBadge({ status }: { status: string }) {
+  const Icon =
+    status === 'DRAFT'
+      ? FileText
+      : status === 'ARCHIVED'
+        ? Archive
+        : CheckCircle2;
   const label: Record<string, string> = {
     DRAFT: 'DRAFT · Bản nháp / chờ duyệt',
     PUBLISHED: 'PUBLISHED · Đã xuất bản',
@@ -102,9 +138,13 @@ export function StatusBadge({ status }: { status: string }) {
     ARCHIVED: 'ARCHIVED · Lưu trữ / từ chối',
   };
   return (
-    <span className="inline-flex rounded-control border border-border bg-primary-soft px-3 py-1 text-sm font-medium text-text">
+    <Badge
+      variant="secondary"
+      className="h-auto whitespace-normal px-3 py-2 text-sm"
+    >
+      <Icon aria-hidden />
       {label[status] ?? status}
-    </span>
+    </Badge>
   );
 }
 
@@ -127,10 +167,11 @@ export function AdminError({ error }: { error: unknown }) {
                 ? 'Không thể kết nối. Kết quả thao tác chưa được xác nhận; tải lại trước khi thử lại.'
                 : 'Không thể hoàn tất yêu cầu. Kiểm tra các trường và trạng thái nội dung.';
   return (
-    <div
-      role="alert"
+    <Alert
+      variant="destructive"
       className="space-y-2 rounded-control border border-error bg-surface p-4 text-error"
     >
+      <CircleAlert aria-hidden />
       <p>{message}</p>
       {known && <p className="text-sm">Mã lỗi: {error.code}</p>}
       {known &&
@@ -153,7 +194,7 @@ export function AdminError({ error }: { error: unknown }) {
         /^[A-Za-z0-9._:-]{1,100}$/.test(error.requestId) && (
           <p className="break-all text-sm">Mã hỗ trợ: {error.requestId}</p>
         )}
-    </div>
+    </Alert>
   );
 }
 
@@ -170,58 +211,50 @@ export function ConfirmAction({
   disabled?: boolean;
   reason?: boolean;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const titleId = useId();
+  const [open, setOpen] = useState(false);
+  const Icon = label.startsWith('Xuất bản')
+    ? Send
+    : label.startsWith('Gỡ xuất bản')
+      ? Undo2
+      : label.startsWith('Lưu trữ')
+        ? Archive
+        : label.startsWith('Bỏ liên kết')
+          ? Link2Off
+          : reason
+            ? XCircle
+            : ShieldCheck;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   return (
-    <>
-      <button
-        ref={trigger}
-        className={secondaryButton}
-        disabled={disabled || busy}
-        onClick={() => {
-          setError(null);
-          dialog.current?.showModal();
-        }}
-      >
-        {label}
-      </button>
-      <dialog
-        ref={dialog}
-        aria-labelledby={titleId}
-        onClose={() => trigger.current?.focus()}
-        onKeyDown={(event) => {
-          if (event.key !== 'Tab') return;
-          const controls = Array.from(
-            event.currentTarget.querySelectorAll<HTMLElement>(
-              'button:not(:disabled), textarea:not(:disabled), input:not(:disabled)',
-            ),
-          );
-          const first = controls[0],
-            last = controls.at(-1);
-          if (!first || !last) {
-            event.preventDefault();
-            return;
-          }
-          if (event.shiftKey && document.activeElement === first) {
-            event.preventDefault();
-            last.focus();
-          } else if (!event.shiftKey && document.activeElement === last) {
-            event.preventDefault();
-            first.focus();
-          }
-        }}
-        onCancel={(event) => {
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!busy) setOpen(next);
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button
+          className={secondaryButton}
+          disabled={disabled || busy}
+          onClick={() => {
+            setError(null);
+          }}
+        >
+          <Icon aria-hidden />
+          {label}
+        </Button>
+      </DialogTrigger>
+      <DialogContent
+        showCloseButton={false}
+        onInteractOutside={(event) => event.preventDefault()}
+        onEscapeKeyDown={(event) => {
           if (busy) event.preventDefault();
         }}
-        className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-panel border border-border bg-surface p-6 text-text shadow-sm backdrop:bg-text/40"
       >
-        <h2 id={titleId} className="mb-3 text-xl font-semibold">
-          {label}
-        </h2>
-        <p className="mb-5 leading-relaxed">{description}</p>
+        <DialogTitle className="text-xl font-semibold">{label}</DialogTitle>
+        <DialogDescription className="leading-relaxed">
+          {description}
+        </DialogDescription>
         <AdminError error={error} />
         <form
           onSubmit={async (event) => {
@@ -232,7 +265,7 @@ export function ConfirmAction({
             setError(null);
             try {
               await onConfirm(typeof value === 'string' ? value.trim() : '');
-              dialog.current?.close();
+              setOpen(false);
             } catch (e) {
               setError(e);
             } finally {
@@ -241,33 +274,33 @@ export function ConfirmAction({
           }}
         >
           {reason && (
-            <label className="my-4 block space-y-2">
+            <Label className="my-4 block space-y-2">
               Lý do từ chối / thu hồi
-              <textarea
+              <Textarea
                 name="reason"
                 required
                 maxLength={500}
                 className={inputClass}
                 disabled={busy}
               />
-            </label>
+            </Label>
           )}
           <div className="mt-5 flex flex-wrap gap-3">
-            <button
+            <Button
               type="button"
               className={secondaryButton}
               disabled={busy}
-              onClick={() => dialog.current?.close()}
+              onClick={() => setOpen(false)}
             >
               Hủy
-            </button>
-            <button className={primaryButton} disabled={busy}>
+            </Button>
+            <Button className={primaryButton} disabled={busy}>
               {busy ? 'Đang xác nhận…' : 'Xác nhận'}
-            </button>
+            </Button>
           </div>
         </form>
-      </dialog>
-    </>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -300,6 +333,9 @@ export function EditorForm({
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [leaveHref, setLeaveHref] = useState<string | null>(null);
+  const leaveTrigger = useRef<HTMLElement | null>(null);
+  const router = useRouter();
   const prefix = useId();
   useEffect(() => {
     if (!dirty) return;
@@ -311,12 +347,11 @@ export function EditorForm({
         event.target instanceof Element
           ? event.target.closest('a[href]')
           : null;
-      if (
-        link &&
-        !window.confirm('Có thay đổi chưa lưu. Bạn muốn rời trang?')
-      ) {
+      if (link instanceof HTMLAnchorElement) {
         event.preventDefault();
         event.stopImmediatePropagation();
+        leaveTrigger.current = link;
+        setLeaveHref(link.href);
       }
     };
     window.addEventListener('beforeunload', before);
@@ -327,168 +362,223 @@ export function EditorForm({
     };
   }, [dirty]);
   return (
-    <form
-      noValidate
-      className={`${cardClass} space-y-5`}
-      aria-label={title}
-      onSubmit={async (event) => {
-        event.preventDefault();
-        if (busy || disabled) return;
-        const input: AdminInput = {};
-        const issues: { field: string; codes: string[]; messages: string[] }[] =
-          [];
-        for (const field of fields) {
-          const value = values[field.name]?.trim() ?? '';
-          let message = '';
-          if (field.required && !value) message = 'Trường này là bắt buộc.';
-          else if (field.max && value.length > field.max)
-            message = `Tối đa ${field.max} ký tự.`;
-          else if (
-            value &&
-            field.name === 'slug' &&
-            !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value.toLowerCase())
-          )
-            message = 'Slug dùng chữ thường, số và dấu gạch nối đơn.';
-          else if (
-            value &&
-            field.kind === 'id' &&
-            !/^[A-Za-z0-9_-]{1,30}$/.test(value)
-          )
-            message = 'ID không hợp lệ (tối đa 30 ký tự).';
-          else if (value && field.kind === 'url' && !safeMediaUrl(value))
-            message =
-              'Dùng HTTPS không có thông tin đăng nhập, query hoặc fragment.';
-          else if (
-            !value &&
-            field.kind === 'url' &&
-            typeof initial[field.name] === 'string' &&
-            initial[field.name]
-          )
-            message = 'API yêu cầu URL HTTPS hợp lệ khi thay đổi URL đã có.';
-          else if (
-            field.kind === 'order' &&
-            value &&
-            (!/^\d+$/.test(value) || Number(value) > 100000)
-          )
-            message = 'Nhập số nguyên từ 0 đến 100000.';
-          if (message)
-            issues.push({
-              field: field.name,
-              codes: ['invalid'],
-              messages: [message],
-            });
-          else if (field.nullable) input[field.name] = value || null;
-          else if (field.kind === 'order') {
-            if (value) input[field.name] = Number(value);
-          } else if (
-            value ||
-            (typeof initial[field.name] === 'string' && initial[field.name])
-          )
-            input[field.name] = value;
-        }
-        if (issues.length) {
-          setError(
-            new ApiClientError(
-              400,
-              'VALIDATION_ERROR',
-              'Invalid fields',
-              issues,
-            ),
-          );
-          return;
-        }
-        setBusy(true);
-        setError(null);
-        setSaved(false);
-        try {
-          await onSave(input);
-          setDirty(false);
-          setSaved(true);
-        } catch (e) {
-          setError(e);
-        } finally {
-          setBusy(false);
-        }
-      }}
-    >
-      <h2 className="text-xl font-semibold">{title}</h2>
-      <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-        {fields.map((field) => {
-          const errorDetails =
-            error instanceof ApiClientError
-              ? error.details.filter((item) => item.field === field.name)
-              : [];
-          const props = {
-            id: `${prefix}-${field.name}`,
-            name: field.name,
-            value: values[field.name] ?? '',
-            disabled: disabled || busy,
-            required: field.required,
-            'aria-invalid': errorDetails.length ? (true as const) : undefined,
-            'aria-describedby': errorDetails.length
-              ? `${prefix}-${field.name}-error`
-              : undefined,
-            className: inputClass,
-            onChange: (
-              event: React.ChangeEvent<
-                HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
-              >,
-            ) => {
-              setValues({ ...values, [field.name]: event.target.value });
-              setDirty(true);
-              setSaved(false);
-            },
-          };
-          return (
-            <div key={field.name} className="min-w-0 space-y-2">
-              <label className="block font-medium" htmlFor={props.id}>
-                {field.label}
-                {field.required ? ' *' : ''}
-              </label>
-              {field.kind === 'level' || field.kind === 'type' ? (
-                <select {...props}>
-                  <option value="">Chọn…</option>
-                  {(field.kind === 'level'
-                    ? CEFR_CODES
-                    : ['IMAGE', 'AUDIO']
-                  ).map((value) => (
-                    <option key={value}>{value}</option>
-                  ))}
-                </select>
-              ) : field.kind === 'textarea' ? (
-                <textarea {...props} maxLength={field.max} rows={3} />
-              ) : (
-                <input
-                  {...props}
-                  type={field.kind === 'order' ? 'number' : 'text'}
-                  min={field.kind === 'order' ? 0 : undefined}
-                  max={field.kind === 'order' ? 100000 : undefined}
-                  maxLength={field.max}
-                />
-              )}
-              {errorDetails.length > 0 && (
-                <p id={`${props.id}-error`} className="text-sm text-error">
-                  {errorDetails.flatMap((item) => item.messages).join(' ')}
-                </p>
-              )}
-            </div>
-          );
-        })}
-      </div>
-      <AdminError error={error} />
-      {saved && (
-        <p role="status" className="text-success">
-          Máy chủ đã xác nhận lưu.
-        </p>
-      )}
-      <button className={primaryButton} disabled={disabled || busy}>
-        {busy ? 'Đang lưu…' : submitLabel}
-      </button>
-      {dirty && (
-        <span className="ml-3 text-sm text-text-muted">
-          Có thay đổi chưa lưu
-        </span>
-      )}
-    </form>
+    <>
+      <Card asChild>
+        <form
+          noValidate
+          className={`${cardClass} space-y-5`}
+          aria-label={title}
+          onSubmit={async (event) => {
+            event.preventDefault();
+            if (busy || disabled) return;
+            const input: AdminInput = {};
+            const issues: {
+              field: string;
+              codes: string[];
+              messages: string[];
+            }[] = [];
+            for (const field of fields) {
+              const value = values[field.name]?.trim() ?? '';
+              let message = '';
+              if (field.required && !value) message = 'Trường này là bắt buộc.';
+              else if (field.max && value.length > field.max)
+                message = `Tối đa ${field.max} ký tự.`;
+              else if (
+                value &&
+                field.name === 'slug' &&
+                !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value.toLowerCase())
+              )
+                message = 'Slug dùng chữ thường, số và dấu gạch nối đơn.';
+              else if (
+                value &&
+                field.kind === 'id' &&
+                !/^[A-Za-z0-9_-]{1,30}$/.test(value)
+              )
+                message = 'ID không hợp lệ (tối đa 30 ký tự).';
+              else if (value && field.kind === 'url' && !safeMediaUrl(value))
+                message =
+                  'Dùng HTTPS không có thông tin đăng nhập, query hoặc fragment.';
+              else if (
+                !value &&
+                field.kind === 'url' &&
+                typeof initial[field.name] === 'string' &&
+                initial[field.name]
+              )
+                message =
+                  'API yêu cầu URL HTTPS hợp lệ khi thay đổi URL đã có.';
+              else if (
+                field.kind === 'order' &&
+                value &&
+                (!/^\d+$/.test(value) || Number(value) > 100000)
+              )
+                message = 'Nhập số nguyên từ 0 đến 100000.';
+              if (message)
+                issues.push({
+                  field: field.name,
+                  codes: ['invalid'],
+                  messages: [message],
+                });
+              else if (field.nullable) input[field.name] = value || null;
+              else if (field.kind === 'order') {
+                if (value) input[field.name] = Number(value);
+              } else if (
+                value ||
+                (typeof initial[field.name] === 'string' && initial[field.name])
+              )
+                input[field.name] = value;
+            }
+            if (issues.length) {
+              setError(
+                new ApiClientError(
+                  400,
+                  'VALIDATION_ERROR',
+                  'Invalid fields',
+                  issues,
+                ),
+              );
+              return;
+            }
+            setBusy(true);
+            setError(null);
+            setSaved(false);
+            try {
+              await onSave(input);
+              setDirty(false);
+              setSaved(true);
+            } catch (e) {
+              setError(e);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <h2 className="text-xl font-semibold">{title}</h2>
+          <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+            {fields.map((field) => {
+              const errorDetails =
+                error instanceof ApiClientError
+                  ? error.details.filter((item) => item.field === field.name)
+                  : [];
+              const props = {
+                id: `${prefix}-${field.name}`,
+                name: field.name,
+                value: values[field.name] ?? '',
+                disabled: disabled || busy,
+                required: field.required,
+                'aria-invalid': errorDetails.length
+                  ? (true as const)
+                  : undefined,
+                'aria-describedby': errorDetails.length
+                  ? `${prefix}-${field.name}-error`
+                  : undefined,
+                className: inputClass,
+                onChange: (
+                  event: React.ChangeEvent<
+                    HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+                  >,
+                ) => {
+                  setValues({ ...values, [field.name]: event.target.value });
+                  setDirty(true);
+                  setSaved(false);
+                },
+              };
+              return (
+                <div key={field.name} className="min-w-0 space-y-2">
+                  <Label className="block font-medium" htmlFor={props.id}>
+                    {field.label}
+                    {field.required ? ' *' : ''}
+                  </Label>
+                  {field.kind === 'level' || field.kind === 'type' ? (
+                    <NativeSelect {...props}>
+                      <option value="">Chọn…</option>
+                      {(field.kind === 'level'
+                        ? CEFR_CODES
+                        : ['IMAGE', 'AUDIO']
+                      ).map((value) => (
+                        <option key={value}>{value}</option>
+                      ))}
+                    </NativeSelect>
+                  ) : field.kind === 'textarea' ? (
+                    <Textarea {...props} maxLength={field.max} rows={3} />
+                  ) : (
+                    <Input
+                      {...props}
+                      type={field.kind === 'order' ? 'number' : 'text'}
+                      min={field.kind === 'order' ? 0 : undefined}
+                      max={field.kind === 'order' ? 100000 : undefined}
+                      maxLength={field.max}
+                    />
+                  )}
+                  {errorDetails.length > 0 && (
+                    <p id={`${props.id}-error`} className="text-sm text-error">
+                      {errorDetails.flatMap((item) => item.messages).join(' ')}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          <AdminError error={error} />
+          {saved && (
+            <p role="status" className="text-success">
+              Máy chủ đã xác nhận lưu.
+            </p>
+          )}
+          <Button className={primaryButton} disabled={disabled || busy}>
+            <Save aria-hidden />
+            {busy ? 'Đang lưu…' : submitLabel}
+          </Button>
+          {dirty && (
+            <span className="ml-3 text-sm text-text-muted">
+              Có thay đổi chưa lưu
+            </span>
+          )}
+        </form>
+      </Card>
+      <Dialog
+        open={leaveHref !== null}
+        onOpenChange={(open) => {
+          if (!open) setLeaveHref(null);
+        }}
+      >
+        <DialogContent
+          showCloseButton={false}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            leaveTrigger.current?.focus();
+          }}
+        >
+          <DialogTitle>Có thay đổi chưa lưu</DialogTitle>
+          <DialogDescription>
+            Rời trang sẽ bỏ các thay đổi chưa lưu. Bạn muốn tiếp tục biên tập
+            hay rời trang?
+          </DialogDescription>
+          <div className="flex flex-wrap gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setLeaveHref(null)}
+            >
+              Tiếp tục biên tập
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => {
+                if (!leaveHref) return;
+                const next = new URL(leaveHref);
+                setDirty(false);
+                setLeaveHref(null);
+                if (next.origin === window.location.origin)
+                  router.push(next.pathname + next.search + next.hash);
+                else window.location.assign(next.href);
+              }}
+            >
+              Rời trang và bỏ thay đổi
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
