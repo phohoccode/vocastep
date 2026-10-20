@@ -17,6 +17,7 @@ import {
   LogOut,
   Menu,
   ShieldCheck,
+  UploadCloud,
   UserRound,
   Users,
 } from 'lucide-react';
@@ -80,6 +81,11 @@ export function AppNavigation({
                 href: '/admin/content/media',
                 label: 'Media & duyệt',
                 icon: Image,
+              },
+              {
+                href: '/admin/content/bulk-import',
+                label: 'Nhập hàng loạt',
+                icon: UploadCloud,
               },
             ]
           : []),

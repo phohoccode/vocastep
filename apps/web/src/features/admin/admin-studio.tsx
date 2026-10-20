@@ -17,7 +17,9 @@ import {
   ArrowLeft,
   CheckCircle2,
   CircleAlert,
+  UploadCloud,
 } from 'lucide-react';
+import { BulkImportStudio } from './bulk-import/bulk-import-studio';
 import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/components/auth-provider';
 import {
@@ -92,6 +94,8 @@ export function AdminStudio({ path }: { path: string[] }) {
   if (path.length === 2 && path[0] === 'entries')
     return <EntryEditor id={path[1]} />;
   if (path.length === 1 && path[0] === 'media') return <MediaStudio />;
+  if (path.length === 1 && path[0] === 'bulk-import')
+    return <BulkImportStudio />;
   return (
     <div className="space-y-5 py-8 text-center">
       <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
@@ -131,13 +135,22 @@ function Topics() {
           </p>
         </PageHeading>
 
-        <Link
-          className={`${primaryButton} gap-2 shadow-xs`}
-          href="/admin/content/topics/new"
-        >
-          <FolderPlus aria-hidden className="size-4" />
-          <span>Tạo chủ đề</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link
+            className={`${secondaryButton} gap-2 shadow-xs`}
+            href="/admin/content/bulk-import"
+          >
+            <UploadCloud aria-hidden className="size-4 text-primary" />
+            <span>Nhập hàng loạt (Prototype)</span>
+          </Link>
+          <Link
+            className={`${primaryButton} gap-2 shadow-xs`}
+            href="/admin/content/topics/new"
+          >
+            <FolderPlus aria-hidden className="size-4" />
+            <span>Tạo chủ đề</span>
+          </Link>
+        </div>
       </div>
 
       {/* Filter Toolbar */}
