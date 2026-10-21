@@ -706,6 +706,7 @@ export async function mockAdmin(page: Page) {
               reason: 'PROVIDER_NOT_APPROVED',
             },
             { id: 'OXFORD', approved: false, reason: 'PROVIDER_NOT_APPROVED' },
+            { id: 'CAMBRIDGE', approved: false, reason: 'PROVIDER_NOT_APPROVED' },
           ],
         });
       }

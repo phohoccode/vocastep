@@ -1,5 +1,7 @@
 # Stage 4 — Backend API contract
 
+Update04C-A: HTTP providers, ENV validation, lookup-only và manual authoring được mở rộng tại [live provider contract](./STAGE4_LIVE_PROVIDER_API_CONTRACT.md). Các nhận định04A bên dưới về external providers disabled/shape capabilities chỉ là baseline; dùng contract04C-A cho integration hiện tại. Production vẫn OFF, không provider thật được gọi trong lượt04C-A.
+
 Ngày 2026-10-21. Preflight tại `main`, HEAD `82f93b3`; chỉ có thay đổi chưa commit của frontend ở `bulk-import-studio.tsx` (giữ nguyên). Không chờ/tạo/chạy lại 03E theo chỉ đạo mới. Các báo cáo 03C/03D chỉ là lịch sử, không suy ra release GO.
 
 ## Mapping đã xác minh trước khi code

@@ -1,16 +1,18 @@
 'use client';
 
+import React from 'react';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { NativeSelect } from '@/components/ui/native-select';
-import { AlertTriangle, Info } from 'lucide-react';
+import { AlertTriangle, Info, Globe2, ShieldAlert, ShieldCheck } from 'lucide-react';
 import type { AdminEntry, AdminSense } from '@/lib/admin-types';
-import type {
-  EnrichmentCandidate,
-  EnrichmentFieldSelection,
-  EnrichmentFieldValues,
+import {
+  sanitizeHtmlToPlainText,
+  type EnrichmentCandidate,
+  type EnrichmentFieldSelection,
+  type EnrichmentFieldValues,
 } from '@/lib/admin-enrichment-contracts';
 import { CEFR_CODES } from '@/lib/types';
 import { inputClass } from '@/components/ui';
@@ -58,8 +60,8 @@ export function EnrichmentComparisonView({
   return (
     <div className="space-y-6">
       {/* Provenance and License summary header */}
-      <Card className="rounded-xl border border-border/80 bg-surface/90 p-4 space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40 pb-2">
+      <Card className="rounded-xl border border-border/80 bg-surface/90 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40 pb-2.5">
           <div className="flex items-center gap-2">
             <span className="text-xs font-bold uppercase tracking-wider text-text-muted">
               Nguồn đề xuất:
@@ -67,6 +69,23 @@ export function EnrichmentComparisonView({
             <span className="text-xs font-semibold text-foreground">
               {provenance.providerName}
             </span>
+            <Badge
+              variant="outline"
+              className={`font-mono text-[10px] px-1.5 py-0 font-bold uppercase tracking-wider ${
+                candidate.isLive
+                  ? 'border-sky-400 text-sky-700 bg-sky-50 dark:bg-sky-950/30 dark:text-sky-300'
+                  : 'border-amber-400 text-amber-700 bg-amber-50 dark:bg-amber-950/30 dark:text-amber-300'
+              }`}
+            >
+              {candidate.isLive ? (
+                <span className="inline-flex items-center gap-1">
+                  <Globe2 className="size-2.5" aria-hidden />
+                  LIVE HTTP
+                </span>
+              ) : (
+                'MÔ PHỎNG NỘI BỘ'
+              )}
+            </Badge>
             {provenance.datasetVersion && (
               <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-text-muted">
                 {provenance.datasetVersion}
@@ -78,13 +97,21 @@ export function EnrichmentComparisonView({
             variant={isApproved ? 'default' : 'destructive'}
             className={
               isApproved
-                ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-400 border-emerald-300 font-semibold text-xs'
-                : 'font-semibold text-xs'
+                ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-400 border-emerald-300 font-semibold text-xs inline-flex items-center gap-1'
+                : 'font-semibold text-xs inline-flex items-center gap-1'
             }
           >
-            {isApproved
-              ? 'Giấy phép hợp lệ (Cho phép áp dụng)'
-              : 'Chặn áp dụng do bản quyền'}
+            {isApproved ? (
+              <>
+                <ShieldCheck className="size-3.5" aria-hidden />
+                <span>Giấy phép hợp lệ (Cho phép áp dụng)</span>
+              </>
+            ) : (
+              <>
+                <ShieldAlert className="size-3.5" aria-hidden />
+                <span>Chặn áp dụng do bản quyền (Chỉ tham khảo)</span>
+              </>
+            )}
           </Badge>
         </div>
 
@@ -101,7 +128,7 @@ export function EnrichmentComparisonView({
 
         {provenance.licenseNotice && (
           <p
-            className={`text-xs p-2 rounded-lg border leading-relaxed ${
+            className={`text-xs p-2.5 rounded-lg border leading-relaxed ${
               isApproved
                 ? 'bg-emerald-50/50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/20 dark:text-emerald-300'
                 : 'bg-destructive/10 border-destructive/30 text-destructive font-medium'
@@ -109,6 +136,23 @@ export function EnrichmentComparisonView({
           >
             {provenance.licenseNotice}
           </p>
+        )}
+
+        {!isApproved && (
+          <div className="rounded-lg border border-amber-300 bg-amber-500/10 p-2.5 text-xs text-amber-800 dark:text-amber-300 leading-relaxed space-y-1">
+            <p className="font-semibold flex items-center gap-1">
+              <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
+              <span>Chính sách kiểm soát nguồn dữ liệu chưa cấp phép:</span>
+            </p>
+            <p>
+              Văn bản gốc từ nhà cung cấp này không được lưu vào cơ sở dữ liệu VocaStep.
+              Admin có thể dùng nội dung này làm tài liệu tham khảo và tự biên soạn độc lập.
+              Nội dung do Admin tự soạn sẽ có xuất xứ được ghi nhận là{' '}
+              <code className="font-mono font-bold bg-amber-100 dark:bg-amber-900/50 px-1 py-0.5 rounded text-[11px]">
+                admin_authored
+              </code>.
+            </p>
+          </div>
         )}
       </Card>
 
@@ -119,7 +163,7 @@ export function EnrichmentComparisonView({
             So sánh dữ liệu & Chọn trường áp dụng
           </h3>
           <span className="text-xs text-text-muted">
-            Tick vào các trường bạn muốn ghi đè vào bản nháp
+            Tick chọn các trường bạn muốn ghi đè vào bản nháp
           </span>
         </div>
 
@@ -151,6 +195,11 @@ export function EnrichmentComparisonView({
           currentValue={entry.ipa}
           proposedValue={candidate.ipa}
           isOverwriting={checkOverwrite(entry.ipa, editedValues.ipa)}
+          missingNotice={
+            !candidate.ipa
+              ? 'Nguồn từ điển không cung cấp phiên âm IPA cho mục từ này.'
+              : undefined
+          }
         >
           <Input
             value={editedValues.ipa ?? ''}
@@ -190,7 +239,7 @@ export function EnrichmentComparisonView({
           isSelected={Boolean(selectedFields.definitionEn)}
           onToggle={() => onToggleField('definitionEn')}
           currentValue={sense?.definitionEn}
-          proposedValue={candidate.definitionEn}
+          proposedValue={sanitizeHtmlToPlainText(candidate.definitionEn)}
           isOverwriting={checkOverwrite(
             sense?.definitionEn,
             editedValues.definitionEn,
@@ -220,7 +269,7 @@ export function EnrichmentComparisonView({
           )}
           missingNotice={
             !candidate.meaningVi
-              ? 'Nguồn từ điển tiếng Anh không cung cấp bản dịch tiếng Việt. Giá trị hiện tại sẽ được giữ nguyên nếu bỏ chọn.'
+              ? 'Nguồn upstream không cung cấp bản dịch tiếng Việt. Admin có thể tự soạn hoặc bỏ chọn để giữ nguyên nghĩa hiện tại.'
               : undefined
           }
         >
@@ -228,7 +277,7 @@ export function EnrichmentComparisonView({
             value={editedValues.meaningVi ?? ''}
             onChange={(e) => onChangeValue('meaningVi', e.target.value)}
             className={inputClass}
-            placeholder="Giải nghĩa tiếng Việt..."
+            placeholder="Giải nghĩa tiếng Việt (Admin authored)..."
             maxLength={255}
           />
         </ComparisonFieldRow>
@@ -240,7 +289,7 @@ export function EnrichmentComparisonView({
           isSelected={Boolean(selectedFields.exampleSentence)}
           onToggle={() => onToggleField('exampleSentence')}
           currentValue={sense?.exampleSentence}
-          proposedValue={candidate.exampleSentence}
+          proposedValue={sanitizeHtmlToPlainText(candidate.exampleSentence)}
           isOverwriting={checkOverwrite(
             sense?.exampleSentence,
             editedValues.exampleSentence,
@@ -281,7 +330,7 @@ export function EnrichmentComparisonView({
             }
             className={inputClass}
             rows={2}
-            placeholder="Bản dịch tiếng Việt của câu ví dụ..."
+            placeholder="Bản dịch tiếng Việt của câu ví dụ (Admin authored)..."
             maxLength={500}
           />
         </ComparisonFieldRow>
@@ -293,7 +342,11 @@ export function EnrichmentComparisonView({
           isSelected={Boolean(selectedFields.cefrLevel)}
           onToggle={() => onToggleField('cefrLevel')}
           currentValue={sense?.cefrLevel}
-          proposedValue={cefrSuggestion.level}
+          proposedValue={
+            cefrSuggestion.level !== 'UNKNOWN'
+              ? cefrSuggestion.level
+              : 'Chưa có từ nguồn upstream'
+          }
           isOverwriting={checkOverwrite(
             sense?.cefrLevel,
             editedValues.cefrLevel,
@@ -301,6 +354,11 @@ export function EnrichmentComparisonView({
           heuristicNotice={
             cefrSuggestion.evidenceType === 'HEURISTIC_UNVERIFIED'
               ? 'Gợi ý CEFR này dựa trên heuristic unverified, không phải dữ liệu khảo thí chuẩn. Hãy cân nhắc kỹ trước khi áp dụng.'
+              : undefined
+          }
+          missingNotice={
+            cefrSuggestion.level === 'UNKNOWN'
+              ? 'Nguồn upstream không cung cấp cấp độ CEFR. Bạn có thể tự đánh giá và chọn cấp độ phù hợp.'
               : undefined
           }
         >
@@ -349,7 +407,6 @@ interface ComparisonFieldRowProps {
 
 function ComparisonFieldRow({
   label,
-  field,
   isSelected,
   onToggle,
   currentValue,
@@ -359,23 +416,16 @@ function ComparisonFieldRow({
   children,
 }: ComparisonFieldRowProps) {
   return (
-    <Card
-      data-field={field}
-      className={`p-4 rounded-xl border transition-colors ${
-        isSelected
-          ? 'border-primary/50 bg-surface shadow-xs'
-          : 'border-border/60 bg-muted/20 opacity-80'
-      }`}
-    >
+    <Card className="rounded-xl border border-border/70 bg-surface p-3.5 transition-all focus-within:border-primary/40 focus-within:ring-1 focus-within:ring-primary/20">
       <div className="space-y-3">
-        {/* Header with Checkbox and Status */}
+        {/* Row Header */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40 pb-2">
-          <label className="flex items-center gap-2.5 cursor-pointer text-sm font-bold text-foreground">
+          <label className="flex items-center gap-2.5 text-xs font-bold text-foreground cursor-pointer">
             <input
               type="checkbox"
               checked={isSelected}
               onChange={onToggle}
-              className="size-4 rounded border-border text-primary focus:ring-primary/30"
+              className="size-4 rounded border-border text-primary focus:ring-primary focus:ring-offset-0 cursor-pointer"
             />
             <span>{label}</span>
           </label>

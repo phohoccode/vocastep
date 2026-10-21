@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
 import { NativeSelect } from '@/components/ui/native-select';
 import {
   Search,
@@ -25,16 +26,26 @@ import {
   Target,
   Layers,
   X,
+  Server,
+  KeyRound,
+  Globe2,
+  FolderTree,
 } from 'lucide-react';
 import { useAuth } from '@/components/auth-provider';
-import type { AdminEntry } from '@/lib/admin-types';
+import { adminApi } from '@/lib/admin-api';
+import type { AdminEntry, AdminTopic } from '@/lib/admin-types';
 import type { CefrCode } from '@/lib/types';
-import { adminEnrichmentApi } from '@/lib/admin-enrichment-api';
+import {
+  adminEnrichmentApi,
+  getProviderErrorGuidance,
+  type ProviderErrorGuidance,
+} from '@/lib/admin-enrichment-api';
 import type {
   EnrichmentCandidate,
   EnrichmentFieldSelection,
   EnrichmentFieldValues,
   EnrichmentLookupResult,
+  EnrichmentCapabilities,
 } from '@/lib/admin-enrichment-contracts';
 import { ApiClientError } from '@/lib/api-client';
 import {
@@ -49,6 +60,7 @@ import {
   EnrichmentOverwriteDialog,
   type OverwriteFieldSummary,
 } from './enrichment-overwrite-dialog';
+import { ProviderStatusPanel } from './provider-status-panel';
 
 export type EnrichmentLifecycleState =
   | 'IDLE'
@@ -67,6 +79,7 @@ interface EnrichmentModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   entry: AdminEntry;
+  topicId?: string;
   initialSenseId?: string;
   onSuccess?: () => void;
 }
@@ -75,6 +88,7 @@ export function EnrichmentModal({
   open,
   onOpenChange,
   entry,
+  topicId,
   initialSenseId,
   onSuccess,
 }: EnrichmentModalProps) {
@@ -83,6 +97,7 @@ export function EnrichmentModal({
       {open && (
         <EnrichmentDialogContent
           entry={entry}
+          topicId={topicId}
           initialSenseId={initialSenseId}
           onClose={() => onOpenChange(false)}
           onSuccess={onSuccess}
@@ -94,6 +109,7 @@ export function EnrichmentModal({
 
 interface EnrichmentDialogContentProps {
   entry: AdminEntry;
+  topicId?: string;
   initialSenseId?: string;
   onClose: () => void;
   onSuccess?: () => void;
@@ -101,6 +117,7 @@ interface EnrichmentDialogContentProps {
 
 function EnrichmentDialogContent({
   entry,
+  topicId,
   initialSenseId,
   onClose,
   onSuccess,
@@ -113,6 +130,13 @@ function EnrichmentDialogContent({
     initialSenseId ?? entry.senses?.[0]?.id,
   );
 
+  // Target topic selection & resolution
+  const [selectedTopicId, setSelectedTopicId] = useState<string | undefined>(
+    topicId,
+  );
+  const [topics, setTopics] = useState<AdminTopic[]>([]);
+  const [isTopicsLoading, setIsTopicsLoading] = useState(true);
+
   const activeSense = useMemo(() => {
     return entry.senses?.find((s) => s.id === selectedSenseId);
   }, [entry.senses, selectedSenseId]);
@@ -120,6 +144,12 @@ function EnrichmentDialogContent({
   // Search query & provider filter
   const [query, setQuery] = useState(entry.headword);
   const [providerFilter, setProviderFilter] = useState('');
+
+  // Provider capabilities & governance status
+  const [capabilities, setCapabilities] =
+    useState<EnrichmentCapabilities | null>(null);
+  const [isCapabilitiesLoading, setIsCapabilitiesLoading] = useState(false);
+  const [showProviderPanel, setShowProviderPanel] = useState(false);
 
   // Lifecycle states
   const [lifecycle, setLifecycle] = useState<EnrichmentLifecycleState>('IDLE');
@@ -129,6 +159,8 @@ function EnrichmentDialogContent({
     null,
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorGuidance, setErrorGuidance] =
+    useState<ProviderErrorGuidance | null>(null);
 
   // Field selection and customized values
   const [selectedFields, setSelectedFields] =
@@ -149,6 +181,98 @@ function EnrichmentDialogContent({
   const [overwriteOpen, setOverwriteOpen] = useState(false);
   const [overwrites, setOverwrites] = useState<OverwriteFieldSummary[]>([]);
 
+  // Fetch capabilities on mount and manual refresh
+  const fetchCapabilities = useCallback(async () => {
+    setIsCapabilitiesLoading(true);
+    try {
+      const caps = await session.authenticated((token) =>
+        adminEnrichmentApi.capabilities(token),
+      );
+      setCapabilities(caps);
+    } catch {
+      // Safe offline fallback is handled inside adminEnrichmentApi.capabilities
+    } finally {
+      setIsCapabilitiesLoading(false);
+    }
+  }, [session]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void session
+      .authenticated((token) => adminEnrichmentApi.capabilities(token))
+      .then((caps) => {
+        if (!cancelled) {
+          setCapabilities(caps);
+        }
+      })
+      .catch(() => {
+        // Handled gracefully
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [session]);
+
+  // Fetch editorial topics to provide real topic context for dictionary enrichment
+  useEffect(() => {
+    let cancelled = false;
+    void session
+      .authenticated((token) => adminApi.topics(token, { limit: 100 }))
+      .then((res) => {
+        if (!cancelled) {
+          setTopics(res.data);
+          setSelectedTopicId((current) => {
+            if (current) return current;
+            if (topicId) return topicId;
+            if (res.data.length === 1) return res.data[0].id;
+            if (activeSense?.cefrLevel) {
+              const match = res.data.find(
+                (t) => t.cefrLevel === activeSense.cefrLevel,
+              );
+              if (match) return match.id;
+            }
+            return res.data[0]?.id;
+          });
+        }
+      })
+      .catch(() => {
+        // Handled gracefully, user can still see fallback
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsTopicsLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [session, topicId, activeSense?.cefrLevel]);
+
+  // Selected topic object
+  const selectedTopic = useMemo(() => {
+    return topics.find((t) => t.id === selectedTopicId) ?? null;
+  }, [topics, selectedTopicId]);
+
+  // Target sense change handler (resets stale results)
+  const handleSenseChange = useCallback((newSenseId: string) => {
+    setSelectedSenseId(newSenseId);
+    setLookupResult(null);
+    setSelectedCandidateId(null);
+    setErrorMessage(null);
+    setErrorGuidance(null);
+    setLifecycle('IDLE');
+  }, []);
+
+  // Target topic change handler (resets stale results)
+  const handleTopicChange = useCallback((newTopicId: string) => {
+    setSelectedTopicId(newTopicId || undefined);
+    setLookupResult(null);
+    setSelectedCandidateId(null);
+    setErrorMessage(null);
+    setErrorGuidance(null);
+    setLifecycle('IDLE');
+  }, []);
+
   // Selected candidate object
   const selectedCandidate = useMemo(() => {
     return (
@@ -157,6 +281,14 @@ function EnrichmentDialogContent({
       ) ?? null
     );
   }, [lookupResult, selectedCandidateId]);
+
+  // Selected provider capability
+  const selectedProviderCap = useMemo(() => {
+    if (!providerFilter) return null;
+    return (
+      capabilities?.providers.find((p) => p.id === providerFilter) ?? null
+    );
+  }, [capabilities, providerFilter]);
 
   // Synchronize candidate selection into editedValues
   const applyCandidateToForm = useCallback(
@@ -200,19 +332,50 @@ function EnrichmentDialogContent({
       ) {
         targetQuery.preventDefault();
       }
-      const raw = typeof targetQuery === 'string' ? targetQuery : query;
-      const trimmed = raw.trim();
-      if (!trimmed) return;
+
+      // 1. Target Topic Context validation: Cannot look up without valid target topic
+      if (!selectedTopicId) {
+        const guidance = getProviderErrorGuidance(
+          'MISSING_TOPIC_CONTEXT',
+          providerFilter || 'SYNTHETIC',
+        );
+        setErrorGuidance(guidance);
+        setLifecycle('POLICY_BLOCKED');
+        setErrorMessage(guidance.message);
+        return;
+      }
+
+      // 2. Target Sense validation
+      if (!selectedSenseId) {
+        setErrorMessage('Vui lòng chọn nghĩa mục tiêu trước khi tra cứu.');
+        setLifecycle('ERROR');
+        return;
+      }
+
+      // 3. If selected provider is explicitly blocked from lookup, prevent sending request
+      if (selectedProviderCap && !selectedProviderCap.lookupAllowed) {
+        const guidance = getProviderErrorGuidance(
+          selectedProviderCap.reasonCode,
+          selectedProviderCap.id,
+          selectedProviderCap.reasonText,
+        );
+        setErrorGuidance(guidance);
+        setLifecycle('POLICY_BLOCKED');
+        setErrorMessage(guidance.message);
+        return;
+      }
 
       setLifecycle('FETCHING');
       setErrorMessage(null);
+      setErrorGuidance(null);
       setLookupResult(null);
       setSelectedCandidateId(null);
 
       try {
         const result = await session.authenticated((token) =>
           adminEnrichmentApi.lookup(token, {
-            headword: trimmed,
+            headword: entry.headword,
+            topicId: selectedTopicId,
             entryId: entry.id,
             senseId: selectedSenseId,
             provider: providerFilter || undefined,
@@ -228,40 +391,67 @@ function EnrichmentDialogContent({
           // Automatically select first candidate
           applyCandidateToForm(result.candidates[0]);
         }
-      } catch (err) {
-        if (err instanceof ApiClientError) {
-          if (err.status === 429) {
-            setLifecycle('RATE_LIMIT');
-            setErrorMessage(
-              '429 — Vượt quá tần suất tra cứu từ điển. Vui lòng thử lại sau giây lát.',
-            );
-          } else if (err.status === 408 || err.status === 504) {
-            setLifecycle('TIMEOUT');
-            setErrorMessage('Hết thời gian chờ phản hồi từ nguồn từ điển.');
-          } else if (
-            err.code === 'PROVIDER_NOT_APPROVED' ||
-            err.status === 403
-          ) {
-            setLifecycle('POLICY_BLOCKED');
-            setErrorMessage(
-              'Nguồn dữ liệu bị chặn theo chính sách kiểm soát bản quyền.',
-            );
-          } else {
-            setLifecycle('ERROR');
-            setErrorMessage(err.message || 'Lỗi tra cứu từ điển.');
-          }
+      } catch (err: unknown) {
+        const errObj =
+          err && typeof err === 'object'
+            ? (err as Record<string, unknown>)
+            : null;
+        const errCode =
+          typeof errObj?.code === 'string' ? errObj.code : undefined;
+        const status =
+          err instanceof ApiClientError ? err.status : undefined;
+        const rawMsg =
+          err instanceof Error
+            ? err.message
+            : typeof errObj?.message === 'string'
+              ? errObj.message
+              : undefined;
+
+        const effectiveCode =
+          errCode || (status ? String(status) : undefined);
+        const guidance = getProviderErrorGuidance(
+          effectiveCode,
+          providerFilter || 'SYNTHETIC',
+          rawMsg,
+        );
+        setErrorGuidance(guidance);
+
+        if (status === 429 || errCode === 'RATE_LIMITED') {
+          setLifecycle('RATE_LIMIT');
+          setErrorMessage(guidance.message);
+        } else if (
+          status === 408 ||
+          status === 504 ||
+          errCode === 'UPSTREAM_UNAVAILABLE'
+        ) {
+          setLifecycle('TIMEOUT');
+          setErrorMessage(guidance.message);
+        } else if (
+          status === 403 ||
+          errCode === 'PROVIDER_NOT_APPROVED' ||
+          errCode === 'LICENSE_NOT_APPROVED' ||
+          errCode === 'MISSING_CREDENTIALS' ||
+          errCode === 'LIVE_LOOKUP_DISABLED' ||
+          errCode === 'FEATURE_DISABLED'
+        ) {
+          setLifecycle('POLICY_BLOCKED');
+          setErrorMessage(guidance.message);
+        } else if (errCode === 'NO_MATCH') {
+          setLifecycle('NO_MATCH');
         } else {
           setLifecycle('ERROR');
-          setErrorMessage('Không thể kết nối tới dịch vụ tra cứu.');
+          setErrorMessage(guidance.message);
         }
       }
     },
     [
-      query,
-      session,
+      entry.headword,
       entry.id,
+      session,
+      selectedTopicId,
       selectedSenseId,
       providerFilter,
+      selectedProviderCap,
       applyCandidateToForm,
     ],
   );
@@ -289,14 +479,29 @@ function EnrichmentDialogContent({
   const isPublished =
     entry.status === 'PUBLISHED' || activeSense?.status === 'PUBLISHED';
 
-  // License approval check
-  const isCandidateApproved =
-    selectedCandidate?.provenance.licenseStatus === 'APPROVED' ||
-    selectedCandidate?.provenance.licenseStatus === 'APPROVED_TEST_ONLY';
+  // License approval check (Checks both candidate license and provider capability applyAllowed)
+  const isCandidateApproved = useMemo(() => {
+    if (!selectedCandidate) return false;
+    const isApprovedLicense =
+      selectedCandidate.provenance.licenseStatus === 'APPROVED' ||
+      selectedCandidate.provenance.licenseStatus === 'APPROVED_TEST_ONLY';
+
+    // If candidate came from live provider, verify applyAllowed flag
+    if (selectedCandidate.isLive) {
+      const pCap = capabilities?.providers.find(
+        (p) => p.id === selectedCandidate.provenance.provider,
+      );
+      if (pCap && !pCap.applyAllowed) {
+        return false;
+      }
+    }
+
+    return isApprovedLicense;
+  }, [selectedCandidate, capabilities]);
 
   // Perform apply execution
   const executeApply = async () => {
-    if (!selectedCandidate) return;
+    if (!selectedCandidate || !isCandidateApproved) return;
 
     setLifecycle('APPLYING');
     setErrorMessage(null);
@@ -305,6 +510,7 @@ function EnrichmentDialogContent({
       await session.authenticated((token) =>
         adminEnrichmentApi.apply(token, {
           entryId: entry.id,
+          topicId: selectedTopicId,
           senseId: selectedSenseId,
           candidateId: selectedCandidate.candidateId,
           provider: selectedCandidate.provenance.provider,
@@ -339,7 +545,7 @@ function EnrichmentDialogContent({
 
   // Click handler for Apply button
   const handleApplyClick = () => {
-    if (!selectedCandidate) return;
+    if (!selectedCandidate || !isCandidateApproved) return;
 
     // Build overwrite list for existing non-empty fields
     const overwriteList: OverwriteFieldSummary[] = [];
@@ -508,35 +714,74 @@ function EnrichmentDialogContent({
                   <span>Làm giàu từ điển & Đề xuất CEFR</span>
                 </DialogTitle>
                 <DialogDescription className="text-xs text-text-muted mt-0.5 leading-relaxed">
-                  Tra cứu candidate từ các nguồn từ điển, so sánh từng nghĩa,
-                  kiểm tra bản quyền và cập nhật vào bản nháp.
+                  Tra cứu candidate từ các nguồn từ điển thật & nội bộ, so sánh
+                  từng nghĩa, kiểm soát bản quyền và cập nhật vào bản nháp.
                 </DialogDescription>
               </div>
             </div>
 
-            {/* Target Entry Chip */}
-            <div className="hidden sm:flex items-center gap-2 rounded-xl bg-muted/60 border border-border/60 px-3 py-1.5 text-xs">
-              <span className="font-semibold text-text-muted">Từ vựng:</span>
-              <span className="font-bold text-foreground font-mono">
-                {entry.headword}
-              </span>
-              {entry.ipa && (
-                <span className="text-text-muted font-mono text-[11px]">
-                  {entry.ipa}
+            {/* Header Right Actions */}
+            <div className="flex items-center gap-2">
+              {/* Target Entry Chip */}
+              <div className="hidden sm:flex items-center gap-2 rounded-xl bg-muted/60 border border-border/60 px-3 py-1.5 text-xs">
+                <span className="font-semibold text-text-muted">Từ vựng:</span>
+                <span className="font-bold text-foreground font-mono">
+                  {entry.headword}
                 </span>
-              )}
-              <span className="text-border">|</span>
-              <span className="text-[11px] font-mono text-text-muted">
-                ID: {entry.id}
-              </span>
+                {entry.ipa && (
+                  <span className="text-text-muted font-mono text-[11px]">
+                    {entry.ipa}
+                  </span>
+                )}
+                <span className="text-border">|</span>
+                <span className="text-[11px] font-mono text-text-muted">
+                  ID: {entry.id}
+                </span>
+              </div>
+
+              {/* Provider Governance Toggle Button */}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setShowProviderPanel((prev) => !prev)}
+                className={`h-8 gap-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${
+                  showProviderPanel
+                    ? 'border-primary bg-primary/10 text-primary'
+                    : 'border-border/80 hover:bg-muted text-text-muted hover:text-foreground'
+                }`}
+                title="Quản lý cấu hình & giấy phép nguồn từ điển"
+              >
+                <Server className="size-3.5" aria-hidden />
+                <span>Nguồn từ điển</span>
+                {capabilities && (
+                  <span className="rounded-full bg-primary/20 text-primary text-[10px] px-1.5 py-0.2 font-mono font-bold">
+                    {capabilities.providers.filter((p) => p.lookupAllowed).length}/
+                    {capabilities.providers.length}
+                  </span>
+                )}
+              </Button>
             </div>
           </div>
 
-          {/* Target Sense Bar */}
-          {entry.senses && entry.senses.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/40 border border-border/60 px-3.5 py-2">
+          {/* Collapsible Provider Status Governance Panel */}
+          {showProviderPanel && (
+            <div className="pt-1">
+              <ProviderStatusPanel
+                capabilities={capabilities}
+                isLoading={isCapabilitiesLoading}
+                onRefresh={fetchCapabilities}
+                onClose={() => setShowProviderPanel(false)}
+              />
+            </div>
+          )}
+
+          {/* Target Context Bar (Sense & Topic) */}
+          <div className="flex flex-col gap-2 rounded-xl bg-muted/40 border border-border/60 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              {/* Sense Context */}
               <div className="flex items-center gap-2 text-xs">
-                <span className="flex size-5 items-center justify-center rounded-md bg-primary/10 text-primary">
+                <span className="flex size-5 items-center justify-center rounded-md bg-primary/10 text-primary shrink-0">
                   <Target className="size-3" aria-hidden />
                 </span>
                 <span className="font-bold uppercase tracking-wider text-text-muted text-[11px]">
@@ -559,18 +804,18 @@ function EnrichmentDialogContent({
                 )}
               </div>
 
-              {entry.senses.length > 1 && (
+              {entry.senses && entry.senses.length > 1 && (
                 <div className="flex items-center gap-2">
                   <label
                     htmlFor="sense-switch-select"
-                    className="text-[11px] text-text-muted font-medium"
+                    className="text-[11px] text-text-muted font-medium shrink-0"
                   >
                     Đổi nghĩa đích:
                   </label>
                   <NativeSelect
                     id="sense-switch-select"
                     value={selectedSenseId ?? ''}
-                    onChange={(e) => setSelectedSenseId(e.target.value)}
+                    onChange={(e) => handleSenseChange(e.target.value)}
                     className="h-7 text-xs font-medium rounded-lg border-border/80 bg-surface/90 py-0 pl-2 pr-6 shadow-2xs"
                   >
                     {entry.senses.map((s) => (
@@ -581,6 +826,81 @@ function EnrichmentDialogContent({
                   </NativeSelect>
                 </div>
               )}
+            </div>
+
+            {/* Topic Context Line */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/40 pt-2 text-xs">
+              <div className="flex items-center gap-2">
+                <span className="flex size-5 items-center justify-center rounded-md bg-primary/10 text-primary shrink-0">
+                  <FolderTree className="size-3" aria-hidden />
+                </span>
+                <label
+                  htmlFor="topic-switch-select"
+                  className="font-bold uppercase tracking-wider text-text-muted text-[11px] shrink-0"
+                >
+                  Chủ đề mục tiêu:
+                </label>
+                {selectedTopic ? (
+                  <span className="font-semibold text-foreground">
+                    {selectedTopic.title}{' '}
+                    <span className="text-text-muted font-normal text-[11px]">
+                      ({selectedTopic.slug})
+                    </span>
+                  </span>
+                ) : (
+                  <span className="text-amber-600 dark:text-amber-400 font-medium">
+                    {isTopicsLoading ? 'Đang tải chủ đề…' : 'Chưa chọn chủ đề liên kết'}
+                  </span>
+                )}
+                {selectedTopic?.cefrLevel && (
+                  <span className="rounded-md bg-secondary/20 border border-secondary/30 px-2 py-0.5 font-mono text-[11px] font-bold text-secondary-foreground">
+                    {selectedTopic.cefrLevel}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <label
+                  htmlFor="topic-switch-select"
+                  className="text-[11px] text-text-muted font-medium shrink-0"
+                >
+                  Chọn chủ đề:
+                </label>
+                <NativeSelect
+                  id="topic-switch-select"
+                  value={selectedTopicId ?? ''}
+                  onChange={(e) => handleTopicChange(e.target.value)}
+                  className={`h-7 text-xs font-medium rounded-lg border-border/80 bg-surface/90 py-0 pl-2 pr-6 shadow-2xs ${
+                    !selectedTopicId ? 'border-amber-400 bg-amber-500/10 text-amber-800 dark:text-amber-200' : ''
+                  }`}
+                >
+                  <option value="">
+                    {isTopicsLoading
+                      ? 'Đang nạp danh sách chủ đề…'
+                      : '-- Vui lòng chọn Chủ đề --'}
+                  </option>
+                  {topics.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      [{t.cefrLevel}] {t.title} ({t.slug})
+                    </option>
+                  ))}
+                </NativeSelect>
+              </div>
+            </div>
+          </div>
+
+          {/* Missing Topic Context Blocker Alert */}
+          {!selectedTopicId && !isTopicsLoading && (
+            <div className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300">
+              <AlertTriangle className="size-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" aria-hidden />
+              <div className="space-y-0.5">
+                <p className="font-semibold">
+                  Chưa chọn Chủ đề mục tiêu (Target Topic)
+                </p>
+                <p className="leading-relaxed">
+                  API làm giàu từ điển & đề xuất CEFR yêu cầu ngữ cảnh Chủ đề thực tế để liên kết mục từ và đối chiếu chương trình học. Vui lòng chọn Chủ đề liên kết của từ này từ danh sách trên trước khi tra cứu.
+                </p>
+              </div>
             </div>
           )}
 
@@ -635,7 +955,7 @@ function EnrichmentDialogContent({
             <div className="hidden md:block h-6 w-px bg-border/60" />
 
             {/* Source Provider Selector */}
-            <div className="md:w-60 flex items-center gap-2 px-2 py-1 md:py-0">
+            <div className="md:w-68 flex items-center gap-2 px-2 py-1 md:py-0">
               <BookOpen
                 className="size-4 text-text-muted shrink-0"
                 aria-hidden
@@ -645,24 +965,62 @@ function EnrichmentDialogContent({
                 onChange={(e) => setProviderFilter(e.target.value)}
                 className="h-9 border-0 bg-transparent text-xs font-medium shadow-none focus-visible:ring-0 w-full"
               >
-                <option value="">Tất cả nguồn đã duyệt</option>
-                <option value="SYNTHETIC_OFFLINE">
-                  Synthetic Offline (Nội bộ)
-                </option>
-                <option value="FREE_DICTIONARY">
-                  Free Dictionary (Bản quyền chưa xác minh)
-                </option>
-                <option value="OXFORD_DICTIONARY">
-                  Oxford (Yêu cầu hợp đồng)
-                </option>
+                <option value="">Tất cả nguồn cho phép</option>
+                {capabilities?.providers.map((p) => {
+                  let badge = '';
+                  if (p.id === 'SYNTHETIC') {
+                    badge = '[Mô phỏng - Lưu OK]';
+                  } else if (p.lookupAllowed) {
+                    badge = p.applyAllowed
+                      ? '[Live - Lưu OK]'
+                      : '[Live - Chặn lưu DB]';
+                  } else {
+                    badge = p.configured
+                      ? '[Live - Bị chặn]'
+                      : '[Cần API Key]';
+                  }
+                  return (
+                    <option key={p.id} value={p.id}>
+                      {p.name} {badge}
+                    </option>
+                  );
+                }) ?? (
+                  <>
+                    <option value="SYNTHETIC">
+                      Synthetic Offline [Mô phỏng - Lưu OK]
+                    </option>
+                    <option value="FREE_DICTIONARY">
+                      Free Dictionary API [Live - Chặn lưu DB]
+                    </option>
+                    <option value="OXFORD">
+                      Oxford Dictionaries [Live - Cần Key]
+                    </option>
+                    <option value="CAMBRIDGE">
+                      Cambridge Dictionary [Live - Cần Key]
+                    </option>
+                  </>
+                )}
               </NativeSelect>
             </div>
 
             {/* Submit Button */}
             <Button
               type="submit"
-              disabled={lifecycle === 'FETCHING' || !query.trim()}
-              className="h-10 px-5 gap-2 rounded-xl font-semibold bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm transition-all active:scale-[0.98] shrink-0 cursor-pointer"
+              disabled={
+                lifecycle === 'FETCHING' ||
+                !selectedTopicId ||
+                !selectedSenseId ||
+                !query.trim() ||
+                (selectedProviderCap ? !selectedProviderCap.lookupAllowed : false)
+              }
+              className="h-10 px-5 gap-2 rounded-xl font-semibold bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm transition-all active:scale-[0.98] shrink-0 cursor-pointer disabled:opacity-50"
+              title={
+                !selectedTopicId
+                  ? 'Vui lòng chọn Chủ đề mục tiêu trước khi tra cứu'
+                  : selectedProviderCap && !selectedProviderCap.lookupAllowed
+                    ? 'Nguồn này hiện chưa cho phép tra cứu trực tiếp'
+                    : 'Bắt đầu tra cứu từ điển'
+              }
             >
               {lifecycle === 'FETCHING' ? (
                 <>
@@ -677,6 +1035,52 @@ function EnrichmentDialogContent({
               )}
             </Button>
           </form>
+
+          {/* Provider Specific Alert Notices */}
+          {selectedProviderCap && !selectedProviderCap.lookupAllowed && (
+            <div className="flex items-start gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+              <ShieldAlert className="size-4 shrink-0 mt-0.5" aria-hidden />
+              <div className="space-y-1">
+                <p className="font-bold">
+                  {selectedProviderCap.name}: Tra cứu trực tiếp đang bị vô hiệu
+                  hóa ({selectedProviderCap.reasonCode})
+                </p>
+                <p className="leading-relaxed">
+                  {selectedProviderCap.reasonText ||
+                    'Nguồn từ điển này hiện chưa đủ điều kiện kỹ thuật hoặc pháp lý để gọi API trực tiếp.'}
+                </p>
+                {selectedProviderCap.requiredEnvVarNames &&
+                  selectedProviderCap.requiredEnvVarNames.length > 0 && (
+                    <p className="pt-1 text-[11px] text-text-muted flex items-center gap-1.5 flex-wrap">
+                      <KeyRound className="size-3 shrink-0" aria-hidden />
+                      <span>Cần cấu hình:</span>
+                      {selectedProviderCap.requiredEnvVarNames.map((env) => (
+                        <code
+                          key={env}
+                          className="font-mono text-foreground bg-muted px-1 py-0.2 rounded border border-border/60"
+                        >
+                          {env}
+                        </code>
+                      ))}
+                    </p>
+                  )}
+              </div>
+            </div>
+          )}
+
+          {selectedProviderCap &&
+            selectedProviderCap.lookupAllowed &&
+            !selectedProviderCap.applyAllowed && (
+              <div className="flex items-start gap-2.5 rounded-xl border border-sky-300/40 bg-sky-500/10 p-2.5 text-xs text-sky-800 dark:text-sky-300">
+                <Globe2 className="size-4 shrink-0 mt-0.5" aria-hidden />
+                <p>
+                  <strong>Tra cứu trực tiếp khả dụng:</strong> Dữ liệu từ{' '}
+                  {selectedProviderCap.name} chỉ phục vụ đối chiếu và tham khảo.
+                  Quyền lưu trực tiếp vào cơ sở dữ liệu VocaStep bị khóa do chính
+                  sách bản quyền (Wiktionary / Third-party license).
+                </p>
+              </div>
+            )}
         </div>
 
         {/* Modal Body: Scrollable */}
@@ -693,9 +1097,9 @@ function EnrichmentDialogContent({
                   {query || entry.headword}&rdquo;
                 </h3>
                 <p className="text-xs text-text-muted leading-relaxed">
-                  Nhấn nút &ldquo;Tra cứu bổ sung&rdquo; để tìm các đề xuất định
-                  nghĩa, phiên âm, từ loại và gợi ý cấp độ CEFR từ kho từ điển đã
-                  thẩm định.
+                  Chọn nguồn từ điển phù hợp và nhấn &ldquo;Tra cứu bổ
+                  sung&rdquo; để nhận đề xuất định nghĩa, phiên âm, từ loại và gợi
+                  ý CEFR.
                 </p>
               </div>
 
@@ -716,7 +1120,7 @@ function EnrichmentDialogContent({
                       type="button"
                       onClick={() => {
                         setQuery(item.word);
-                        handleSearch(item.word);
+                        void handleSearch(item.word);
                       }}
                       className="inline-flex items-center gap-1.5 rounded-xl border border-border/70 bg-surface px-3 py-1.5 text-xs font-medium text-foreground hover:border-primary/40 hover:bg-primary/5 hover:text-primary transition-all active:scale-95 shadow-2xs cursor-pointer"
                     >
@@ -737,7 +1141,8 @@ function EnrichmentDialogContent({
                     <span>Bản quyền kiểm định</span>
                   </div>
                   <p className="text-[11px] text-text-muted leading-snug">
-                    Tự động khóa áp dụng đối với nguồn chưa xác minh bản quyền.
+                    Tự động phân biệt quyền tra cứu live và quyền lưu dữ liệu vào
+                    DB.
                   </p>
                 </div>
                 <div className="rounded-xl border border-border/50 bg-surface/80 p-3 space-y-1">
@@ -787,12 +1192,18 @@ function EnrichmentDialogContent({
                 aria-hidden
               />
               <h4 className="text-base font-bold text-destructive">
-                Nguồn dữ liệu bị chặn do chính sách bản quyền
+                {errorGuidance?.title ||
+                  'Nguồn dữ liệu bị chặn do chính sách bản quyền / cấu hình'}
               </h4>
               <p className="text-xs text-text-muted max-w-md mx-auto">
                 {errorMessage ??
                   'Theo tài liệu STAGE4_SOURCE_LICENSE_DECISIONS, nguồn này chưa có giấy phép hợp lệ để trích xuất và hiển thị dữ liệu.'}
               </p>
+              {errorGuidance?.actionHint && (
+                <p className="text-xs text-foreground font-medium max-w-md mx-auto bg-surface/70 p-2.5 rounded-lg border border-border/60">
+                  {errorGuidance.actionHint}
+                </p>
+              )}
             </div>
           )}
 
@@ -803,14 +1214,19 @@ function EnrichmentDialogContent({
                 aria-hidden
               />
               <h4 className="text-base font-bold text-foreground">
-                Quá giới hạn tần suất yêu cầu (429)
+                {errorGuidance?.title || 'Quá giới hạn tần suất yêu cầu (429)'}
               </h4>
               <p className="text-xs text-text-muted max-w-md mx-auto">
                 {errorMessage}
               </p>
+              {errorGuidance?.actionHint && (
+                <p className="text-xs text-foreground font-medium max-w-md mx-auto bg-surface/70 p-2.5 rounded-lg border border-border/60">
+                  {errorGuidance.actionHint}
+                </p>
+              )}
               <Button
                 className={secondaryButton}
-                onClick={() => handleSearch()}
+                onClick={() => void handleSearch()}
               >
                 Thử lại sau 5 giây
               </Button>
@@ -824,14 +1240,19 @@ function EnrichmentDialogContent({
                 aria-hidden
               />
               <h4 className="text-base font-bold text-foreground">
-                Hết thời gian chờ phản hồi
+                {errorGuidance?.title || 'Hết thời gian chờ phản hồi'}
               </h4>
               <p className="text-xs text-text-muted max-w-md mx-auto">
                 {errorMessage}
               </p>
+              {errorGuidance?.actionHint && (
+                <p className="text-xs text-foreground font-medium max-w-md mx-auto bg-surface/70 p-2.5 rounded-lg border border-border/60">
+                  {errorGuidance.actionHint}
+                </p>
+              )}
               <Button
                 className={secondaryButton}
-                onClick={() => handleSearch()}
+                onClick={() => void handleSearch()}
               >
                 Thử lại
               </Button>
@@ -869,14 +1290,19 @@ function EnrichmentDialogContent({
                 aria-hidden
               />
               <h4 className="text-base font-bold text-destructive">
-                Đã xảy ra lỗi
+                {errorGuidance?.title || 'Đã xảy ra lỗi tra cứu'}
               </h4>
               <p className="text-xs text-text-muted max-w-md mx-auto">
                 {errorMessage}
               </p>
+              {errorGuidance?.actionHint && (
+                <p className="text-xs text-foreground font-medium max-w-md mx-auto bg-surface/70 p-2.5 rounded-lg border border-border/60">
+                  {errorGuidance.actionHint}
+                </p>
+              )}
               <Button
                 className={secondaryButton}
-                onClick={() => handleSearch()}
+                onClick={() => void handleSearch()}
               >
                 Thử lại
               </Button>
@@ -913,6 +1339,12 @@ function EnrichmentDialogContent({
                     <span className="text-xs font-bold uppercase tracking-wider text-text-muted">
                       Danh sách đề xuất ({lookupResult.candidates.length} nghĩa)
                     </span>
+                    <Badge
+                      variant="outline"
+                      className="font-mono text-[10px] text-text-muted uppercase"
+                    >
+                      {lookupResult.isLive ? 'LIVE LOOKUP' : 'SYNTHETIC'}
+                    </Badge>
                   </div>
 
                   <div className="space-y-3">
@@ -973,7 +1405,7 @@ function EnrichmentDialogContent({
               <Button
                 type="button"
                 variant="outline"
-                onClick={handleReject}
+                onClick={() => void handleReject()}
                 disabled={lifecycle === 'APPLYING'}
                 className="h-9 px-3.5 text-xs font-semibold rounded-xl border-border/80 hover:bg-muted/60 transition-colors cursor-pointer"
               >
@@ -1001,10 +1433,10 @@ function EnrichmentDialogContent({
                   isPublished ||
                   !hasAnyFieldSelected
                 }
-                className="h-9 px-4 text-xs font-semibold gap-1.5 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm transition-all active:scale-[0.98] cursor-pointer"
+                className="h-9 px-4 text-xs font-semibold gap-1.5 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50"
                 title={
                   !isCandidateApproved
-                    ? 'Nguồn chưa có giấy phép hợp lệ'
+                    ? 'Nguồn này bị chặn lưu do giấy phép chưa được duyệt'
                     : isPublished
                       ? 'Cần gỡ xuất bản về DRAFT trước khi cập nhật'
                       : !hasAnyFieldSelected

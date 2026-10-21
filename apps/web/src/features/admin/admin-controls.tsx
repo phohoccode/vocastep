@@ -679,7 +679,7 @@ export function EditorForm({
             )}
           </div>
 
-          <div className="grid min-w-0 gap-5 sm:grid-cols-2">
+          <div className="grid min-w-0 gap-5 sm:grid-cols-3">
             {fields.map((field) => {
               const errorDetails =
                 error instanceof ApiClientError

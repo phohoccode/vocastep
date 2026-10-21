@@ -1,6 +1,25 @@
 import { HttpException } from '@nestjs/common';
 
 const errors = {
+  LIVE_LOOKUP_DISABLED: [503, 'Live dictionary lookup is disabled'],
+  MISSING_CREDENTIALS: [503, 'Provider credentials are not configured'],
+  NOT_CONFIGURED: [503, 'Provider dataset is not configured'],
+  LICENSE_NOT_APPROVED: [
+    403,
+    'Lookup license has not been approved by the operator',
+  ],
+  APPLY_NOT_ALLOWED: [
+    403,
+    'Provider content is not approved for persistence or application',
+  ],
+  PROVIDER_ACCESS_DENIED: [
+    403,
+    'Provider denied access; verify credentials and approval',
+  ],
+  PROVIDER_PLAN_RESTRICTED: [
+    403,
+    'Provider plan or dataset access is restricted',
+  ],
   ENRICHMENT_DISABLED: [503, 'Enrichment is disabled'],
   PROVIDER_NOT_APPROVED: [403, 'Provider is not approved for this use'],
   RIGHTS_UNVERIFIED: [422, 'Provider content rights could not be verified'],

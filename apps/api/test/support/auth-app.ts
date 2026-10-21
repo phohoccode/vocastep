@@ -13,6 +13,8 @@ import {
 import { AuthRepository } from '../../src/auth/auth.repository';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import type { MemoryAuthRepository } from './memory-auth.repository';
+import { DictionaryFetch } from '../../src/enrichment/dictionary-http';
+import { enrichmentEnvironment } from '../../src/config/enrichment-settings';
 
 export function authEnvironment(
   overrides: Record<string, unknown> = {},
@@ -22,6 +24,9 @@ export function authEnvironment(
     AUTH_ENABLED: 'true',
     JWT_ACCESS_SECRET: randomBytes(48).toString('base64url'),
     AUTH_RATE_LIMIT: '1000',
+    ENRICHMENT_ENABLED: 'false',
+    ENRICHMENT_SYNTHETIC_ENABLED: 'false',
+    VOCAB_DICTIONARY_LIVE_ENABLED: 'false',
     ...overrides,
   });
 }
@@ -31,12 +36,25 @@ export async function authApp(
   repository?: MemoryAuthRepository,
   prisma?: PrismaService,
   overrides: Record<string, unknown> = {},
+  dictionaryFetch?: DictionaryFetch,
 ): Promise<INestApplication<App>> {
   const builder = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(ConfigService)
-    .useValue(new ConfigService({ ...config, ...overrides }));
+    .useValue(
+      new ConfigService({
+        ...config,
+        ...overrides,
+        ...(Object.keys(overrides).some(
+          (key) => key.startsWith('ENRICHMENT_') || key.startsWith('VOCAB_'),
+        )
+          ? { ENRICHMENT: enrichmentEnvironment(overrides) }
+          : {}),
+      }),
+    );
   if (repository) builder.overrideProvider(AuthRepository).useValue(repository);
   if (prisma) builder.overrideProvider(PrismaService).useValue(prisma);
+  if (dictionaryFetch)
+    builder.overrideProvider(DictionaryFetch).useValue(dictionaryFetch);
   const module = await builder.compile();
   const app = module.createNestApplication<INestApplication<App>>();
   configureApp(app, config);

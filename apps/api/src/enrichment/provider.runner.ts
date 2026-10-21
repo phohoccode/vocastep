@@ -21,13 +21,18 @@ export function normalize(
   const rights = provider.rights;
   // Policy belongs to the registered adapter, never to a client or response's `approved` property.
   if (
-    provider.id !== 'SYNTHETIC' ||
-    rights.verification !== 'APPROVED' ||
     rights.display !== true ||
-    rights.persist !== true ||
-    rights.redistribute !== true ||
-    rights.attribution !== 'SYNTHETIC_TEST_ONLY' ||
-    rights.commercial !== false
+    (provider.id === 'SYNTHETIC'
+      ? rights.verification !== 'APPROVED' ||
+        !rights.persist ||
+        !rights.redistribute ||
+        rights.attribution !== 'SYNTHETIC_TEST_ONLY' ||
+        rights.commercial !== false
+      : ![
+          'APPROVED_FOR_LOOKUP',
+          'APPROVED_FOR_PERSISTENCE',
+          'APPROVED',
+        ].includes(rights.verification))
   )
     throw new EnrichmentException('RIGHTS_UNVERIFIED');
   if (
@@ -81,19 +86,34 @@ export function normalize(
       }
       values[field] = value.trim().normalize('NFC');
       provenance[field] = {
-        provider: 'SYNTHETIC',
-        dataset: 'vocastep-authored-fixtures-v1',
-        sourceRef: `fixture:${item.id}:${field}`,
+        provider: provider.id,
+        dataset:
+          provider.dataset ??
+          (provider.id === 'SYNTHETIC'
+            ? 'vocastep-authored-fixtures-v1'
+            : provider.id.toLowerCase()),
+        mode:
+          provider.id === 'SYNTHETIC'
+            ? 'synthetic'
+            : provider.id === 'MANUAL'
+              ? 'manual'
+              : 'live',
+        sourceRef: `${provider.id === 'SYNTHETIC' ? 'fixture' : provider.id.toLowerCase()}:${typeof item.providerSenseId === 'string' ? item.providerSenseId.slice(0, 500) : item.id}:${field}`,
         fetchedAt: now.toISOString(),
         rights: { ...rights },
         kind,
         evidence:
-          'SYNTHETIC_TEST_ONLY: authored fixture; not real dictionary/CEFR evidence',
+          provider.id === 'SYNTHETIC'
+            ? 'SYNTHETIC_TEST_ONLY: authored fixture; not real dictionary/CEFR evidence'
+            : 'Provider field observed in API response; no inferred translation or CEFR',
       };
     }
     return {
       id: item.id,
-      providerSenseId: item.id,
+      providerSenseId:
+        typeof item.providerSenseId === 'string'
+          ? item.providerSenseId.slice(0, 500)
+          : item.id,
       values,
       provenance,
       unavailable: fields.filter((field) => values[field] === undefined),
@@ -115,10 +135,17 @@ export class ProviderRunner {
     headword: string,
     timeoutMs = 1000,
     signal?: AbortSignal,
+    options = {
+      maxConcurrency: 2,
+      ratePerMinute: 20,
+      dailyBudget: 100,
+      maxTimeoutMs: 1000,
+    },
   ): Promise<Candidate[]> {
     normalize(provider, []); // Reject unapproved adapter policy before invoking it.
     if (signal?.aborted) throw new EnrichmentException('PROVIDER_TIMEOUT');
-    if (this.active >= 2) throw new EnrichmentException('QUOTA_EXCEEDED');
+    if (this.active >= options.maxConcurrency)
+      throw new EnrichmentException('QUOTA_EXCEEDED');
     if (Date.now() - this.window >= 60000) {
       this.window = Date.now();
       this.calls = 0;
@@ -128,13 +155,14 @@ export class ProviderRunner {
       this.day = day;
       this.attempts = 0;
     }
-    if (++this.calls > 20) throw new EnrichmentException('QUOTA_EXCEEDED');
+    if (++this.calls > options.ratePerMinute)
+      throw new EnrichmentException('QUOTA_EXCEEDED');
     this.active++;
     let release = true;
     try {
       for (let attempt = 0; attempt < 3; attempt++) {
         if (signal?.aborted) throw new EnrichmentException('PROVIDER_TIMEOUT');
-        if (++this.attempts > 100)
+        if (++this.attempts > options.dailyBudget)
           throw new EnrichmentException('QUOTA_EXCEEDED');
         const controller = new AbortController();
         const abort = () => controller.abort();
@@ -155,7 +183,10 @@ export class ProviderRunner {
                 () => reject(new EnrichmentException('PROVIDER_TIMEOUT')),
                 { once: true },
               );
-              timer = setTimeout(abort, Math.max(1, Math.min(timeoutMs, 1000)));
+              timer = setTimeout(
+                abort,
+                Math.max(1, Math.min(timeoutMs, options.maxTimeoutMs)),
+              );
             }),
           ]);
           return normalize(provider, raw);

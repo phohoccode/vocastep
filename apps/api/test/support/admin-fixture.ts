@@ -4,6 +4,7 @@ import request from 'supertest';
 import { verifiedTestDatabaseService } from './database-client';
 import { authApp, authEnvironment } from './auth-app';
 import { databaseFailure } from './local-database';
+import type { DictionaryFetch } from '../../src/enrichment/dictionary-http';
 
 export interface EntityBody {
   success: boolean;
@@ -24,8 +25,14 @@ export async function adminFixture(
     fixture: Awaited<ReturnType<typeof createAdminFixture>>,
   ) => Promise<void>,
   enrichment = false,
+  enrichmentOverrides: Record<string, unknown> = {},
+  dictionaryFetch?: DictionaryFetch,
 ): Promise<void> {
-  const fixture = await createAdminFixture(enrichment);
+  const fixture = await createAdminFixture(
+    enrichment,
+    enrichmentOverrides,
+    dictionaryFetch,
+  );
   try {
     await run(fixture);
   } catch (error) {
@@ -43,7 +50,11 @@ export async function adminFixture(
     });
   }
 }
-async function createAdminFixture(enrichment: boolean) {
+async function createAdminFixture(
+  enrichment: boolean,
+  enrichmentOverrides: Record<string, unknown>,
+  dictionaryFetch?: DictionaryFetch,
+) {
   const service = await verifiedTestDatabaseService();
   const config = authEnvironment();
   const namespace = 'adm-' + randomBytes(6).toString('hex');
@@ -66,9 +77,11 @@ async function createAdminFixture(enrichment: boolean) {
       ? {
           ENRICHMENT_ENABLED: 'true',
           ENRICHMENT_SYNTHETIC_ENABLED: 'true',
+          ...enrichmentOverrides,
           DATABASE_URL: `mysql://127.0.0.1:3306/${process.env.VOCASTEP_LEARNING_TEST_DATABASE ?? 'disabled'}`,
         }
       : {},
+    dictionaryFetch,
   );
   const cleanup = async () => {
     try {

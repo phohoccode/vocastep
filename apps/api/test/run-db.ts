@@ -13,3 +13,5 @@ import './attendance.db-spec';
 import './reports.db-spec';
 import './content-import.db-spec';
 import './enrichment.db-spec';
+import './enrichment-live.db-spec';
+import './enrichment-target.db-spec';

@@ -76,6 +76,26 @@ describe('enrichment HTTP boundary without DB/network (real guards/DTO/filter)',
     });
     expect(runner.run).not.toHaveBeenCalled();
   });
+  it.each([
+    '/admin/enrichments/lookup',
+    '/api/v1/api/v1/admin/enrichments/lookup',
+    '/api/v1/admin/enrichment/lookup',
+  ])(
+    'distinguishes an unregistered POST route %s from the guarded lookup',
+    async (path) => {
+      const r = await request(app.getHttpServer())
+        .post(path)
+        .send(payload)
+        .expect(404);
+      expect(r.body).toMatchObject({
+        success: false,
+        message: 'Resource not found',
+        error: { code: 'NOT_FOUND', details: [] },
+        requestId: r.headers['x-request-id'],
+      });
+      expect(runner.run).not.toHaveBeenCalled();
+    },
+  );
   it('capabilities remains readable by admin while disabled', async () => {
     const r = await request(app.getHttpServer())
       .get('/api/v1/admin/enrichments/capabilities')
@@ -109,6 +129,9 @@ describe('enrichment HTTP boundary without DB/network (real guards/DTO/filter)',
     { url: 'http://169.254.169.254/' },
     { provider: 'http://localhost/' },
     { key: 'bad-key' },
+    { target: { ...payload.target, entryId: '' } },
+    { headword: '' },
+    { word: 'apple' },
     { role: 'ADMIN' },
     { status: 'ACCEPTED' },
   ])('rejects malformed or unauthorized lookup fields %p', (override) => {

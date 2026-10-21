@@ -573,10 +573,19 @@ void describe('Stage 4 HTTP + real isolated DB (offline synthetic)', () => {
           target: t,
           provider,
         });
-        assert.equal(r.status, 403);
+        const expected =
+          provider === 'FREE_DICTIONARY'
+            ? 'LIVE_LOOKUP_DISABLED'
+            : ['OXFORD', 'CAMBRIDGE'].includes(provider)
+              ? 'MISSING_CREDENTIALS'
+              : 'PROVIDER_NOT_APPROVED';
+        assert.equal(
+          r.status,
+          expected === 'PROVIDER_NOT_APPROVED' ? 403 : 503,
+        );
         assert.equal(
           (r.body as { error: { code: string } }).error.code,
-          'PROVIDER_NOT_APPROVED',
+          expected,
         );
       }
       assert.equal(await f.service.client.enrichmentSuggestion.count(), 0);

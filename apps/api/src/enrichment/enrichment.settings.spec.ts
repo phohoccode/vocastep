@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import { EnrichmentSettings } from './enrichment.settings';
+import { dictionaryTestConfig } from '../../test/support/dictionary-fixtures';
 const enabled = {
   NODE_ENV: 'test',
   ENRICHMENT_ENABLED: 'true',
@@ -27,10 +28,10 @@ describe('enrichment local-only gate', () => {
     ])
       expect(
         new EnrichmentSettings(new ConfigService({ ...enabled, ...override }))
-          .enabled,
+          .syntheticEnabled,
       ).toBe(false);
   });
-  it.each(['FREE_DICTIONARY', 'OXFORD', 'MERRIAM_WEBSTER', 'CAMBRIDGE', 'EVP'])(
+  it.each(['MERRIAM_WEBSTER', 'EVP'])(
     'blocks live provider %s regardless of flags',
     (provider) => {
       expect(() =>
@@ -38,4 +39,43 @@ describe('enrichment local-only gate', () => {
       ).toThrow('Provider is not approved');
     },
   );
+  it('keeps live disabled and distinguishes missing credentials from license denial', () => {
+    const settings = new EnrichmentSettings(new ConfigService(enabled));
+    expect(settings.status('free_dictionary')).toMatchObject({
+      configured: true,
+      lookupAllowed: false,
+      applyAllowed: false,
+      reasonCode: 'LIVE_LOOKUP_DISABLED',
+    });
+    expect(settings.status('oxford').reasonCode).toBe('MISSING_CREDENTIALS');
+    expect(settings.status('cambridge').reasonCode).toBe('MISSING_CREDENTIALS');
+  });
+  it('separates lookup-only scopes and retained licensed apply from new outbound enable', () => {
+    const lookupOnly = new EnrichmentSettings(
+      new ConfigService(dictionaryTestConfig()),
+    );
+    expect(lookupOnly.status('free_dictionary')).toMatchObject({
+      lookupAllowed: true,
+      applyAllowed: false,
+    });
+    const licensed = new EnrichmentSettings(
+      new ConfigService({
+        ...dictionaryTestConfig(true),
+        VOCAB_DICTIONARY_LIVE_ENABLED: 'false',
+      }),
+    );
+    expect(licensed.status('free_dictionary')).toMatchObject({
+      lookupAllowed: false,
+      applyAllowed: true,
+      reasonCode: 'LIVE_LOOKUP_DISABLED',
+    });
+    expect(
+      new EnrichmentSettings(
+        new ConfigService({
+          ...enabled,
+          ENRICHMENT_SYNTHETIC_ENABLED: 'false',
+        }),
+      ).status('synthetic').applyAllowed,
+    ).toBe(false);
+  });
 });

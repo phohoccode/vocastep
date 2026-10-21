@@ -1,4 +1,4 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   ArrayMaxSize,
@@ -51,6 +51,7 @@ export class EnrichmentLookupDto extends EnrichmentKeyDto {
       'MERRIAM_WEBSTER',
       'CAMBRIDGE',
       'EVP',
+      'MANUAL',
     ],
   })
   @IsIn([
@@ -60,7 +61,11 @@ export class EnrichmentLookupDto extends EnrichmentKeyDto {
     'MERRIAM_WEBSTER',
     'CAMBRIDGE',
     'EVP',
+    'MANUAL',
   ])
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.toUpperCase() : value,
+  )
   provider!: string;
 }
 export class FieldEditDto {
@@ -125,4 +130,12 @@ export class EnrichmentDecisionDto extends EnrichmentKeyDto {
   @ValidateIf(present)
   @IsIn([true])
   confirmCefr?: true;
+  @ApiPropertyOptional({
+    enum: [true],
+    description:
+      'Required for independent manual authoring; do not copy restricted provider content.',
+  })
+  @ValidateIf(present)
+  @IsIn([true])
+  confirmIndependentAuthoring?: true;
 }

@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   HttpCode,
+  Header,
   Param,
   Post,
   Query,
@@ -39,7 +40,7 @@ export class EnrichmentController {
   @Get('capabilities') capabilities() {
     return this.service.capabilities();
   }
-  @Get('target') target(
+  @Get('target') @Header('Cache-Control', 'no-store, private') target(
     @CurrentUser() actor: Identity,
     @Query() dto: EnrichmentTargetDto,
   ) {
@@ -52,6 +53,8 @@ export class EnrichmentController {
     @Res({ passthrough: true }) response: Response,
   ) {
     const controller = new AbortController();
+    response.setHeader('Cache-Control', 'no-store, private');
+    response.setHeader('Pragma', 'no-cache');
     const abort = () => controller.abort();
     request.once('aborted', abort);
     response.once('close', abort);
@@ -62,7 +65,10 @@ export class EnrichmentController {
       response.off('close', abort);
     }
   }
-  @Get(':id') get(@CurrentUser() actor: Identity, @Param() params: AdminIdDto) {
+  @Get(':id') @Header('Cache-Control', 'no-store, private') get(
+    @CurrentUser() actor: Identity,
+    @Param() params: AdminIdDto,
+  ) {
     return this.service.get(actor.id, params.id);
   }
   @Post(':id/decide') @HttpCode(200) decide(

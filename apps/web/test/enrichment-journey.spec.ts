@@ -54,13 +54,17 @@ test.describe('Enrichment Studio — Browser Journey & Verification [MOCKED UI O
 
       // Candidate 1: Approved synthetic candidate
       const approvedCard = page
-        .getByText(/Synthetic Offline Dictionary/i)
+        .getByRole('radio')
+        .filter({ hasText: /Synthetic Offline Dictionary/i })
         .first();
       await expect(approvedCard).toBeVisible();
       await expect(page.getByText(/Giấy phép hợp lệ/i).first()).toBeVisible();
 
       // Candidate 2: Unverified Free Dictionary candidate
-      const unverifiedCard = page.getByText(/Free Dictionary API/i).first();
+      const unverifiedCard = page
+        .getByRole('radio')
+        .filter({ hasText: /Free Dictionary API/i })
+        .first();
       await expect(unverifiedCard).toBeVisible();
       await expect(page.getByText(/Chặn bản quyền/i).first()).toBeVisible();
 

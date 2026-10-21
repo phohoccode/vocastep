@@ -118,6 +118,52 @@ export interface EnrichmentCefrSuggestion {
   note: string;
 }
 
+export type ProviderId =
+  | 'SYNTHETIC'
+  | 'FREE_DICTIONARY'
+  | 'OXFORD'
+  | 'CAMBRIDGE'
+  | 'MERRIAM_WEBSTER'
+  | 'EVP'
+  | string;
+
+export interface ProviderCapabilityItem {
+  id: ProviderId;
+  name: string;
+  mode: 'SYNTHETIC_TEST_ONLY' | 'LIVE' | 'DISABLED';
+  configured: boolean;
+  lookupAllowed: boolean;
+  applyAllowed: boolean;
+  reasonCode:
+    | 'READY'
+    | 'FEATURE_DISABLED'
+    | 'LIVE_LOOKUP_DISABLED'
+    | 'MISSING_CREDENTIALS'
+    | 'LICENSE_NOT_APPROVED'
+    | 'PROVIDER_FORBIDDEN'
+    | 'RATE_LIMITED'
+    | 'UPSTREAM_UNAVAILABLE'
+    | 'MOCK_ONLY'
+    | string;
+  reasonText?: string;
+  requiredEnvVarNames: string[];
+  licenseNotice?: string;
+  sourceUrl?: string;
+}
+
+export interface EnrichmentCapabilities {
+  enabled: boolean;
+  mode: string;
+  fields: string[];
+  providers: ProviderCapabilityItem[];
+  limits?: {
+    candidates?: number;
+    concurrent?: number;
+    attemptsPerLookup?: number;
+    lookupsPerMinute?: number;
+  };
+}
+
 export interface EnrichmentProvenance {
   provider: string;
   providerName: string;
@@ -129,6 +175,7 @@ export interface EnrichmentProvenance {
   licenseStatus: LicenseStatus;
   licenseNotice?: string;
   fieldAttributions?: Record<string, string>;
+  isLive?: boolean;
 }
 
 export interface EnrichmentCandidate {
@@ -143,6 +190,7 @@ export interface EnrichmentCandidate {
   exampleTranslationVi: string | null;
   cefrSuggestion: EnrichmentCefrSuggestion;
   provenance: EnrichmentProvenance;
+  isLive?: boolean;
 }
 
 export interface EnrichmentLookupParams {
@@ -166,6 +214,8 @@ export interface EnrichmentLookupResult {
   totalMatches: number;
   retrievedAt: string;
   sourcePolicyNotice: string;
+  provider?: string;
+  isLive?: boolean;
 }
 
 export interface EnrichmentFieldSelection {
@@ -436,7 +486,183 @@ export function normalizeBackendCandidate(
       licenseNotice: isApproved
         ? 'Dữ liệu synthetic nội bộ được duyệt cho mục đích kiểm thử UI và offline review.'
         : 'CHẶN ÁP DỤNG: Giấy phép nguồn chưa được phê duyệt theo STAGE4_SOURCE_LICENSE_DECISIONS.',
+      isLive: defProvenance?.provider !== 'SYNTHETIC',
     },
+    isLive: defProvenance?.provider !== 'SYNTHETIC',
+  };
+}
+
+/**
+ * XSS-safe plain text sanitizer.
+ * Converts markup (e.g. Cambridge, Oxford or user strings) to clean plain text.
+ * Strictly avoids dangerouslySetInnerHTML.
+ */
+export function sanitizeHtmlToPlainText(
+  raw: string | null | undefined,
+): string {
+  if (!raw) return '';
+  return raw
+    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
+    .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '')
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<\/(p|div|li|h[1-6])>/gi, ' ')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&nbsp;/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Normalizes backend GET /admin/enrichments/capabilities payload.
+ * Provides resilient forward-compatibility for both 04A and 04C-A backend shapes.
+ */
+export function normalizeCapabilities(raw: unknown): EnrichmentCapabilities {
+  const defaultProviders: ProviderCapabilityItem[] = [
+    {
+      id: 'SYNTHETIC',
+      name: 'Synthetic Offline (Mô phỏng nội bộ)',
+      mode: 'SYNTHETIC_TEST_ONLY',
+      configured: true,
+      lookupAllowed: true,
+      applyAllowed: true,
+      reasonCode: 'READY',
+      reasonText: 'Kho từ điển mô phỏng nội bộ phục vụ kiểm thử và review.',
+      requiredEnvVarNames: [],
+      licenseNotice: 'Được cấp phép kiểm thử nội bộ (Approved Test Only).',
+    },
+    {
+      id: 'FREE_DICTIONARY',
+      name: 'Free Dictionary API (Live)',
+      mode: 'LIVE',
+      configured: true,
+      lookupAllowed: true,
+      applyAllowed: false, // Disallowed for apply according to license policy
+      reasonCode: 'LICENSE_NOT_APPROVED',
+      reasonText:
+        'Tra cứu trực tiếp qua mạng khả dụng; không cần API key. Quyền lưu vào DB bị chặn do giấy phép Wiktionary.',
+      requiredEnvVarNames: [],
+      licenseNotice:
+        'Chỉ cho phép tra cứu tham khảo — Chưa duyệt bản quyền lưu trữ vào cơ sở dữ liệu VocaStep.',
+    },
+    {
+      id: 'OXFORD',
+      name: 'Oxford Dictionaries API (Live)',
+      mode: 'LIVE',
+      configured: false,
+      lookupAllowed: false,
+      applyAllowed: false,
+      reasonCode: 'MISSING_CREDENTIALS',
+      reasonText:
+        'Chưa cấu hình API credentials. Cần thiết lập biến môi trường OXFORD_APP_ID và OXFORD_APP_KEY.',
+      requiredEnvVarNames: ['OXFORD_APP_ID', 'OXFORD_APP_KEY'],
+      licenseNotice:
+        'Yêu cầu hợp đồng thương mại và thỏa thuận phân phối bản quyền với Oxford University Press.',
+    },
+    {
+      id: 'CAMBRIDGE',
+      name: 'Cambridge Dictionary API (Live)',
+      mode: 'LIVE',
+      configured: false,
+      lookupAllowed: false,
+      applyAllowed: false,
+      reasonCode: 'MISSING_CREDENTIALS',
+      reasonText:
+        'Chưa cấu hình API key. Cần thiết lập biến môi trường CAMBRIDGE_API_KEY trên máy chủ.',
+      requiredEnvVarNames: ['CAMBRIDGE_API_KEY'],
+      licenseNotice:
+        'Yêu cầu thỏa thuận cấp quyền khai thác dữ liệu từ Cambridge University Press.',
+    },
+  ];
+
+  if (!raw || typeof raw !== 'object') {
+    return {
+      enabled: false,
+      mode: 'SYNTHETIC_TEST_ONLY',
+      fields: [
+        'headword',
+        'ipa',
+        'partOfSpeech',
+        'definitionEn',
+        'meaningVi',
+        'exampleSentence',
+        'cefrLevel',
+      ],
+      providers: defaultProviders,
+    };
+  }
+
+  const obj = raw as Record<string, unknown>;
+  const rawProviders = Array.isArray(obj.providers) ? obj.providers : [];
+
+  const providers: ProviderCapabilityItem[] = defaultProviders.map((def) => {
+    const found = rawProviders.find(
+      (p: unknown) =>
+        typeof p === 'object' &&
+        p !== null &&
+        ((p as { id?: string }).id === def.id ||
+          (p as { id?: string }).id?.toUpperCase() === def.id ||
+          (p as { legacyId?: string }).legacyId?.toUpperCase() === def.id ||
+          (p as { provider?: string }).provider?.toUpperCase() === def.id),
+    ) as Record<string, unknown> | undefined;
+
+    if (!found) return def;
+
+    // Check if backend 04C-A provides modern capability fields
+    const configured =
+      typeof found.configured === 'boolean'
+        ? found.configured
+        : def.configured;
+    const lookupAllowed =
+      typeof found.lookupAllowed === 'boolean'
+        ? found.lookupAllowed
+        : Boolean(found.approved ?? def.lookupAllowed);
+    const applyAllowed =
+      typeof found.applyAllowed === 'boolean'
+        ? found.applyAllowed
+        : def.id === 'SYNTHETIC' && Boolean(found.approved);
+
+    return {
+      ...def,
+      configured,
+      lookupAllowed,
+      applyAllowed,
+      mode: (found.mode as ProviderCapabilityItem['mode']) ?? def.mode,
+      reasonCode:
+        (found.reasonCode as string) ??
+        (found.reason as string) ??
+        def.reasonCode,
+      reasonText: (found.reasonText as string) ?? def.reasonText,
+      requiredEnvVarNames: Array.isArray(found.requiredEnvVarNames)
+        ? (found.requiredEnvVarNames as string[])
+        : def.requiredEnvVarNames,
+      licenseNotice: (found.licenseNotice as string) ?? def.licenseNotice,
+    };
+  });
+
+  return {
+    enabled: Boolean(obj.enabled),
+    mode: typeof obj.mode === 'string' ? obj.mode : 'SYNTHETIC_TEST_ONLY',
+    fields: Array.isArray(obj.fields)
+      ? (obj.fields as string[])
+      : [
+          'headword',
+          'ipa',
+          'partOfSpeech',
+          'definitionEn',
+          'meaningVi',
+          'exampleSentence',
+          'cefrLevel',
+        ],
+    providers,
+    limits:
+      typeof obj.limits === 'object' && obj.limits !== null
+        ? (obj.limits as EnrichmentCapabilities['limits'])
+        : undefined,
   };
 }
 

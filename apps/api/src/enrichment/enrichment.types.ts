@@ -20,16 +20,21 @@ export const limits: Record<EnrichmentField, number> = {
   cefrLevel: 6,
 };
 export interface Rights {
-  verification: 'APPROVED';
-  display: true;
-  persist: true;
-  redistribute: true;
-  commercial: false;
-  attribution: 'SYNTHETIC_TEST_ONLY';
+  verification:
+    'APPROVED' | 'APPROVED_FOR_LOOKUP' | 'APPROVED_FOR_PERSISTENCE' | 'UNKNOWN';
+  display: boolean;
+  persist: boolean;
+  redistribute: boolean;
+  commercial: boolean;
+  attribution: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  evidenceUrl?: string;
 }
 export interface Provenance {
-  provider: 'SYNTHETIC';
-  dataset: 'vocastep-authored-fixtures-v1';
+  provider: 'SYNTHETIC' | 'MANUAL' | 'FREE_DICTIONARY' | 'OXFORD' | 'CAMBRIDGE';
+  dataset: string;
+  mode?: 'synthetic' | 'live' | 'manual';
   sourceRef: string;
   fetchedAt: string;
   rights: Rights;
@@ -45,8 +50,10 @@ export interface Candidate {
   review: 'NEEDS_REVIEW';
 }
 export interface DictionaryProvider {
-  readonly id: 'SYNTHETIC';
+  readonly id:
+    'SYNTHETIC' | 'MANUAL' | 'FREE_DICTIONARY' | 'OXFORD' | 'CAMBRIDGE';
   readonly rights: Rights;
+  readonly dataset?: string;
   lookup(this: void, headword: string, signal: AbortSignal): Promise<unknown>;
 }
 export const hasControlCharacters = (value: string): boolean =>

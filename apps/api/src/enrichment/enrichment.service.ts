@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client';
 import { invalid } from '../admin/content-errors';
 import { canonicalHeadword } from '../admin/admin.service';
@@ -7,6 +7,8 @@ import { EnrichmentSettings } from './enrichment.settings';
 import { SyntheticProvider } from './synthetic.provider';
 import { ProviderRunner } from './provider.runner';
 import { EnrichmentException } from './enrichment.error';
+import { ProviderRegistry } from './provider.registry';
+import { providerId } from '../config/enrichment-settings';
 import {
   fields,
   levels,
@@ -30,35 +32,33 @@ export class EnrichmentService {
     private readonly settings: EnrichmentSettings,
     private readonly provider: SyntheticProvider,
     private readonly runner: ProviderRunner,
+    @Optional() private readonly registry?: ProviderRegistry,
   ) {}
   capabilities() {
     return {
       enabled: this.settings.enabled,
-      mode: 'SYNTHETIC_TEST_ONLY',
+      mode: this.settings.config.liveEnabled
+        ? 'LIVE_ENABLED'
+        : 'SYNTHETIC_TEST_ONLY',
+      defaultProvider: this.settings.config.defaultProvider.toLowerCase(),
       fields,
       providers: [
         'SYNTHETIC',
         'FREE_DICTIONARY',
         'OXFORD',
-        'MERRIAM_WEBSTER',
         'CAMBRIDGE',
-        'EVP',
+        'MANUAL',
       ].map((id) => ({
-        id,
-        approved: id === 'SYNTHETIC' && this.settings.enabled,
-        reason:
-          id === 'SYNTHETIC'
-            ? this.settings.enabled
-              ? 'MOCK_ONLY'
-              : 'ENRICHMENT_DISABLED'
-            : 'PROVIDER_NOT_APPROVED',
+        ...this.settings.status(id),
+        lastObservation: this.registry?.last(id) ?? null,
       })),
       limits: {
         candidates: 8,
-        concurrent: 2,
+        concurrent: this.settings.config.maxConcurrency,
         attemptsPerLookup: 3,
-        lookupsPerMinute: 20,
-        attemptsPerDay: 100,
+        lookupsPerMinute: this.settings.config.ratePerMinute,
+        attemptsPerDay: this.settings.config.dailyBudget,
+        timeoutMs: this.settings.config.timeoutMs,
         ttlDays: 7,
       },
     };
@@ -79,7 +79,14 @@ export class EnrichmentService {
     signal?: AbortSignal,
   ) {
     this.settings.approve(dto.provider);
-    const requestHash = hash({ target: dto.target, provider: dto.provider });
+    const selected = providerId(dto.provider);
+    const mode =
+      selected === 'SYNTHETIC'
+        ? 'SYNTHETIC_TEST_ONLY'
+        : selected === 'MANUAL'
+          ? 'MANUAL'
+          : 'LIVE';
+    const requestHash = hash({ target: dto.target, provider: selected });
     const reservation = await this.repository.transaction(async (unit) => {
       await unit.admin(actorId);
       const prior = await unit.existing(actorId, dto.key);
@@ -88,7 +95,8 @@ export class EnrichmentService {
           throw new EnrichmentException('IDEMPOTENCY_CONFLICT');
         if (
           prior.status === 'FETCHING' &&
-          Date.now() - prior.createdAt.getTime() < 30000
+          Date.now() - prior.createdAt.getTime() <
+            Math.max(30000, this.settings.config.timeoutMs * 3 + 1000)
         )
           throw new EnrichmentException('ACTION_RUNNING');
         // Never silently repeat a potentially paid call after a process crash/lost response.
@@ -104,7 +112,7 @@ export class EnrichmentService {
       const row = await unit.create({
         ownerId: actorId,
         ...dto.target,
-        provider: dto.provider,
+        provider: selected,
         requestKey: dto.key,
         requestHash,
         targetHash: target.targetHash,
@@ -115,7 +123,7 @@ export class EnrichmentService {
         'content.enrichment.lookup',
         'EnrichmentSuggestion',
         row.id,
-        { mode: 'SYNTHETIC_TEST_ONLY', provider: dto.provider },
+        { mode, provider: selected },
       );
       return { id: row.id, fresh: true, headword: target.entry.headword };
     });
@@ -123,34 +131,75 @@ export class EnrichmentService {
     let candidates: Candidate[] = [],
       failure: string | undefined;
     try {
-      candidates = await this.runner.run(
-        this.provider,
-        reservation.headword,
-        1000,
-        signal,
+      if (selected === 'MANUAL')
+        candidates = [
+          {
+            id: 'manual',
+            providerSenseId: 'manual',
+            values: {},
+            provenance: {},
+            unavailable: [...fields],
+            review: 'NEEDS_REVIEW',
+          },
+        ];
+      else {
+        const adapter =
+          selected === 'SYNTHETIC'
+            ? this.provider
+            : this.registry?.select(selected);
+        if (!adapter) throw new EnrichmentException('PROVIDER_NOT_APPROVED');
+        candidates = await this.runner.run(
+          adapter,
+          reservation.headword,
+          selected === 'SYNTHETIC' ? 1000 : this.settings.config.timeoutMs,
+          signal,
+          selected === 'SYNTHETIC'
+            ? undefined
+            : {
+                maxConcurrency: this.settings.config.maxConcurrency,
+                ratePerMinute: this.settings.config.ratePerMinute,
+                dailyBudget: this.settings.config.dailyBudget,
+                maxTimeoutMs: this.settings.config.timeoutMs,
+              },
+        );
+      }
+      this.registry?.observe(
+        selected,
+        candidates.length ? 'AVAILABLE' : 'NO_MATCH',
       );
     } catch (error) {
       failure =
         error instanceof EnrichmentException
           ? error.code
           : 'PROVIDER_UNAVAILABLE';
+      this.registry?.observe(selected, failure);
     }
     await this.repository.transaction(async (unit) => {
       await unit.admin(actorId);
       const row = await unit.suggestion(actorId, reservation.id);
       if (row.status !== 'FETCHING') return;
+      this.settings.approve(selected); // Recheck operator policy after the network boundary.
       await unit.update(row.id, {
         status: failure
           ? 'FAILED'
           : candidates.length
             ? 'CANDIDATES_AVAILABLE'
             : 'NO_MATCH',
-        candidates: failure ? Prisma.DbNull : json(candidates),
+        candidates:
+          failure || !this.settings.status(selected).applyAllowed
+            ? Prisma.DbNull
+            : json(candidates),
         failureCode: failure ?? null,
         revision: { increment: 1 },
       });
     });
-    return this.get(actorId, reservation.id);
+    const view = await this.get(actorId, reservation.id);
+    return {
+      ...view,
+      candidates: failure ? [] : candidates,
+      transient: !this.settings.status(selected).applyAllowed,
+      refreshRequiresLookup: !this.settings.status(selected).applyAllowed,
+    };
   }
   get(actorId: string, id: string) {
     this.settings.assertEnabled();
@@ -158,7 +207,8 @@ export class EnrichmentService {
       await unit.admin(actorId);
       const row = await unit.suggestion(actorId, id);
       const expired = row.expiresAt.getTime() <= Date.now();
-      if (expired && row.candidates !== null)
+      const policy = this.settings.status(row.provider);
+      if ((expired || !policy.applyAllowed) && row.candidates !== null)
         await unit.update(id, { candidates: Prisma.DbNull });
       let comparison: Awaited<ReturnType<typeof unit.target>> | null = null;
       try {
@@ -173,7 +223,16 @@ export class EnrichmentService {
       return {
         id: row.id,
         provider: row.provider,
-        mode: 'SYNTHETIC_TEST_ONLY',
+        mode:
+          row.provider === 'SYNTHETIC'
+            ? 'SYNTHETIC_TEST_ONLY'
+            : row.provider === 'MANUAL'
+              ? 'MANUAL'
+              : 'LIVE',
+        providerId: row.provider.toLowerCase(),
+        licenseStatus: policy.licenseStatus,
+        applyAllowed: policy.applyAllowed,
+        transient: !policy.applyAllowed,
         target: {
           topicId: row.topicId,
           entryId: row.entryId,
@@ -184,7 +243,8 @@ export class EnrichmentService {
         status: row.status,
         expired,
         failureCode: row.failureCode,
-        candidates: expired ? [] : (row.candidates ?? []),
+        candidates:
+          expired || !policy.applyAllowed ? [] : (row.candidates ?? []),
         expiresAt: row.expiresAt,
         decisions: row.decisions.map((d) => ({
           id: d.id,
@@ -240,6 +300,8 @@ export class EnrichmentService {
             'Reject cannot apply fields or edits.',
           );
       } else {
+        if (!this.settings.status(row.provider).applyAllowed)
+          throw new EnrichmentException('APPLY_NOT_ALLOWED');
         if (!dto.confirmSourceRights)
           invalid(
             'confirmSourceRights',
@@ -252,6 +314,8 @@ export class EnrichmentService {
             'selectionRequired',
             'Select a candidate and at least one field.',
           );
+        if (!Array.isArray(row.candidates))
+          throw new EnrichmentException('APPLY_NOT_ALLOWED');
         const candidates = row.candidates as unknown as Candidate[];
         const candidate = candidates.find(
           (candidate) => candidate.id === dto.candidateId,
@@ -291,6 +355,28 @@ export class EnrichmentService {
         )
           throw new EnrichmentException('DRAFT_REQUIRED');
         const edits = dto.edits ?? [];
+        if (
+          row.provider !== 'SYNTHETIC' &&
+          edits.length &&
+          !dto.confirmIndependentAuthoring
+        )
+          invalid(
+            'confirmIndependentAuthoring',
+            'declarationRequired',
+            'Manual values must be independently authored; do not copy restricted provider content.',
+          );
+        if (
+          row.provider === 'MANUAL' &&
+          (dto.action !== 'EDIT' ||
+            dto.fields.some(
+              (field) => !edits.some((edit) => edit.field === field),
+            ))
+        )
+          invalid(
+            'edits',
+            'independentValuesRequired',
+            'Every selected field must be independently authored with evidence.',
+          );
         if (
           (dto.action === 'ACCEPT' && edits.length) ||
           (dto.action === 'EDIT' && !edits.length) ||
@@ -355,18 +441,41 @@ export class EnrichmentService {
             throw new EnrichmentException('OVERWRITE_CONFIRMATION_REQUIRED');
           const source = edit
             ? {
-                provider: 'SYNTHETIC' as const,
-                dataset: 'vocastep-authored-fixtures-v1' as const,
+                provider:
+                  row.provider === 'SYNTHETIC'
+                    ? ('SYNTHETIC' as const)
+                    : ('MANUAL' as const),
+                dataset:
+                  row.provider === 'SYNTHETIC'
+                    ? 'vocastep-authored-fixtures-v1'
+                    : 'admin-independent-authoring',
+                mode:
+                  row.provider === 'SYNTHETIC'
+                    ? ('synthetic' as const)
+                    : ('manual' as const),
                 sourceRef: `manual:${actorId}`,
                 fetchedAt: new Date().toISOString(),
-                rights: { ...this.provider.rights },
+                rights:
+                  row.provider === 'SYNTHETIC'
+                    ? { ...this.provider.rights }
+                    : {
+                        verification: 'APPROVED' as const,
+                        display: true,
+                        persist: true,
+                        redistribute: true,
+                        commercial: true,
+                        attribution:
+                          'Independently authored by administrator; not provider content',
+                      },
                 kind: 'manual_review' as const,
                 evidence: edit.evidence.trim(),
               }
             : candidate.provenance[field];
           if (
             !source ||
-            source.rights.verification !== 'APPROVED' ||
+            !['APPROVED', 'APPROVED_FOR_PERSISTENCE'].includes(
+              source.rights.verification,
+            ) ||
             !source.rights.persist ||
             !source.rights.redistribute
           )
@@ -385,7 +494,7 @@ export class EnrichmentService {
             ? { headword, normalizedHeadword: canonicalHeadword(headword) }
             : {}),
           ...(ipa ? { ipa } : {}),
-          syntheticOnly: true,
+          ...(row.provider === 'SYNTHETIC' ? { syntheticOnly: true } : {}),
         });
         await unit.updateSense(senseId, {
           ...senseValues,
@@ -406,7 +515,12 @@ export class EnrichmentService {
         entryId: row.entryId,
         senseId: appliedSenseId,
         appliedFields: dto.fields,
-        mode: 'SYNTHETIC_TEST_ONLY',
+        mode:
+          row.provider === 'SYNTHETIC'
+            ? 'SYNTHETIC_TEST_ONLY'
+            : row.provider === 'MANUAL'
+              ? 'MANUAL'
+              : 'LIVE',
       });
       await unit.decision({
         suggestionId: id,
@@ -425,7 +539,12 @@ export class EnrichmentService {
           fields: dto.fields,
           entryId: row.entryId,
           senseId: appliedSenseId,
-          mode: 'SYNTHETIC_TEST_ONLY',
+          mode:
+            row.provider === 'SYNTHETIC'
+              ? 'SYNTHETIC_TEST_ONLY'
+              : row.provider === 'MANUAL'
+                ? 'MANUAL'
+                : 'LIVE',
         },
       );
       return result;

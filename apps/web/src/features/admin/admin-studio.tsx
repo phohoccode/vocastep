@@ -8,7 +8,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 
 import { useCallback, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   Filter,
   FolderPlus,
@@ -627,6 +627,16 @@ function TopicVocabulary({
                   {link.vocabularySense?.cefrLevel}
                 </span>
               </p>
+
+              {link.vocabularySense?.entryId && (
+                <Link
+                  href={`/admin/content/entries/${encodeURIComponent(link.vocabularySense.entryId)}?topicId=${encodeURIComponent(topic.id)}`}
+                  className={`${secondaryButton} text-xs gap-1.5`}
+                >
+                  <Pencil aria-hidden className="size-3.5 text-primary" />
+                  <span>Biên tập & Tra cứu</span>
+                </Link>
+              )}
             </div>
 
             <p className="break-all font-mono text-xs text-text-muted">
@@ -838,6 +848,8 @@ function Entries() {
 }
 
 function EntryEditor({ id }: { id: string }) {
+  const searchParams = useSearchParams();
+  const topicIdParam = searchParams?.get('topicId') ?? undefined;
   const call = useAdmin();
   const load = useCallback(
     async () => (await call((token) => adminApi.entry(token, id))).data,
@@ -894,6 +906,7 @@ function EntryEditor({ id }: { id: string }) {
         <EntryForms
           key={`${id}-${result.data.updatedAt}-${result.data.senses?.map((s) => `${s.id}:${s.updatedAt}`).join(',')}`}
           entry={result.data}
+          topicId={topicIdParam}
           busy={busy}
           action={action}
         />
@@ -904,10 +917,12 @@ function EntryEditor({ id }: { id: string }) {
 
 function EntryForms({
   entry,
+  topicId,
   busy,
   action,
 }: {
   entry: AdminEntry;
+  topicId?: string;
   busy: boolean;
   action: (operation: () => Promise<unknown>) => Promise<void>;
 }) {
@@ -1022,6 +1037,7 @@ function EntryForms({
         open={enrichmentOpen}
         onOpenChange={setEnrichmentOpen}
         entry={entry}
+        topicId={topicId}
         initialSenseId={enrichmentSenseId}
         onSuccess={() => action(async () => {})}
       />
