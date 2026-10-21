@@ -2005,7 +2005,7 @@ export function BulkImportStudio() {
             <Button
               variant="outline"
               size="sm"
-              className="text-xs"
+              className="text-xs h-11"
               disabled={isCommitting}
               onClick={() => setIsCommitModalOpen(false)}
             >
