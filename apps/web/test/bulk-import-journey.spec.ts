@@ -1,208 +1,269 @@
 import { expect } from '@playwright/test';
 import { test } from './browser-test';
-import { auth, mockAdmin } from './admin-fixtures';
+import { auth, envelope, failure, mockAdmin } from './admin-fixtures';
 
-test.beforeEach(async ({ page }) => auth(page, 'ADMIN'));
-
-test.describe('Bulk Content Studio Prototype — UX Journey & Licensing Review', () => {
+test.describe('Bulk Content Studio — Full Import Journey & Verification', () => {
+  // Test across responsive breakpoints: 375px (mobile), 768px (tablet), 1280px (desktop)
   for (const width of [375, 768, 1280]) {
-    test(`walks through all 5 prototype steps and resolves row error at ${width}px`, async ({
+    test(`complete happy path import journey at ${width}px`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 900 });
+      await auth(page, 'ADMIN');
       await mockAdmin(page);
 
-      // Track any mutating server requests to guarantee prototype sends no real write commands
-      const unexpectedMutations: string[] = [];
-      page.on('request', (req) => {
-        const method = req.method();
-        const url = req.url();
-        if (
-          ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) &&
-          !url.includes('/auth/')
-        ) {
-          unexpectedMutations.push(`${method} ${url}`);
-        }
-      });
-
-      // 1. Navigate to Content Studio and open Bulk Import prototype
+      // 1. Navigate from Content Studio to Bulk Import
       await page.goto('/admin/content');
-      await expect(
-        page.getByRole('link', { name: 'Nhập hàng loạt (Prototype)' }),
-      ).toBeVisible();
-      await page.getByRole('link', { name: 'Nhập hàng loạt (Prototype)' }).click();
+      const importLink = page.getByRole('link', { name: /Nhập hàng loạt/ }).first();
+      await expect(importLink).toBeVisible();
+      await importLink.click();
 
       await expect(page).toHaveURL('/admin/content/bulk-import');
       await expect(
-        page.getByRole('heading', {
-          name: /Nhập nội dung hàng loạt/i,
-        }),
+        page.getByRole('heading', { name: /Nhập từ vựng hàng loạt/i }),
       ).toBeVisible();
 
-      // Check Prototype Banner
-      await expect(
-        page.getByText('Môi trường thử nghiệm giao diện (Design Prototype)'),
-      ).toBeVisible();
-      await expect(page.getByText(/MOCK DATA/)).toBeVisible();
-
-      // Check Stepper Navigation
+      // Stepper should display all 4 steps
       const nav = page.getByRole('navigation', {
-        name: 'Các bước nhập hàng loạt',
+        name: 'Tiến trình nhập hàng loạt',
       });
       await expect(nav).toBeVisible();
       await expect(nav.getByText('1. Nguồn & Chủ đề')).toBeVisible();
-      await expect(nav.getByText('2. Staging & Lỗi ô')).toBeVisible();
-      await expect(nav.getByText('3. Bản quyền & License')).toBeVisible();
-      await expect(nav.getByText('4. Tiến trình xử lý lô')).toBeVisible();
-      await expect(nav.getByText('5. Duyệt & Xuất bản')).toBeVisible();
+      await expect(nav.getByText('2. Xem trước & Xác thực')).toBeVisible();
+      await expect(nav.getByText('3. Cam kết & Xác nhận')).toBeVisible();
+      await expect(nav.getByText('4. Kết quả xử lý')).toBeVisible();
 
-      // 2. Step 1: Format selection & Mock dataset loading
-      await expect(
-        page.getByRole('button', { name: 'Bảng tính CSV (.csv)' }),
-      ).toBeVisible();
-      await expect(
-        page.getByRole('button', { name: 'Cấu trúc JSON (.json)' }),
-      ).toBeVisible();
-      await page.getByRole('button', { name: 'Cấu trúc JSON (.json)' }).click();
-      await page.getByRole('button', { name: 'Bảng tính CSV (.csv)' }).click();
-
-      // Click "Nạp 10 dòng dữ liệu mẫu"
+      // 2. Load built-in sample data
       await page
-        .getByRole('button', { name: 'Nạp 10 dòng dữ liệu mẫu thử nghiệm' })
+        .getByRole('button', { name: 'Nạp dữ liệu mẫu thử nghiệm' })
         .click();
 
-      // 3. Step 2: Staging Preview, Filter Pills, and Inline Row Error Resolution
+      // 3. Click Preview
+      const previewBtn = page.getByRole('button', {
+        name: 'Kiểm tra xem trước',
+      });
+      await expect(previewBtn).toBeVisible();
+      await previewBtn.click();
+
+      // 4. Verify Step 2 Preview & Validation Feedback
       await expect(
-        page.getByRole('heading', { name: /Bước 2: Bảng xem trước dữ liệu thô/i }),
+        page.getByText('Tổng số dòng').first(),
       ).toBeVisible();
+      await expect(page.getByText('Hợp lệ (Ready)').first()).toBeVisible();
+      await expect(page.getByText('Cảnh báo (Warnings)').first()).toBeVisible();
+      await expect(page.getByText('Lỗi chặn nạp (Invalid)').first()).toBeVisible();
 
-      // Metrics badges
-      await expect(page.getByText('Tổng: 10 dòng')).toBeVisible();
-      await expect(page.getByText('4 Hợp lệ')).toBeVisible();
-      await expect(page.getByText('2 Cảnh báo')).toBeVisible();
-      await expect(page.getByText('4 Lỗi chặn nạp')).toBeVisible();
+      // Verify row diagnostics rendered
+      await expect(page.getByText(/\[MEDIA_MISSING\]/).first()).toBeVisible();
+      await expect(page.getByText(/\[CEFR_MISMATCH\]/).first()).toBeVisible();
 
-      // Filter by Error
-      await page.getByRole('button', { name: 'Lỗi (4)' }).click();
-      await expect(page.getByText('Từ vựng "banana" bị trùng lặp').first()).toBeVisible();
-      await expect(
-        page.getByText('Cấp độ C2 không tương thích với chủ đề mục tiêu A1'),
-      ).toBeVisible();
-      await expect(
-        page.getByText('Nghĩa tiếng Việt không được để trống'),
-      ).toBeVisible();
+      // Test filter pills
+      await page.getByRole('button', { name: /Hợp lệ/ }).first().click();
+      await expect(page.getByText('apple', { exact: true })).toBeVisible();
 
-      // Test Inline Edit: Fix Row 5 (dog)
-      const editButtons = page.getByRole('button', { name: 'Sửa dòng' });
-      await editButtons.last().click();
+      await page.getByRole('button', { name: /Lỗi/ }).first().click();
+      await expect(page.getByText('cat', { exact: true })).toBeVisible();
 
-      // Quick edit dialog should open
+      await page.getByRole('button', { name: /Tất cả/ }).first().click();
+
+      // 5. Proceed to Commit confirmation dialog
+      const proceedBtn = page.getByRole('button', {
+        name: /Tiến hành xác nhận nạp/,
+      });
+      await expect(proceedBtn).toBeVisible();
+      await proceedBtn.click();
+
+      // Check Confirmation Dialog
       const dialog = page.getByRole('dialog');
       await expect(dialog).toBeVisible();
-      await expect(dialog.getByText(/Sửa nhanh dữ liệu dòng/)).toBeVisible();
-
-      // Fill in missing Vietnamese meaning
-      const meaningInput = dialog.getByLabel('Nghĩa tiếng Việt *');
-      await meaningInput.fill('con chó');
-      await dialog
-        .getByRole('button', { name: 'Lưu & Tự động kiểm tra lại' })
-        .click();
-
-      await expect(dialog).not.toBeVisible();
-
-      // Row 5 error is resolved; reset filter to All
-      await page.getByRole('button', { name: 'Tất cả (10)' }).click();
-      await expect(page.getByText('5 Hợp lệ')).toBeVisible();
-
-      // 4. Step 3: Provenance & Usage Rights
-      await nav.getByText('3. Bản quyền & License').click();
       await expect(
-        page.getByRole('heading', { name: /Bước 3: Nguồn gốc dữ liệu & Giấy phép/i }),
+        dialog.getByText('Xác nhận nạp nội dung theo lô'),
       ).toBeVisible();
 
-      // Legal disclaimer is prominently visible
-      await expect(
-        page.getByText('Quy tắc bản quyền & trách nhiệm thẩm định'),
-      ).toBeVisible();
-      await expect(
-        page.getByText('Có URL không có nghĩa là có quyền sử dụng'),
-      ).toBeVisible();
-
-      // Four provider cards
-      await expect(page.getByText('Nguồn Từ điển (Dictionary)')).toBeVisible();
-      await expect(page.getByText('Nguồn Hình ảnh (Image)')).toBeVisible();
-      await expect(page.getByText('Audio Phòng thu (Studio)')).toBeVisible();
-      await expect(page.getByText('Audio Tổng hợp TTS (AI Voice)')).toBeVisible();
-
-      // Provenance table
-      await expect(
-        page.getByText('Bảng đối soát nguồn gốc & giấy phép'),
-      ).toBeVisible();
-
-      // 5. Step 4: Batch Progress Simulation
-      await nav.getByText('4. Tiến trình xử lý lô').click();
-      await expect(
-        page.getByRole('heading', { name: /Bước 4: Tiến trình xử lý theo lô/i }),
-      ).toBeVisible();
-
-      // Pipeline stages visible
-      await expect(page.getByText('Giai đoạn 1: Kiểm tra cú pháp')).toBeVisible();
-      await expect(page.getByText('Giai đoạn 2: Lưu Staging DB')).toBeVisible();
-      await expect(
-        page.getByText('Giai đoạn 3: Sinh Media (TTS & Ảnh)'),
-      ).toBeVisible();
-
-      // Error items and simulated retry
-      await expect(
-        page.getByText('Phát hiện 2 mục bị gián đoạn trong quá trình sinh media'),
-      ).toBeVisible();
-      const retryBtn = page.getByRole('button', { name: 'Thử lại 2 mục lỗi' });
-      await expect(retryBtn).toBeVisible();
-      await retryBtn.click();
-
-      // Verify completion message
-      await expect(
-        page.getByText('Đã khôi phục và hoàn tất 10/10 mục'),
-      ).toBeVisible();
-
-      // 6. Step 5: Media Review & Publication Gate
-      await nav.getByText('5. Duyệt & Xuất bản').click();
-      await expect(
-        page.getByRole('heading', { name: /Bước 5: Thẩm duyệt Media/i }),
-      ).toBeVisible();
-
-      // Media cards gallery
-      await expect(
-        page.getByRole('heading', { name: /Phê duyệt hình ảnh & âm thanh/i }),
-      ).toBeVisible();
-
-      // Quality Gates Checklist
-      await expect(
-        page.getByText('Cổng kiểm tra xuất bản chủ đề (5 Quality Gates)'),
-      ).toBeVisible();
-      await expect(page.getByText('ĐỦ ĐIỀU KIỆN (5/5 MỤC ĐẠT)')).toBeVisible();
-
-      // Final Publish Action (Demo confirmation dialog)
-      const publishBtn = page.getByRole('button', {
-        name: 'Xuất bản chủ đề (Demo Gate)',
+      // Verify commit button is disabled until both checkboxes are checked
+      const confirmCommitBtn = dialog.getByRole('button', {
+        name: 'Xác nhận & Nạp dữ liệu',
       });
-      await expect(publishBtn).toBeVisible();
-      await publishBtn.click();
+      await expect(confirmCommitBtn).toBeDisabled();
 
-      const confirmDialog = page.getByRole('dialog');
-      await expect(confirmDialog).toBeVisible();
-      await expect(
-        confirmDialog.getByText('Xác nhận xuất bản chủ đề (Demo)'),
-      ).toBeVisible();
-      await confirmDialog
-        .getByRole('button', { name: 'Xác nhận xuất bản' })
-        .click();
-      await expect(
-        confirmDialog.getByText('Mô phỏng thành công! Chủ đề chuyển sang trạng thái PUBLISHED.'),
-      ).toBeVisible();
+      // Check both commitment checkboxes
+      await dialog.locator('#confirm-source-rights-checkbox').check();
+      await expect(confirmCommitBtn).toBeDisabled();
 
-      // 7. Verify NO unmocked server writes were made
-      expect(unexpectedMutations).toEqual([]);
+      await dialog.locator('#confirm-cefr-checkbox').check();
+      await expect(confirmCommitBtn).toBeEnabled();
+
+      // 6. Execute Commit
+      await confirmCommitBtn.click();
+
+      // 7. Verify Step 4 Results
+      await expect(dialog).not.toBeVisible();
+      await expect(
+        page.getByText('Nhập dữ liệu thành công hoàn toàn!'),
+      ).toBeVisible();
+      await expect(page.getByText('SUCCEEDED')).toBeVisible();
+
+      // Link to topic should be visible
+      await expect(
+        page.getByRole('link', { name: /Mở chủ đề trong Content Studio/ }),
+      ).toBeVisible();
     });
   }
+
+  test('validates file upload constraints: empty file and size limit', async ({
+    page,
+  }) => {
+    await auth(page, 'ADMIN');
+    await mockAdmin(page);
+    await page.goto('/admin/content/bulk-import');
+
+    // Trigger preview with empty input
+    const previewBtn = page.getByRole('button', {
+      name: 'Kiểm tra xem trước',
+    });
+    await previewBtn.click();
+
+    await expect(
+      page.getByText('Vui lòng chọn tệp hoặc nhập nội dung dữ liệu nguồn.'),
+    ).toBeVisible();
+  });
+
+  test('handles 400 server validation errors safely with structured diagnostics', async ({
+    page,
+  }) => {
+    await auth(page, 'ADMIN');
+    await mockAdmin(page);
+
+    // Override preview route to return 400 validation error
+    await page.route('**/api/v1/admin/content-imports/preview', (route) =>
+      route.fulfill({
+        status: 400,
+        json: failure(400, [
+          {
+            field: 'input.csv',
+            codes: ['COLUMN_LIMIT'],
+            messages: ['At most nine CSV columns are supported.'],
+          },
+        ]),
+      }),
+    );
+
+    await page.goto('/admin/content/bulk-import');
+    await page
+      .getByRole('button', { name: 'Nạp dữ liệu mẫu thử nghiệm' })
+      .click();
+    await page.getByRole('button', { name: 'Kiểm tra xem trước' }).click();
+
+    // Verify error translated and displayed safely
+    await expect(page.getByText('Thông tin chưa hợp lệ')).toBeVisible();
+    await expect(
+      page.getByText(/At most nine CSV columns are supported/),
+    ).toBeVisible();
+  });
+
+  test('handles PARTIAL_FAILED batch results and retry action', async ({
+    page,
+  }) => {
+    await auth(page, 'ADMIN');
+    await mockAdmin(page);
+
+    // Override commit to return PARTIAL_FAILED
+    await page.route('**/api/v1/admin/content-imports/*/commit', (route) =>
+      route.fulfill({
+        json: envelope({
+          batchId: 'batch-partial-1',
+          status: 'PARTIAL_FAILED',
+          phase: 'COMMIT',
+          revision: 2,
+          previewHash: 'hash-preview-mock',
+          policyVersion: 'text-import-v1',
+          counts: {
+            totalRows: 2,
+            COMMITTED_DRAFT: 1,
+            SKIPPED: 0,
+            FAILED: 1,
+          },
+          progress: { selectedRows: 2, settledRows: 2 },
+          topicId: 'topic-1',
+          mediaStatus: 'NOT_REQUESTED',
+          allowedActions: ['RETRY'],
+          createdAt: '2026-10-20T00:00:00.000Z',
+          updatedAt: '2026-10-20T00:01:00.000Z',
+          rows: [
+            {
+              id: 'row-1',
+              rowNumber: 1,
+              status: 'COMMITTED_DRAFT',
+              diagnostics: [],
+              result: {
+                entryId: 'entry-1',
+                senseId: 'sense-1',
+                topicId: 'topic-1',
+              },
+            },
+            {
+              id: 'row-2',
+              rowNumber: 2,
+              status: 'FAILED',
+              diagnostics: [
+                {
+                  field: 'row',
+                  code: 'DATABASE_UNAVAILABLE',
+                  message: 'Temporary database failure; retry this row.',
+                  severity: 'ERROR',
+                  stage: 'COMMIT',
+                  retryable: true,
+                },
+              ],
+              retryable: true,
+            },
+          ],
+        }),
+      }),
+    );
+
+    await page.goto('/admin/content/bulk-import');
+    await page
+      .getByRole('button', { name: 'Nạp dữ liệu mẫu thử nghiệm' })
+      .click();
+    await page.getByRole('button', { name: 'Kiểm tra xem trước' }).click();
+
+    await page
+      .getByRole('button', { name: /Tiến hành xác nhận nạp/ })
+      .click();
+
+    const dialog = page.getByRole('dialog');
+    await dialog.locator('#confirm-source-rights-checkbox').check();
+    await dialog.locator('#confirm-cefr-checkbox').check();
+    await dialog.getByRole('button', { name: 'Xác nhận & Nạp dữ liệu' }).click();
+
+    // Verify Partial Success Banner
+    await expect(
+      page.getByText('Nhập dữ liệu thành công một phần (Partial Success)'),
+    ).toBeVisible();
+    await expect(page.getByText('PARTIAL_FAILED')).toBeVisible();
+
+    // Verify retry button is visible on failed row
+    const retryBtn = page.getByRole('button', { name: 'Thử lại' });
+    await expect(retryBtn).toBeVisible();
+    await retryBtn.click();
+
+    // After retry succeeds, status updates
+    await expect(
+      page.getByText('Nhập dữ liệu thành công hoàn toàn!'),
+    ).toBeVisible();
+  });
+
+  test('restricts student and teacher roles from accessing bulk import', async ({
+    page,
+  }) => {
+    // STUDENT role attempt
+    await auth(page, 'STUDENT');
+    await page.goto('/admin/content/bulk-import');
+
+    // Should not render bulk import studio; redirected or 404/denied
+    await expect(
+      page.getByRole('heading', { name: /Nhập từ vựng hàng loạt/i }),
+    ).not.toBeVisible();
+  });
 });

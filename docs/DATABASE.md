@@ -1,5 +1,13 @@
 # Database Design
 
+Prompt 03A adds only ContentImportBatch, ContentImportRow and ContentImportAction
+through `20261020000000_content_import`. Batch owner/topic FKs and row/action batch
+FKs use RESTRICT/CASCADE; unique owner/createKey and batch/operation/key protect
+receipts, unique batch/rowNumber protects row identity. JSON holds bounded normalized
+candidates, decisions, diagnostics and atomic result mappings; no raw CSV or provider
+payload. Existing entry/sense/topic/media models retain their fields and gates.
+See [BULK_IMPORT_API.md](./BULK_IMPORT_API.md) for state/retry/retention semantics.
+
 Current delivery: Prompt 06 adds the five content tables described in section 8. Sections 5–7 retain historical migration/gate evidence; their earlier deferred-content statements describe those stages only.
 
 Prompt 07 adds the additive `20261018030000_editorial_review` migration: `VocabularyEntry.status` reuses `ContentStatus`; `MediaAsset.reviewedById`, `reviewedAt` and bounded `rejectionReason` record explicit review, with a named reviewer relation and `(reviewedById,reviewedAt)` index. Existing content rows remain DRAFT/unchanged. Rejected assets use existing `MediaStatus.ARCHIVED`; there is no duplicate review enum. Approval is an admin assertion and does not fetch URLs or verify a licence independently.

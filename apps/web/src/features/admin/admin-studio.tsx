@@ -141,7 +141,7 @@ function Topics() {
             href="/admin/content/bulk-import"
           >
             <UploadCloud aria-hidden className="size-4 text-primary" />
-            <span>Nhập hàng loạt (Prototype)</span>
+            <span>Nhập hàng loạt</span>
           </Link>
           <Link
             className={`${primaryButton} gap-2 shadow-xs`}

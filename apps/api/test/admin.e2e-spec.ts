@@ -16,6 +16,12 @@ import type { OpenAPIObject } from '@nestjs/swagger';
 
 const origin = 'http://localhost:3000';
 export const adminRoutes = [
+  ['post', 'content-imports/preview'],
+  ['post', 'content-imports'],
+  ['get', 'content-imports/batch'],
+  ['get', 'content-imports/batch/rows'],
+  ['post', 'content-imports/batch/commit'],
+  ['post', 'content-imports/batch/retry'],
   ['get', 'topics'],
   ['post', 'topics'],
   ['get', 'topics/topic'],

@@ -1,5 +1,9 @@
 # API Conventions
 
+Prompt 03A implements six ADMIN owner-scoped text import routes under
+`/admin/content-imports`; see [BULK_IMPORT_API.md](./BULK_IMPORT_API.md). They reuse
+the existing envelope and safe errors, adding rich row diagnostics inside data.
+
 Prompt 07 adds 23 ADMIN-only content, membership, vocabulary and media-review operations. See [ADMIN_CONTENT_API.md](./ADMIN_CONTENT_API.md) for exact paths, DTOs, lifecycle, authorization, quality errors and examples. Public catalogue routes remain public; admin routes always require enabled auth, a bearer access JWT and the current database ADMIN role, with trusted Origin on writes.
 
 ## 1. Base URL and response envelope

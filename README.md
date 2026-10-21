@@ -1,5 +1,8 @@
 # VocaStep — Technology Documentation
 
+Bulk text import backend (Prompt 03A): xem [contract thực tế](./docs/BULK_IMPORT_API.md)
+và [báo cáo triển khai/kiểm thử](./docs/BULK_IMPORT_IMPLEMENTATION_REPORT.md).
+
 Bộ tài liệu định hướng công nghệ và quy ước phát triển cho **VocaStep — A Vocabulary Learning Platform**.
 
 VocaStep là nền tảng học từ vựng tiếng Anh theo cấp độ CEFR, dành cho người mới bắt đầu, trẻ em và người muốn củng cố kiến thức căn bản. Mỗi chủ đề có 5 dạng bài cố định: Audio → Word, Word → Image, Audio → Image, Fill in và Dictation. Nền tảng còn có tài khoản học viên/giáo viên/quản trị viên, lớp học, giao bài, điểm danh và báo cáo kết quả.

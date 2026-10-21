@@ -1,28 +1,22 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
-  Check,
   CheckCircle2,
-  Download,
-  Edit2,
-  FileCheck2,
-  FileCode,
   FileSpreadsheet,
-  Filter,
-  Image as ImageIcon,
-  Layers,
+  FileText,
+  FolderOpen,
+  FolderPlus,
+  Info,
+  RefreshCw,
   RotateCcw,
-  ShieldAlert,
   ShieldCheck,
-  Sparkles,
   Upload,
   UploadCloud,
-  Volume2,
   XCircle,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -31,7 +25,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Alert } from '@/components/ui/alert';
-import { Progress } from '@/components/ui/progress';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -40,797 +33,1241 @@ import {
   DialogDescription,
   DialogTitle,
 } from '@/components/ui/dialog';
-import type { CefrCode } from '@/lib/types';
-import { CEFR_CODES } from '@/lib/types';
-import { inputClass, primaryButton, secondaryButton } from '@/components/ui';
+import { useAuth } from '@/components/auth-provider';
+import {
+  PageHeading,
+  inputClass,
+  primaryButton,
+  secondaryButton,
+} from '@/components/ui';
+import { adminApi } from '@/lib/admin-api';
+import { adminImportApi } from '@/lib/admin-import-api';
+import { ApiClientError } from '@/lib/api-client';
+import type { AdminTopic } from '@/lib/admin-types';
+import { CEFR_CODES, type CefrCode } from '@/lib/types';
+import { generateSlug, translateAdminError } from '../admin-errors';
 import type {
-  ImportFormat,
-  ImportTarget,
-  MockImportRow,
-  RowValidationStatus,
+  CommitImportInput,
+  ImportActionResult,
+  ImportBatchView,
+  ImportDecisionInput,
+  ImportFormatType,
+  ImportPreviewResult,
+  ImportTargetType,
+  PreviewImportInput,
+  RowFilterType,
 } from './types';
 import {
-  INITIAL_MOCK_ROWS,
   SAMPLE_CSV_TEMPLATE,
-  SAMPLE_TOPICS,
+  SAMPLE_JSON_TEMPLATE,
 } from './mock-data';
 
+const MAX_SOURCE_BYTES = 2 * 1024 * 1024; // 2 MiB limit
+const MAX_DATA_ROWS = 1000;
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function generateUuid(): string {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+    return crypto.randomUUID();
+  }
+  // Fallback RFC4122 v4 UUID
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
 export function BulkImportStudio() {
-  const [activeStep, setActiveStep] = useState<number>(1);
-  const [format, setFormat] = useState<ImportFormat>('CSV');
-  const [targetType, setTargetType] = useState<ImportTarget>('NEW_TOPIC');
-  const [selectedTopicId, setSelectedTopicId] = useState<string>(
-    SAMPLE_TOPICS[0].id,
+  const { session } = useAuth();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Authenticated API runner
+  const callAdmin = useCallback(
+    <T,>(operation: (token: string) => Promise<T>) =>
+      session.authenticated(operation),
+    [session],
   );
-  const [newTopicTitle, setNewTopicTitle] = useState('Động vật quen thuộc (Mới)');
-  const [newTopicSlug, setNewTopicSlug] = useState('dong-vat-quen-thuoc');
-  const [newTopicLevel, setNewTopicLevel] = useState('A1');
+
+  // Available draft topics for target selection
+  const [draftTopics, setDraftTopics] = useState<AdminTopic[]>([]);
+  const [loadingTopics, setLoadingTopics] = useState(false);
+
+  // Step state: 1 (Config) -> 2 (Preview) -> 3 (Confirm) -> 4 (Results)
+  const [activeStep, setActiveStep] = useState<1 | 2 | 3 | 4>(1);
+
+  // Step 1: Input configuration
+  const [format, setFormat] = useState<ImportFormatType>('CSV');
+  const [targetType, setTargetType] = useState<ImportTargetType>('NEW_TOPIC');
+  const [selectedTopicId, setSelectedTopicId] = useState<string>('');
+
+  const [newTopicTitle, setNewTopicTitle] = useState('Từ vựng cơ bản');
+  const [newTopicSlug, setNewTopicSlug] = useState('tu-vung-co-ban');
+  const [newTopicLevel, setNewTopicLevel] = useState<CefrCode>('A1');
   const [newTopicDesc, setNewTopicDesc] = useState(
-    'Bộ từ vựng cơ bản về các con vật quen thuộc trong đời sống thường ngày.',
+    'Chủ đề từ vựng được nhập hàng loạt qua Content Studio.',
   );
 
-  // Staging Rows State (Client-editable for UX testing)
-  const [rows, setRows] = useState<MockImportRow[]>(INITIAL_MOCK_ROWS);
-  const [statusFilter, setStatusFilter] = useState<'ALL' | RowValidationStatus>(
-    'ALL',
+  const [provider, setProvider] = useState('VocaStep Editorial Team');
+  const [attribution, setAttribution] = useState('');
+
+  const [sourceText, setSourceText] = useState('');
+  const [fileName, setFileName] = useState('');
+  const [fileSize, setFileSize] = useState(0);
+  const [inputError, setInputError] = useState<string | null>(null);
+
+  // Step 2: Preview & Staging
+  const [previewData, setPreviewData] = useState<ImportPreviewResult | null>(
+    null,
   );
-  const [editingRow, setEditingRow] = useState<MockImportRow | null>(null);
+  const [previewError, setPreviewError] = useState<unknown>(null);
+  const [isPreviewing, setIsPreviewing] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<RowFilterType>('ALL');
 
-  // Progress Simulation State
-  const [simulationRunning, setSimulationRunning] = useState(false);
-  const [progressPercent, setProgressPercent] = useState(70);
-  const [failedItemCount, setFailedItemCount] = useState(2);
-  const [simulationComplete, setSimulationComplete] = useState(false);
+  // User decisions per row (keyed by rowNumber)
+  const [rowDecisions, setRowDecisions] = useState<
+    Record<
+      number,
+      {
+        action: 'CREATE' | 'REUSE' | 'SKIP';
+        reason?: string;
+      }
+    >
+  >({});
 
-  // Audio preview playing state
-  const [playingAudioId, setPlayingAudioId] = useState<string | null>(null);
+  // Step 3: Commit Confirmation
+  const [confirmSourceRights, setConfirmSourceRights] = useState(false);
+  const [confirmCefr, setConfirmCefr] = useState(false);
+  const [isCommitModalOpen, setIsCommitModalOpen] = useState(false);
+  const [isCommitting, setIsCommitting] = useState(false);
+  const [commitError, setCommitError] = useState<unknown>(null);
 
-  // Confirmation dialog for publication demo
-  const [publishDialogOpen, setPublishDialogOpen] = useState(false);
-  const [publishSuccess, setPublishSuccess] = useState(false);
-
-  // Re-calculate counts
-  const validCount = useMemo(
-    () => rows.filter((r) => r.status === 'VALID').length,
-    [rows],
+  // Step 4: Batch Execution Results
+  const [batchId, setBatchId] = useState<string | null>(null);
+  const [batchView, setBatchView] = useState<ImportBatchView | null>(null);
+  const [actionResult, setActionResult] = useState<ImportActionResult | null>(
+    null,
   );
-  const warningCount = useMemo(
-    () => rows.filter((r) => r.status === 'WARNING').length,
-    [rows],
-  );
-  const errorCount = useMemo(
-    () => rows.filter((r) => r.status === 'ERROR').length,
-    [rows],
-  );
+  const [retryingRowId, setRetryingRowId] = useState<string | null>(null);
+  const [retryError, setRetryError] = useState<unknown>(null);
 
-  const filteredRows = useMemo(() => {
-    if (statusFilter === 'ALL') return rows;
-    return rows.filter((r) => r.status === statusFilter);
-  }, [rows, statusFilter]);
-
-  // Handle row edit save and re-validation
-  function handleSaveEdit(updated: MockImportRow) {
-    const nextRows = rows.map((r) => (r.id === updated.id ? updated : r));
-
-    // Dynamic re-validation logic
-    const revalidated = nextRows.map((row) => {
-      const issues: { field: string; code: string; message: string }[] = [];
-
-      // Duplicate check
-      const duplicates = nextRows.filter(
-        (other) =>
-          other.id !== row.id &&
-          other.headword.trim().toLowerCase() ===
-            row.headword.trim().toLowerCase(),
-      );
-      if (duplicates.length > 0) {
-        issues.push({
-          field: 'headword',
-          code: 'DUPLICATE_IN_BATCH',
-          message: `Từ vựng "${row.headword}" bị trùng lặp với dòng ${duplicates.map((d) => d.rowNumber).join(', ')}.`,
+  // Fetch draft topics when selecting existing topic
+  const handleSelectExistingTopic = useCallback(() => {
+    setTargetType('EXISTING_TOPIC');
+    if (draftTopics.length === 0) {
+      setLoadingTopics(true);
+      callAdmin((token) =>
+        adminApi.topics(token, { status: 'DRAFT', limit: 50 }),
+      )
+        .then((res) => {
+          setDraftTopics(res.data);
+          if (res.data.length > 0 && !selectedTopicId) {
+            setSelectedTopicId(res.data[0].id);
+          }
+        })
+        .catch(() => {
+          // Topics load error handled gracefully
+        })
+        .finally(() => {
+          setLoadingTopics(false);
         });
-      }
-
-      // Empty meaningVi
-      if (!row.meaningVi.trim()) {
-        issues.push({
-          field: 'meaningVi',
-          code: 'REQUIRED_FIELD_EMPTY',
-          message: 'Nghĩa tiếng Việt không được để trống.',
-        });
-      }
-
-      // CEFR mismatch check against target topic level
-      const targetLevel =
-        targetType === 'NEW_TOPIC'
-          ? newTopicLevel
-          : SAMPLE_TOPICS.find((t) => t.id === selectedTopicId)?.cefrLevel ??
-            'A1';
-      if (row.cefrLevel !== targetLevel) {
-        issues.push({
-          field: 'cefrLevel',
-          code: 'CEFR_MISMATCH',
-          message: `Cấp độ ${row.cefrLevel} không tương thích với chủ đề mục tiêu ${targetLevel}.`,
-        });
-      }
-
-      // Optional warning check
-      if (!row.exampleSentence?.trim()) {
-        issues.push({
-          field: 'exampleSentence',
-          code: 'MISSING_OPTIONAL_EXAMPLE',
-          message: 'Khuyến nghị bổ sung câu ví dụ minh họa ngữ cảnh.',
-        });
-      }
-
-      const hasError = issues.some((i) => i.code !== 'MISSING_OPTIONAL_EXAMPLE');
-      const hasWarning = issues.some(
-        (i) => i.code === 'MISSING_OPTIONAL_EXAMPLE',
-      );
-
-      return {
-        ...row,
-        validationIssues: issues,
-        status: hasError
-          ? ('ERROR' as const)
-          : hasWarning
-            ? ('WARNING' as const)
-            : ('VALID' as const),
-      };
-    });
-
-    setRows(revalidated);
-    setEditingRow(null);
-  }
-
-  // Handle Quick Approve / Reject in Media Review
-  function handleMediaStatusToggle(
-    rowId: string,
-    type: 'IMAGE' | 'AUDIO',
-    nextStatus: 'APPROVED' | 'REJECTED' | 'DRAFT',
-  ) {
-    setRows((prev) =>
-      prev.map((r) => {
-        if (r.id !== rowId) return r;
-        if (type === 'IMAGE') {
-          return {
-            ...r,
-            imageProvenance: {
-              ...r.imageProvenance,
-              mediaStatus: nextStatus,
-              reviewed: nextStatus === 'APPROVED',
-            },
-          };
-        } else {
-          return {
-            ...r,
-            audioProvenance: {
-              ...r.audioProvenance,
-              mediaStatus: nextStatus,
-              reviewed: nextStatus === 'APPROVED',
-            },
-          };
-        }
-      }),
-    );
-  }
-
-  // Native CSV download simulation
-  function handleDownloadTemplate() {
-    const blob = new Blob([SAMPLE_CSV_TEMPLATE], {
-      type: 'text/csv;charset=utf-8;',
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', 'vocastep_bulk_import_template.csv');
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  }
-
-  // Audio tone playback simulation
-  function handlePlayAudioSimulation(id: string) {
-    setPlayingAudioId(id);
-    try {
-      const AudioContextClass =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext })
-          .webkitAudioContext;
-      if (AudioContextClass) {
-        const ctx = new AudioContextClass();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(440, ctx.currentTime);
-        gain.gain.setValueAtTime(0.1, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.4);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.4);
-      }
-    } catch {
-      // AudioContext unavailable in headless tests
     }
-    setTimeout(() => setPlayingAudioId(null), 600);
-  }
+  }, [callAdmin, draftTopics.length, selectedTopicId]);
+
+  // Handle title change & auto-generate slug
+  const handleTitleChange = (val: string) => {
+    setNewTopicTitle(val);
+    setNewTopicSlug(generateSlug(val));
+  };
+
+  // Handle file picker selection
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setInputError(null);
+    setFileName(file.name);
+    setFileSize(file.size);
+
+    if (file.size === 0) {
+      setInputError('Tệp rỗng (0 bytes). Vui lòng chọn tệp có nội dung.');
+      setSourceText('');
+      return;
+    }
+
+    if (file.size > MAX_SOURCE_BYTES) {
+      setInputError(
+        `Kích thước tệp (${formatBytes(file.size)}) vượt quá giới hạn tối đa 2 MiB.`,
+      );
+      setSourceText('');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const text = String(event.target?.result ?? '');
+      setSourceText(text);
+    };
+    reader.onerror = () => {
+      setInputError('Không thể đọc tệp. Vui lòng thử lại.');
+    };
+    reader.readAsText(file, 'utf-8');
+  };
+
+  // Load built-in sample template
+  const handleLoadSample = () => {
+    setInputError(null);
+    if (format === 'CSV') {
+      setSourceText(SAMPLE_CSV_TEMPLATE);
+      setFileName('mau_tu_vung_vocastep.csv');
+      setFileSize(new Blob([SAMPLE_CSV_TEMPLATE]).size);
+    } else {
+      setSourceText(SAMPLE_JSON_TEMPLATE);
+      setFileName('mau_tu_vung_vocastep.json');
+      setFileSize(new Blob([SAMPLE_JSON_TEMPLATE]).size);
+    }
+  };
+
+  // Build Preview Payload
+  const buildPreviewPayload = (): PreviewImportInput => {
+    let parsedInput: {
+      format: 'CSV' | 'JSON';
+      csv?: string;
+      rows?: Record<string, unknown>[];
+    };
+
+    if (format === 'CSV') {
+      parsedInput = {
+        format: 'CSV',
+        csv: sourceText,
+      };
+    } else {
+      let rows: Record<string, unknown>[] = [];
+      try {
+        const parsed = JSON.parse(sourceText);
+        if (Array.isArray(parsed)) {
+          rows = parsed;
+        } else if (parsed && Array.isArray(parsed.rows)) {
+          rows = parsed.rows;
+        } else {
+          throw new Error('JSON phải là một mảng các đối tượng từ vựng.');
+        }
+      } catch (err) {
+        throw new ApiClientError(
+          400,
+          'INVALID_JSON',
+          err instanceof Error
+            ? err.message
+            : 'Cú pháp JSON không hợp lệ. Vui lòng kiểm tra lại.',
+        );
+      }
+      parsedInput = {
+        format: 'JSON',
+        rows,
+      };
+    }
+
+    return {
+      schemaVersion: 1,
+      input: parsedInput,
+      target:
+        targetType === 'NEW_TOPIC'
+          ? {
+              newTopic: {
+                title: newTopicTitle.trim(),
+                slug: newTopicSlug.trim(),
+                description: newTopicDesc.trim(),
+                cefrLevel: newTopicLevel,
+              },
+            }
+          : {
+              topicId: selectedTopicId,
+            },
+      sourceDeclaration: {
+        kind: 'SELF_AUTHORED',
+        provider: provider.trim() || 'VocaStep Editorial Team',
+        attribution: attribution.trim() || undefined,
+      },
+      duplicatePolicy: 'REVIEW',
+    };
+  };
+
+  // Run Preview Request (POST /admin/content-imports/preview)
+  const handleRunPreview = async () => {
+    setInputError(null);
+    setPreviewError(null);
+
+    const trimmedSource = sourceText.trim();
+    if (!trimmedSource) {
+      setInputError('Vui lòng chọn tệp hoặc nhập nội dung dữ liệu nguồn.');
+      return;
+    }
+
+    if (targetType === 'EXISTING_TOPIC' && !selectedTopicId) {
+      setInputError('Vui lòng chọn một chủ đề DRAFT đích.');
+      return;
+    }
+
+    if (targetType === 'NEW_TOPIC' && (!newTopicTitle || !newTopicSlug)) {
+      setInputError('Vui lòng nhập tên và slug cho chủ đề mới.');
+      return;
+    }
+
+    try {
+      setIsPreviewing(true);
+      const payload = buildPreviewPayload();
+      const res = await callAdmin((token) =>
+        adminImportApi.preview(token, payload),
+      );
+      setPreviewData(res.data);
+
+      // Initialize default decisions for preview rows
+      const decisions: Record<
+        number,
+        { action: 'CREATE' | 'REUSE' | 'SKIP'; reason?: string }
+      > = {};
+
+      for (const row of res.data.rows) {
+        if (row.status === 'INVALID') {
+          // Invalid rows cannot be committed; default to SKIP
+          decisions[row.rowNumber] = {
+            action: 'SKIP',
+            reason: 'Dòng có lỗi xác thực',
+          };
+        } else if (
+          row.existing &&
+          row.existing.senseIds &&
+          row.existing.senseIds.length > 0
+        ) {
+          // Existing sense: default to REUSE
+          decisions[row.rowNumber] = { action: 'REUSE' };
+        } else {
+          // Ready or existing entry without sense: default to CREATE
+          decisions[row.rowNumber] = { action: 'CREATE' };
+        }
+      }
+
+      setRowDecisions(decisions);
+      setActiveStep(2);
+    } catch (err) {
+      setPreviewError(err);
+    } finally {
+      setIsPreviewing(false);
+    }
+  };
+
+  // Filter preview rows
+  const filteredRows = useMemo(() => {
+    if (!previewData) return [];
+    switch (statusFilter) {
+      case 'READY':
+        return previewData.rows.filter((r) => r.status === 'READY');
+      case 'NEEDS_REVIEW':
+        return previewData.rows.filter((r) => r.status === 'NEEDS_REVIEW');
+      case 'INVALID':
+        return previewData.rows.filter((r) => r.status === 'INVALID');
+      case 'DUPLICATE':
+        return previewData.rows.filter((r) =>
+          r.diagnostics.some((d) =>
+            ['DUPLICATE_IN_FILE', 'SENSE_EXISTS', 'ENTRY_EXISTS'].includes(
+              d.code,
+            ),
+          ),
+        );
+      case 'ALL':
+      default:
+        return previewData.rows;
+    }
+  }, [previewData, statusFilter]);
+
+  // Decision breakdown counts
+  const decisionStats = useMemo(() => {
+    if (!previewData) return { create: 0, reuse: 0, skip: 0, invalidCount: 0 };
+    let create = 0;
+    let reuse = 0;
+    let skip = 0;
+    let invalidCount = 0;
+
+    for (const row of previewData.rows) {
+      if (row.status === 'INVALID') {
+        invalidCount++;
+        skip++;
+        continue;
+      }
+      const dec = rowDecisions[row.rowNumber]?.action ?? 'CREATE';
+      if (dec === 'CREATE') create++;
+      else if (dec === 'REUSE') reuse++;
+      else skip++;
+    }
+
+    return { create, reuse, skip, invalidCount };
+  }, [previewData, rowDecisions]);
+
+  // Execute Commit Flow: Create Batch -> Commit Batch
+  const handleExecuteCommit = async () => {
+    if (!previewData) return;
+    setCommitError(null);
+    setIsCommitting(true);
+
+    try {
+      const payload = buildPreviewPayload();
+
+      // 1. Create persisted batch (POST /admin/content-imports with Idempotency-Key)
+      const createKey = generateUuid();
+      const createRes = await callAdmin((token) =>
+        adminImportApi.create(token, payload, createKey),
+      );
+
+      const batch = createRes.data;
+      setBatchId(batch.batchId);
+
+      // Map user decisions to server row IDs
+      const commitDecisions: ImportDecisionInput[] = [];
+
+      for (const serverRow of batch.rows) {
+        const userDecision = rowDecisions[serverRow.rowNumber] ?? {
+          action: serverRow.status === 'INVALID' ? 'SKIP' : 'CREATE',
+        };
+
+        if (serverRow.status === 'INVALID' || userDecision.action === 'SKIP') {
+          commitDecisions.push({
+            rowId: serverRow.id,
+            action: 'SKIP',
+            reason: userDecision.reason || 'Bỏ qua dòng này',
+          });
+          continue;
+        }
+
+        // Get confirmed fields from candidate
+        const confirmedFields = Object.keys(serverRow.candidate);
+
+        if (userDecision.action === 'REUSE') {
+          commitDecisions.push({
+            rowId: serverRow.id,
+            action: 'REUSE',
+            entryId: serverRow.existing?.entryId,
+            senseId: serverRow.existing?.senseIds[0],
+            confirmSourceRights: true,
+            confirmCefr: true,
+            confirmedFields,
+          });
+        } else {
+          commitDecisions.push({
+            rowId: serverRow.id,
+            action: 'CREATE',
+            entryId: serverRow.existing?.entryId, // optional entryId if entry exists
+            confirmSourceRights: true,
+            confirmCefr: true,
+            confirmedFields,
+          });
+        }
+      }
+
+      // 2. Commit batch decisions (POST /admin/content-imports/:id/commit with Idempotency-Key)
+      const commitKey = generateUuid();
+      const commitInput: CommitImportInput = {
+        expectedRevision: batch.revision,
+        previewHash: batch.previewHash,
+        decisions: commitDecisions,
+      };
+
+      const commitRes = await callAdmin((token) =>
+        adminImportApi.commit(token, batch.batchId, commitInput, commitKey),
+      );
+
+      setActionResult(commitRes.data);
+      setBatchView(commitRes.data);
+      setIsCommitModalOpen(false);
+      setActiveStep(4);
+    } catch (err) {
+      setCommitError(err);
+    } finally {
+      setIsCommitting(false);
+    }
+  };
+
+  // Retry failed row (POST /admin/content-imports/:id/retry)
+  const handleRetryRow = async (rowId: string) => {
+    if (!batchId || !batchView) return;
+    setRetryError(null);
+    setRetryingRowId(rowId);
+
+    try {
+      const retryKey = generateUuid();
+      const res = await callAdmin((token) =>
+        adminImportApi.retry(
+          token,
+          batchId,
+          {
+            expectedRevision: batchView.revision,
+            rowIds: [rowId],
+          },
+          retryKey,
+        ),
+      );
+
+      setActionResult(res.data);
+      setBatchView(res.data);
+    } catch (err) {
+      setRetryError(err);
+    } finally {
+      setRetryingRowId(null);
+    }
+  };
+
+  // Refresh batch status (GET /admin/content-imports/:id)
+  const handleRefreshBatch = async () => {
+    if (!batchId) return;
+    try {
+      const res = await callAdmin((token) => adminImportApi.get(token, batchId));
+      setBatchView(res.data);
+    } catch (err) {
+      setRetryError(err);
+    }
+  };
+
+  // Reset form to start a new batch
+  const handleReset = () => {
+    setActiveStep(1);
+    setSourceText('');
+    setFileName('');
+    setFileSize(0);
+    setInputError(null);
+    setPreviewData(null);
+    setPreviewError(null);
+    setRowDecisions({});
+    setBatchId(null);
+    setBatchView(null);
+    setActionResult(null);
+    setConfirmSourceRights(false);
+    setConfirmCefr(false);
+  };
 
   return (
-    <div className="space-y-8">
-      {/* Back button & Title bar */}
+    <div className="space-y-6">
+      {/* Top Header & Breadcrumb */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/50 pb-5">
-        <div className="space-y-1">
+        <PageHeading step="Content Studio" title="Nhập từ vựng hàng loạt">
+          <p>
+            Nhập danh sách từ vựng chuẩn hóa từ tệp CSV hoặc JSON theo API Text
+            Import đồng bộ.
+          </p>
+        </PageHeading>
+
+        <div className="flex items-center gap-2">
           <Link
-            className={`${secondaryButton} gap-1.5 mb-2 inline-flex text-xs`}
+            className={`${secondaryButton} gap-2 shadow-xs`}
             href="/admin/content"
           >
-            <ArrowLeft aria-hidden className="size-3.5" />
+            <ArrowLeft aria-hidden className="size-4" />
             <span>Về Content Studio</span>
           </Link>
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
-              Nhập nội dung hàng loạt (Bulk Content Studio)
-            </h1>
-            <Badge
-              variant="outline"
-              className="border-primary/40 bg-primary/10 text-primary font-bold"
+          {activeStep > 1 && (
+            <Button
+              className={`${secondaryButton} gap-2 shadow-xs`}
+              onClick={handleReset}
             >
-              PROTOTYPE UX
-            </Badge>
-          </div>
-          <p className="text-sm text-text-muted max-w-3xl leading-relaxed">
-            Khảo sát luồng nhập dữ liệu từ vựng theo lô (CSV/JSON), xem trước bảng
-            staging, kiểm soát lỗi từng ô, đối soát quyền sở hữu/license và quản
-            lý sinh media tự động.
-          </p>
+              <RotateCcw aria-hidden className="size-4" />
+              <span>Nhập lô mới</span>
+            </Button>
+          )}
         </div>
       </div>
 
-      {/* Prominent Prototype Notice Banner */}
-      <Alert
-        variant="default"
-        className="rounded-2xl border-2 border-amber-400/40 bg-amber-50/70 p-5 text-amber-900 shadow-xs"
-      >
-        <div className="flex items-start gap-3.5">
-          <ShieldAlert className="mt-0.5 size-5 shrink-0 text-amber-600" />
-          <div className="space-y-1 text-xs leading-relaxed">
-            <strong className="block text-sm font-bold text-amber-950">
-              Môi trường thử nghiệm giao diện (Design Prototype)
-            </strong>
-            <p>
-              Toàn bộ dữ liệu hiển thị dưới đây là <strong>MOCK DATA</strong>;
-              chưa kết nối API ghi dữ liệu thật, không upload vào R2 production và
-              không gọi các dịch vụ trả phí bên ngoài (như TTS hoặc Search AI). Mọi
-              thao tác sửa, duyệt và xuất bản chỉ có giá trị minh họa trải nghiệm
-              người dùng (UX).
-            </p>
-          </div>
-        </div>
-      </Alert>
-
-      {/* Stepper Navigation */}
-      <nav aria-label="Các bước nhập hàng loạt" className="space-y-2">
-        <div className="flex justify-between text-xs font-semibold text-text-muted px-1">
-          <span>Tiến trình thiết kế: Bước {activeStep}/5</span>
-          <span>
-            {activeStep === 1
-              ? '1. Chọn nguồn & Chủ đề'
-              : activeStep === 2
-                ? '2. Xem trước & Sửa lỗi'
-                : activeStep === 3
-                  ? '3. Bản quyền & Nguồn gốc'
-                  : activeStep === 4
-                    ? '4. Tiến trình xử lý lô'
-                    : '5. Duyệt Media & Xuất bản'}
-          </span>
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+      {/* Stepper Indicator */}
+      <nav aria-label="Tiến trình nhập hàng loạt" className="w-full">
+        <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
           {[
-            { step: 1, label: '1. Nguồn & Chủ đề', icon: FileSpreadsheet },
-            { step: 2, label: '2. Staging & Lỗi ô', icon: FileCheck2 },
-            { step: 3, label: '3. Bản quyền & License', icon: ShieldCheck },
-            { step: 4, label: '4. Tiến trình xử lý lô', icon: Layers },
-            { step: 5, label: '5. Duyệt & Xuất bản', icon: Sparkles },
+            { step: 1, label: '1. Nguồn & Chủ đề' },
+            { step: 2, label: '2. Xem trước & Xác thực' },
+            { step: 3, label: '3. Cam kết & Xác nhận' },
+            { step: 4, label: '4. Kết quả xử lý' },
           ].map((item) => {
-            const Icon = item.icon;
             const isCurrent = activeStep === item.step;
             const isCompleted = activeStep > item.step;
-
             return (
-              <button
+              <li
                 key={item.step}
-                type="button"
-                onClick={() => setActiveStep(item.step)}
-                className={`flex items-center gap-2 rounded-xl border p-3 text-left text-xs font-bold transition-all cursor-pointer ${
+                className={`flex items-center gap-2.5 rounded-xl border p-3 text-xs font-semibold transition-all sm:text-sm ${
                   isCurrent
-                    ? 'border-primary bg-primary-soft text-primary shadow-xs ring-2 ring-primary/20'
+                    ? 'border-primary bg-primary/10 text-primary shadow-xs'
                     : isCompleted
-                      ? 'border-success/30 bg-success/5 text-success hover:border-success/50'
-                      : 'border-border/70 bg-surface text-text-muted hover:border-primary/40 hover:text-foreground'
+                      ? 'border-border/80 bg-surface text-foreground'
+                      : 'border-border/40 bg-surface/40 text-text-muted'
                 }`}
-                aria-current={isCurrent ? 'step' : undefined}
               >
-                <span
-                  className={`flex size-6 shrink-0 items-center justify-center rounded-lg text-xs font-extrabold ${
+                <div
+                  className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
                     isCurrent
                       ? 'bg-primary text-primary-foreground'
                       : isCompleted
-                        ? 'bg-success text-white'
+                        ? 'bg-emerald-600 text-white'
                         : 'bg-muted text-text-muted'
                   }`}
                 >
-                  {isCompleted ? (
-                    <Check aria-hidden className="size-3.5" />
-                  ) : (
-                    item.step
-                  )}
-                </span>
-                <Icon className="size-3.5 shrink-0" aria-hidden />
+                  {isCompleted ? '✓' : item.step}
+                </div>
                 <span className="truncate">{item.label}</span>
-              </button>
+              </li>
             );
           })}
-        </div>
+        </ol>
       </nav>
 
-      {/* STEP 1: SOURCE SELECTION & TARGET TOPIC */}
+      {/* STEP 1: Select Source, Format, Target & Source Declaration */}
       {activeStep === 1 && (
-        <section aria-label="Bước 1: Chọn nguồn nhập và chủ đề" className="space-y-6">
-          <Card className="space-y-6 rounded-2xl border border-border/80 bg-surface p-6 sm:p-8 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 pb-4">
-              <div>
-                <h2 className="text-xl font-bold tracking-tight text-foreground">
-                  Bước 1: Định dạng tệp & Chủ đề tiếp nhận
-                </h2>
-                <p className="text-xs text-text-muted mt-1 leading-relaxed">
-                  Hỗ trợ tệp cấu trúc chuẩn CSV hoặc JSON. Dữ liệu nạp sẽ được
-                  liên kết vào chủ đề học tập đã chọn.
-                </p>
+        <div className="space-y-6">
+          {inputError && (
+            <Alert className="border-destructive/40 bg-destructive/10 text-destructive">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="size-4 shrink-0 mt-0.5" />
+                <div className="text-sm">
+                  <strong>Không thể tiếp tục: </strong>
+                  {inputError}
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleDownloadTemplate}
-                  className={`${secondaryButton} gap-1.5 text-xs`}
-                >
-                  <Download aria-hidden className="size-3.5" />
-                  <span>Tải file mẫu CSV</span>
-                </Button>
-              </div>
-            </div>
+            </Alert>
+          )}
 
-            {/* Format Selection Tabs */}
+          {Boolean(previewError) && (
             <div className="space-y-3">
-              <Label className="text-xs font-bold uppercase tracking-wider text-text-muted">
-                Định dạng tệp nhập
-              </Label>
-              <div className="flex flex-wrap gap-3">
-                <Button
-                  type="button"
-                  variant={format === 'CSV' ? 'default' : 'outline'}
-                  onClick={() => setFormat('CSV')}
-                  className={format === 'CSV' ? primaryButton : secondaryButton}
-                >
-                  <FileSpreadsheet aria-hidden className="size-4" />
-                  <span>Bảng tính CSV (.csv)</span>
-                </Button>
-                <Button
-                  type="button"
-                  variant={format === 'JSON' ? 'default' : 'outline'}
-                  onClick={() => setFormat('JSON')}
-                  className={format === 'JSON' ? primaryButton : secondaryButton}
-                >
-                  <FileCode aria-hidden className="size-4" />
-                  <span>Cấu trúc JSON (.json)</span>
-                </Button>
-              </div>
+              <AdminErrorDisplay error={previewError} />
             </div>
+          )}
 
-            {/* Target Topic Selection */}
-            <div className="space-y-4 rounded-xl border border-border/60 bg-muted/20 p-5">
-              <Label className="text-xs font-bold uppercase tracking-wider text-text-muted">
-                Chủ đề tiếp nhận dữ liệu
-              </Label>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="flex items-start gap-3 rounded-xl border border-border/70 bg-surface p-4 cursor-pointer hover:border-primary/40">
-                  <input
-                    type="radio"
-                    name="targetType"
-                    checked={targetType === 'NEW_TOPIC'}
-                    onChange={() => setTargetType('NEW_TOPIC')}
-                    className="mt-1 size-4 text-primary"
-                  />
-                  <div className="space-y-1">
-                    <span className="block text-sm font-bold text-foreground">
-                      Tạo chủ đề mới kèm danh mục từ
-                    </span>
-                    <span className="block text-xs text-text-muted leading-relaxed">
-                      Thiết lập tiêu đề, slug và cấp độ CEFR cho một chủ đề hoàn
-                      toàn mới.
-                    </span>
-                  </div>
-                </label>
-
-                <label className="flex items-start gap-3 rounded-xl border border-border/70 bg-surface p-4 cursor-pointer hover:border-primary/40">
-                  <input
-                    type="radio"
-                    name="targetType"
-                    checked={targetType === 'EXISTING_TOPIC'}
-                    onChange={() => setTargetType('EXISTING_TOPIC')}
-                    className="mt-1 size-4 text-primary"
-                  />
-                  <div className="space-y-1">
-                    <span className="block text-sm font-bold text-foreground">
-                      Bổ sung vào chủ đề có sẵn
-                    </span>
-                    <span className="block text-xs text-text-muted leading-relaxed">
-                      Gắn các từ vựng mới vào chủ đề đã tồn tại trong Content Studio.
-                    </span>
-                  </div>
-                </label>
-              </div>
-
-              {targetType === 'NEW_TOPIC' ? (
-                <div className="grid gap-4 pt-2 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="mock-new-title" className="text-xs font-semibold">
-                      Tên chủ đề mới *
-                    </Label>
-                    <Input
-                      id="mock-new-title"
-                      value={newTopicTitle}
-                      onChange={(e) => {
-                        setNewTopicTitle(e.target.value);
-                        setNewTopicSlug(
-                          e.target.value
-                            .toLowerCase()
-                            .normalize('NFD')
-                            .replace(/[\u0300-\u036f]/g, '')
-                            .replace(/[đĐ]/g, 'd')
-                            .replace(/[^a-z0-9\s-]/g, '')
-                            .trim()
-                            .replace(/[\s_]+/g, '-'),
-                        );
-                      }}
-                      className={inputClass}
-                      placeholder="VD: Động vật quen thuộc..."
-                    />
+          <div className="grid gap-6 lg:grid-cols-3">
+            {/* Left 2 Cols: File Upload & Content Area */}
+            <div className="space-y-6 lg:col-span-2">
+              <Card className="space-y-5 rounded-2xl border-border/80 bg-surface p-5 shadow-xs sm:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/40 pb-4">
+                  <div>
+                    <h2 className="text-base font-bold text-foreground sm:text-lg">
+                      Định dạng & Tệp dữ liệu nguồn
+                    </h2>
+                    <p className="text-xs text-text-muted">
+                      Hỗ trợ tối đa {MAX_DATA_ROWS} dòng dữ liệu, tệp UTF-8 không vượt quá
+                      2 MiB.
+                    </p>
                   </div>
 
-                  <div className="space-y-1.5">
-                    <Label htmlFor="mock-new-slug" className="text-xs font-semibold">
-                      Slug URL *
-                    </Label>
-                    <Input
-                      id="mock-new-slug"
-                      value={newTopicSlug}
-                      onChange={(e) => setNewTopicSlug(e.target.value)}
-                      className={inputClass}
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label htmlFor="mock-new-level" className="text-xs font-semibold">
-                      Cấp độ CEFR mục tiêu *
-                    </Label>
-                    <NativeSelect
-                      id="mock-new-level"
-                      value={newTopicLevel}
-                      onChange={(e) => setNewTopicLevel(e.target.value)}
-                      className={inputClass}
+                  <div className="flex items-center gap-1.5 rounded-lg border border-border/80 bg-muted/30 p-1">
+                    <Button
+                      size="sm"
+                      variant={format === 'CSV' ? 'default' : 'ghost'}
+                      className="h-8 gap-1.5 text-xs font-medium"
+                      onClick={() => setFormat('CSV')}
                     >
-                      {CEFR_CODES.map((code) => (
-                        <option key={code} value={code}>
-                          {code}
-                        </option>
-                      ))}
-                    </NativeSelect>
-                  </div>
-
-                  <div className="space-y-1.5 sm:col-span-2">
-                    <Label htmlFor="mock-new-desc" className="text-xs font-semibold">
-                      Mô tả chủ đề *
-                    </Label>
-                    <Textarea
-                      id="mock-new-desc"
-                      rows={2}
-                      value={newTopicDesc}
-                      onChange={(e) => setNewTopicDesc(e.target.value)}
-                      className={inputClass}
-                    />
+                      <FileSpreadsheet className="size-3.5" />
+                      <span>Bảng tính CSV (.csv)</span>
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant={format === 'JSON' ? 'default' : 'ghost'}
+                      className="h-8 gap-1.5 text-xs font-medium"
+                      onClick={() => setFormat('JSON')}
+                    >
+                      <FileText className="size-3.5" />
+                      <span>Cấu trúc JSON (.json)</span>
+                    </Button>
                   </div>
                 </div>
-              ) : (
-                <div className="space-y-1.5 pt-2">
-                  <Label htmlFor="mock-select-topic" className="text-xs font-semibold">
-                    Chọn chủ đề có sẵn
-                  </Label>
-                  <NativeSelect
-                    id="mock-select-topic"
-                    value={selectedTopicId}
-                    onChange={(e) => setSelectedTopicId(e.target.value)}
-                    className={inputClass}
-                  >
-                    {SAMPLE_TOPICS.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.title} ({t.cefrLevel}) — ID: {t.id}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </div>
-              )}
-            </div>
 
-            {/* Dropzone Simulation & Load Buttons */}
-            <div className="rounded-2xl border-2 border-dashed border-primary/30 bg-primary-soft/20 p-8 text-center space-y-4">
-              <span className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-                <UploadCloud aria-hidden className="size-6" />
-              </span>
-              <div className="space-y-1">
-                <h3 className="text-base font-bold text-foreground">
-                  Kéo thả tệp {format} hoặc chọn từ thiết bị
-                </h3>
-                <p className="text-xs text-text-muted max-w-md mx-auto">
-                  Dung lượng tối đa 2 MiB, không vượt quá 1.000 dòng dữ liệu.
-                  Hệ thống tự động phân tích cú pháp và kiểm tra điều kiện.
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-                <label className={`${secondaryButton} gap-2 cursor-pointer`}>
-                  <Upload aria-hidden className="size-4" />
-                  <span>Chọn tệp máy tính</span>
-                  <input
-                    type="file"
-                    accept={format === 'CSV' ? '.csv' : '.json'}
-                    className="sr-only"
-                    onChange={(e) => {
-                      if (e.target.files?.[0]) {
-                        // Keep current mock rows and notify user
-                        alert(
-                          `Đã nạp file "${e.target.files[0].name}" vào bộ phân tích cú pháp (Client Parser).`,
-                        );
-                        setActiveStep(2);
+                {/* Upload Drag & Drop / File Input Box */}
+                <div className="space-y-3">
+                  <div
+                    className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-border/80 bg-muted/20 p-6 text-center transition-colors hover:border-primary/50 sm:p-8"
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const file = e.dataTransfer.files?.[0];
+                      if (file && fileInputRef.current) {
+                        const dt = new DataTransfer();
+                        dt.items.add(file);
+                        fileInputRef.current.files = dt.files;
+                        handleFileChange({
+                          target: fileInputRef.current,
+                        } as unknown as React.ChangeEvent<HTMLInputElement>);
                       }
                     }}
-                  />
-                </label>
+                  >
+                    <UploadCloud className="size-10 text-primary/80 mb-2" />
+                    <p className="text-sm font-semibold text-foreground">
+                      Kéo thả tệp {format} vào đây hoặc bấm để chọn tệp
+                    </p>
+                    <p className="text-xs text-text-muted mt-1">
+                      {format === 'CSV'
+                        ? 'Chấp nhận file .csv định dạng UTF-8, có dấu hoặc không dấu'
+                        : 'Chấp nhận file .json chứa mảng đối tượng từ vựng'}
+                    </p>
 
-                <Button
-                  type="button"
-                  className={`${primaryButton} gap-2 shadow-xs`}
-                  onClick={() => {
-                    setRows(INITIAL_MOCK_ROWS);
-                    setActiveStep(2);
-                  }}
-                >
-                  <Sparkles aria-hidden className="size-4" />
-                  <span>Nạp 10 dòng dữ liệu mẫu thử nghiệm (Mock Dataset)</span>
-                </Button>
-              </div>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      id="bulk-import-file-input"
+                      accept={format === 'CSV' ? '.csv,text/csv' : '.json,application/json'}
+                      className="hidden"
+                      onChange={handleFileChange}
+                    />
+
+                    <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                      <Button
+                        type="button"
+                        className={`${secondaryButton} h-8 text-xs font-medium`}
+                        onClick={() => fileInputRef.current?.click()}
+                      >
+                        <Upload className="size-3.5 mr-1.5" />
+                        <span>Chọn tệp từ thiết bị</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-8 text-xs font-medium"
+                        onClick={handleLoadSample}
+                      >
+                        <span>Nạp dữ liệu mẫu thử nghiệm</span>
+                      </Button>
+                    </div>
+                  </div>
+
+                  {fileName && (
+                    <div className="flex items-center justify-between rounded-xl border border-border/70 bg-surface/80 p-3 text-xs">
+                      <div className="flex items-center gap-2">
+                        <FileSpreadsheet className="size-4 text-primary" />
+                        <span className="font-semibold text-foreground">
+                          {fileName}
+                        </span>
+                        <span className="text-text-muted">
+                          ({formatBytes(fileSize)})
+                        </span>
+                      </div>
+                      <Badge variant="outline" className="text-[10px]">
+                        Đã sẵn sàng đọc
+                      </Badge>
+                    </div>
+                  )}
+                </div>
+
+                {/* Direct Text Input / Code View */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="source-text-input" className="text-xs font-semibold">
+                      Nội dung thô ({format})
+                    </Label>
+                    <span className="text-[11px] text-text-muted">
+                      Có thể chỉnh sửa hoặc dán trực tiếp nội dung bên dưới
+                    </span>
+                  </div>
+                  <Textarea
+                    id="source-text-input"
+                    className="min-h-[160px] font-mono text-xs leading-relaxed"
+                    placeholder={
+                      format === 'CSV'
+                        ? 'headword,meaningVi,cefrLevel,ipa,partOfSpeech\napple,quả táo,A1,/ˈæp.əl/,noun'
+                        : '[\n  {\n    "headword": "apple",\n    "meaningVi": "quả táo",\n    "cefrLevel": "A1"\n  }\n]'
+                    }
+                    value={sourceText}
+                    onChange={(e) => {
+                      setSourceText(e.target.value);
+                      setFileSize(new Blob([e.target.value]).size);
+                    }}
+                  />
+                </div>
+
+                {/* Allowed Headers Guide */}
+                <div className="rounded-xl border border-border/60 bg-muted/20 p-4 text-xs space-y-2">
+                  <div className="font-semibold text-foreground flex items-center gap-1.5">
+                    <Info className="size-3.5 text-primary" />
+                    <span>Cột được hỗ trợ theo hợp đồng hệ thống (Tối đa 9 cột):</span>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2 text-text-muted">
+                    <div>
+                      <strong className="text-foreground">Cột bắt buộc: </strong>
+                      <code className="text-primary font-mono font-semibold">
+                        headword, meaningVi, cefrLevel
+                      </code>
+                    </div>
+                    <div>
+                      <strong className="text-foreground">Cột tùy chọn: </strong>
+                      <code className="font-mono">
+                        ipa, partOfSpeech, definitionEn, exampleSentence,
+                        exampleTranslationVi, clientRowId
+                      </code>
+                    </div>
+                  </div>
+                </div>
+              </Card>
             </div>
-          </Card>
-        </section>
+
+            {/* Right Col: Target Topic & Source Declaration */}
+            <div className="space-y-6">
+              {/* Target Topic Selection Card */}
+              <Card className="space-y-4 rounded-2xl border-border/80 bg-surface p-5 shadow-xs">
+                <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+                  <FolderOpen className="size-4 text-primary" />
+                  <span>Chủ đề tiếp nhận</span>
+                </h3>
+
+                <div className="space-y-3">
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={targetType === 'NEW_TOPIC' ? 'default' : 'outline'}
+                      className="h-8 text-xs"
+                      onClick={() => setTargetType('NEW_TOPIC')}
+                    >
+                      <FolderPlus className="size-3.5 mr-1" />
+                      <span>Tạo chủ đề mới</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={targetType === 'EXISTING_TOPIC' ? 'default' : 'outline'}
+                      className="h-8 text-xs"
+                      onClick={handleSelectExistingTopic}
+                    >
+                      <FolderOpen className="size-3.5 mr-1" />
+                      <span>Chủ đề có sẵn</span>
+                    </Button>
+                  </div>
+
+                  {targetType === 'NEW_TOPIC' ? (
+                    <div className="space-y-3 pt-2">
+                      <div className="space-y-1">
+                        <Label htmlFor="new-topic-title" className="text-xs">
+                          Tên chủ đề *
+                        </Label>
+                        <Input
+                          id="new-topic-title"
+                          className={inputClass}
+                          value={newTopicTitle}
+                          onChange={(e) => handleTitleChange(e.target.value)}
+                          placeholder="VD: Động vật quen thuộc"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <Label htmlFor="new-topic-slug" className="text-xs">
+                          Slug định danh *
+                        </Label>
+                        <Input
+                          id="new-topic-slug"
+                          className={`${inputClass} font-mono text-xs`}
+                          value={newTopicSlug}
+                          onChange={(e) => setNewTopicSlug(e.target.value)}
+                          placeholder="VD: dong-vat-quen-thuoc"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <Label htmlFor="new-topic-cefr" className="text-xs">
+                          Cấp độ CEFR mục tiêu *
+                        </Label>
+                        <NativeSelect
+                          id="new-topic-cefr"
+                          value={newTopicLevel}
+                          onChange={(e) =>
+                            setNewTopicLevel(e.target.value as CefrCode)
+                          }
+                        >
+                          {CEFR_CODES.map((code) => (
+                            <option key={code} value={code}>
+                              {code}
+                            </option>
+                          ))}
+                        </NativeSelect>
+                      </div>
+
+                      <div className="space-y-1">
+                        <Label htmlFor="new-topic-desc" className="text-xs">
+                          Mô tả chủ đề
+                        </Label>
+                        <Textarea
+                          id="new-topic-desc"
+                          className="text-xs min-h-[60px]"
+                          value={newTopicDesc}
+                          onChange={(e) => setNewTopicDesc(e.target.value)}
+                          placeholder="Mô tả nội dung chủ đề..."
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-2 pt-2">
+                      <Label htmlFor="select-existing-topic" className="text-xs">
+                        Chọn chủ đề DRAFT *
+                      </Label>
+                      {loadingTopics ? (
+                        <p className="text-xs text-text-muted">
+                          Đang tải danh sách chủ đề...
+                        </p>
+                      ) : draftTopics.length === 0 ? (
+                        <p className="text-xs text-amber-600">
+                          Chưa có chủ đề nào ở trạng thái DRAFT. Vui lòng chọn
+                          &quot;Tạo chủ đề mới&quot;.
+                        </p>
+                      ) : (
+                        <NativeSelect
+                          id="select-existing-topic"
+                          value={selectedTopicId}
+                          onChange={(e) => setSelectedTopicId(e.target.value)}
+                        >
+                          {draftTopics.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.title} ({t.cefrLevel} — {t.slug})
+                            </option>
+                          ))}
+                        </NativeSelect>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </Card>
+
+              {/* Source & Rights Declaration Card */}
+              <Card className="space-y-4 rounded-2xl border-border/80 bg-surface p-5 shadow-xs">
+                <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+                  <ShieldCheck className="size-4 text-emerald-600" />
+                  <span>Khai báo bản quyền</span>
+                </h3>
+
+                <div className="space-y-3 text-xs">
+                  <div className="space-y-1">
+                    <Label className="text-xs">Loại nguồn</Label>
+                    <div className="flex items-center gap-2 rounded-lg border border-border/80 bg-muted/30 p-2 font-medium">
+                      <Badge variant="secondary" className="text-[11px]">
+                        SELF_AUTHORED
+                      </Badge>
+                      <span className="text-text-muted">
+                        Tự biên soạn nội bộ
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-text-muted mt-1">
+                      Hệ thống hiện tại chỉ chấp nhận nội dung tự biên soạn theo
+                      chính sách VocaStep.
+                    </p>
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label htmlFor="source-provider-input" className="text-xs">
+                      Tác giả / Đơn vị cung cấp *
+                    </Label>
+                    <Input
+                      id="source-provider-input"
+                      className={inputClass}
+                      value={provider}
+                      onChange={(e) => setProvider(e.target.value)}
+                      placeholder="VD: VocaStep Content Team"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label htmlFor="source-attribution-input" className="text-xs">
+                      Ghi chú nguồn / Attribution (Tùy chọn)
+                    </Label>
+                    <Input
+                      id="source-attribution-input"
+                      className={inputClass}
+                      value={attribution}
+                      onChange={(e) => setAttribution(e.target.value)}
+                      placeholder="VD: Biên soạn nội bộ theo Cambridge Vocabulary Profile"
+                    />
+                  </div>
+                </div>
+              </Card>
+
+              {/* Action Button: Run Preview */}
+              <Button
+                type="button"
+                className={`${primaryButton} w-full h-11 text-sm font-semibold shadow-sm`}
+                disabled={isPreviewing}
+                onClick={handleRunPreview}
+              >
+                {isPreviewing ? (
+                  <>
+                    <RefreshCw className="size-4 mr-2 animate-spin" />
+                    <span>Đang kiểm tra & xem trước...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Kiểm tra xem trước</span>
+                    <ArrowRight className="size-4 ml-2" />
+                  </>
+                )}
+              </Button>
+            </div>
+          </div>
+        </div>
       )}
 
-      {/* STEP 2: STAGING PREVIEW & INLINE ROW/CELL ERROR VALIDATION */}
-      {activeStep === 2 && (
-        <section aria-label="Bước 2: Xem trước staging và sửa lỗi dòng" className="space-y-6">
-          <Card className="space-y-5 rounded-2xl border border-border/80 bg-surface p-6 shadow-xs">
-            {/* Header with Metrics */}
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/50 pb-4">
-              <div>
-                <h2 className="text-xl font-bold tracking-tight text-foreground">
-                  Bước 2: Bảng xem trước dữ liệu thô (Staging Preview)
-                </h2>
-                <p className="text-xs text-text-muted mt-0.5 leading-relaxed">
-                  Kiểm tra tính hợp lệ từng dòng, phát hiện từ trùng lặp, thiếu nghĩa
-                  hoặc lệch cấp độ CEFR. Bạn có thể sửa ô lỗi trực tiếp bên dưới.
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-lg border border-border bg-muted/40 px-3 py-1 text-xs font-semibold text-text-muted">
-                  Tổng: <strong>{rows.length}</strong> dòng
-                </span>
-                <span className="rounded-lg border border-success/30 bg-success/10 px-3 py-1 text-xs font-bold text-success">
-                  {validCount} Hợp lệ
-                </span>
-                {warningCount > 0 && (
-                  <span className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">
-                    {warningCount} Cảnh báo
-                  </span>
-                )}
-                {errorCount > 0 && (
-                  <span className="rounded-lg border border-error/30 bg-error/10 px-3 py-1 text-xs font-bold text-error">
-                    {errorCount} Lỗi chặn nạp
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* Filter toolbar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-muted/30 p-3 rounded-xl border border-border/50 text-xs">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold text-text-muted flex items-center gap-1">
-                  <Filter className="size-3.5" /> Lọc trạng thái:
-                </span>
-                {(
-                  [
-                    { id: 'ALL', label: `Tất cả (${rows.length})` },
-                    { id: 'ERROR', label: `Lỗi (${errorCount})` },
-                    { id: 'WARNING', label: `Cảnh báo (${warningCount})` },
-                    { id: 'VALID', label: `Hợp lệ (${validCount})` },
-                  ] as const
-                ).map((tab) => (
-                  <Button
-                    key={tab.id}
-                    variant="outline"
-                    type="button"
-                    onClick={() => setStatusFilter(tab.id)}
-                    className={`h-7 px-2.5 text-xs rounded-lg ${
-                      statusFilter === tab.id
-                        ? 'bg-primary text-primary-foreground font-bold border-primary'
-                        : 'bg-surface text-text-muted'
-                    }`}
-                  >
-                    {tab.label}
-                  </Button>
-                ))}
-              </div>
-
-              <span className="text-[11px] text-text-muted">
-                Mẹo: Bấm <strong>&quot;Sửa dòng&quot;</strong> để đổi nghĩa hoặc CEFR và xem
-                lỗi tự động biến mất.
+      {/* STEP 2: Preview & Validation Feedback */}
+      {activeStep === 2 && previewData && (
+        <div className="space-y-6">
+          {/* Top Summary Cards */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            <Card className="rounded-2xl border-border/80 bg-surface p-4 shadow-xs">
+              <span className="text-xs font-medium text-text-muted">
+                Tổng số dòng
               </span>
+              <p className="text-2xl font-black text-foreground mt-1">
+                {previewData.summary.total}
+              </p>
+            </Card>
+
+            <Card className="rounded-2xl border-emerald-500/30 bg-emerald-50/50 p-4 shadow-xs dark:bg-emerald-950/20">
+              <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                Hợp lệ (Ready)
+              </span>
+              <p className="text-2xl font-black text-emerald-700 dark:text-emerald-400 mt-1">
+                {previewData.summary.valid}
+              </p>
+            </Card>
+
+            <Card className="rounded-2xl border-amber-500/30 bg-amber-50/50 p-4 shadow-xs dark:bg-amber-950/20">
+              <span className="text-xs font-medium text-amber-700 dark:text-amber-400">
+                Cảnh báo (Warnings)
+              </span>
+              <p className="text-2xl font-black text-amber-700 dark:text-amber-400 mt-1">
+                {previewData.summary.warnings}
+              </p>
+            </Card>
+
+            <Card className="rounded-2xl border-destructive/30 bg-destructive/10 p-4 shadow-xs">
+              <span className="text-xs font-medium text-destructive">
+                Lỗi chặn nạp (Invalid)
+              </span>
+              <p className="text-2xl font-black text-destructive mt-1">
+                {previewData.summary.invalid}
+              </p>
+            </Card>
+
+            <Card className="rounded-2xl border-indigo-500/30 bg-indigo-50/50 p-4 shadow-xs dark:bg-indigo-950/20">
+              <span className="text-xs font-medium text-indigo-700 dark:text-indigo-400">
+                Trùng lặp (Duplicates)
+              </span>
+              <p className="text-2xl font-black text-indigo-700 dark:text-indigo-400 mt-1">
+                {previewData.summary.duplicates}
+              </p>
+            </Card>
+          </div>
+
+          {/* Validation Banner */}
+          {previewData.summary.invalid > 0 ? (
+            <Alert className="border-destructive/40 bg-destructive/10 text-destructive">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="size-5 shrink-0 mt-0.5" />
+                <div className="text-sm space-y-1">
+                  <strong>Phát hiện {previewData.summary.invalid} dòng có lỗi chặn nạp: </strong>
+                  <p className="text-xs leading-relaxed text-destructive/90">
+                    Theo quy định máy chủ, các dòng có lỗi sẽ không thể tạo
+                    hoặc tái sử dụng trong lượt này (tự động bỏ qua). Nếu muốn
+                    nạp đầy đủ, vui lòng chỉnh sửa lại tệp nguồn và chạy lại
+                    &quot;Kiểm tra xem trước&quot;.
+                  </p>
+                </div>
+              </div>
+            </Alert>
+          ) : (
+            <Alert className="border-emerald-500/40 bg-emerald-50/60 text-emerald-900 dark:bg-emerald-950/20 dark:text-emerald-200">
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 className="size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <span className="text-sm font-semibold">
+                  Xem trước hoàn tất: Tất cả dữ liệu đều hợp lệ và sẵn sàng commit.
+                </span>
+              </div>
+            </Alert>
+          )}
+
+          {/* Filter Pills Toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { id: 'ALL', label: `Tất cả (${previewData.rows.length})` },
+                { id: 'READY', label: `Hợp lệ (${previewData.summary.valid})` },
+                {
+                  id: 'NEEDS_REVIEW',
+                  label: `Cần xem xét (${previewData.rows.filter((r) => r.status === 'NEEDS_REVIEW').length})`,
+                },
+                { id: 'INVALID', label: `Lỗi (${previewData.summary.invalid})` },
+                {
+                  id: 'DUPLICATE',
+                  label: `Trùng lặp (${previewData.summary.duplicates})`,
+                },
+              ].map((pill) => (
+                <Button
+                  key={pill.id}
+                  size="sm"
+                  variant={statusFilter === pill.id ? 'default' : 'outline'}
+                  className="h-8 text-xs font-medium"
+                  onClick={() => setStatusFilter(pill.id as RowFilterType)}
+                >
+                  {pill.label}
+                </Button>
+              ))}
             </div>
 
-            {/* Staging Data Table */}
-            <div className="overflow-x-auto rounded-xl border border-border/70">
-              <table className="w-full text-left text-xs text-foreground">
-                <thead className="border-b border-border/70 bg-muted/40 font-bold uppercase tracking-wider text-text-muted">
+            {previewData.truncated && (
+              <Badge variant="outline" className="text-xs text-amber-700 bg-amber-50">
+                Hiển thị 50 dòng đầu (Tệp có {previewData.summary.total} dòng)
+              </Badge>
+            )}
+          </div>
+
+          {/* Staging Preview Table */}
+          <Card className="overflow-hidden rounded-2xl border-border/80 bg-surface shadow-xs">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead className="border-b border-border/60 bg-muted/40 font-semibold text-text-muted">
                   <tr>
-                    <th scope="col" className="p-3 w-12 text-center">
-                      #
-                    </th>
-                    <th scope="col" className="p-3 min-w-32">
-                      Từ vựng (Headword)
-                    </th>
-                    <th scope="col" className="p-3 min-w-24">
-                      IPA
-                    </th>
-                    <th scope="col" className="p-3 min-w-36">
-                      Nghĩa tiếng Việt
-                    </th>
-                    <th scope="col" className="p-3 min-w-28">
-                      Loại / CEFR
-                    </th>
-                    <th scope="col" className="p-3 min-w-44">
-                      Ví dụ & Dịch nghĩa
-                    </th>
-                    <th scope="col" className="p-3 min-w-36">
-                      Nguồn tham chiếu
-                    </th>
-                    <th scope="col" className="p-3 min-w-44">
-                      Trạng thái & Lỗi
-                    </th>
-                    <th scope="col" className="p-3 text-right w-24">
-                      Thao tác
-                    </th>
+                    <th className="p-3 w-12 text-center">#</th>
+                    <th className="p-3">Từ vựng (Headword)</th>
+                    <th className="p-3">Nghĩa tiếng Việt</th>
+                    <th className="p-3 w-20">CEFR</th>
+                    <th className="p-3">Từ loại / IPA</th>
+                    <th className="p-3">Chẩn đoán & Trạng thái</th>
+                    <th className="p-3 w-36">Quyết định nạp</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border/50 bg-surface">
+                <tbody className="divide-y divide-border/40">
                   {filteredRows.map((row) => {
-                    const isError = row.status === 'ERROR';
-                    const isWarning = row.status === 'WARNING';
+                    const hasError = row.diagnostics.some(
+                      (d) => d.severity === 'ERROR',
+                    );
+                    const decision = rowDecisions[row.rowNumber]?.action ?? 'CREATE';
 
                     return (
                       <tr
-                        key={row.id}
+                        key={row.rowNumber}
                         className={`transition-colors ${
-                          isError
-                            ? 'bg-error/5 hover:bg-error/10'
-                            : isWarning
-                              ? 'bg-amber-50/50 hover:bg-amber-50'
+                          hasError
+                            ? 'bg-destructive/5'
+                            : row.status === 'NEEDS_REVIEW'
+                              ? 'bg-amber-50/30 dark:bg-amber-950/10'
                               : 'hover:bg-muted/20'
                         }`}
                       >
-                        <td className="p-3 text-center font-mono text-text-muted">
+                        <td className="p-3 text-center font-mono font-medium text-text-muted">
                           {row.rowNumber}
                         </td>
-                        <td className="p-3 font-bold text-foreground">
-                          <span lang="en">{row.headword}</span>
-                        </td>
-                        <td className="p-3 font-mono text-text-muted">
-                          {row.ipa || '—'}
-                        </td>
-                        <td className="p-3 font-medium">
-                          {row.meaningVi ? (
-                            row.meaningVi
-                          ) : (
-                            <span className="text-error font-semibold italic">
-                              (Chưa có nghĩa)
-                            </span>
-                          )}
-                        </td>
+
                         <td className="p-3">
-                          <div className="flex items-center gap-1.5">
-                            <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-text-muted">
-                              {row.partOfSpeech || 'noun'}
-                            </span>
-                            <span
-                              className={`rounded px-1.5 py-0.5 text-[11px] font-bold ${
-                                row.cefrLevel === 'A1'
-                                  ? 'bg-primary/10 text-primary'
-                                  : 'bg-error/10 text-error'
-                              }`}
-                            >
-                              {row.cefrLevel}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="p-3 text-text-muted max-w-xs">
-                          {row.exampleSentence ? (
-                            <p className="truncate" title={row.exampleSentence}>
-                              &quot;{row.exampleSentence}&quot;
-                            </p>
-                          ) : (
-                            <span className="italic opacity-60">Chưa có ví dụ</span>
-                          )}
-                        </td>
-                        <td className="p-3 text-text-muted text-[11px]">
-                          <span className="truncate block max-w-32">
-                            {row.dictionaryProvenance.providerLabel}
+                          <span className="font-bold text-foreground text-sm">
+                            {row.candidate.headword || (
+                              <em className="text-destructive font-normal">
+                                [Trống]
+                              </em>
+                            )}
                           </span>
                         </td>
-                        <td className="p-3">
-                          {isError ? (
-                            <div className="space-y-1">
-                              <span className="inline-flex items-center gap-1 rounded-md bg-error/15 px-2 py-0.5 text-[11px] font-bold text-error">
-                                <XCircle className="size-3" /> Lỗi dòng
-                              </span>
-                              {row.validationIssues.map((issue, idx) => (
-                                <p
-                                  key={idx}
-                                  className="text-[11px] text-error font-medium leading-tight"
-                                >
-                                  • {issue.message}
-                                </p>
-                              ))}
-                            </div>
-                          ) : isWarning ? (
-                            <div className="space-y-1">
-                              <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
-                                <AlertTriangle className="size-3" /> Cảnh báo
-                              </span>
-                              {row.validationIssues.map((issue, idx) => (
-                                <p
-                                  key={idx}
-                                  className="text-[11px] text-amber-800 leading-tight"
-                                >
-                                  • {issue.message}
-                                </p>
-                              ))}
-                            </div>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-success/15 px-2 py-0.5 text-[11px] font-bold text-success">
-                              <CheckCircle2 className="size-3" /> Hợp lệ
-                            </span>
+
+                        <td className="p-3 text-foreground font-medium">
+                          {row.candidate.meaningVi || (
+                            <em className="text-destructive font-normal">
+                              [Chưa có nghĩa]
+                            </em>
                           )}
                         </td>
-                        <td className="p-3 text-right">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => setEditingRow(row)}
-                            className="h-7 px-2 text-[11px] gap-1 font-semibold text-primary hover:bg-primary-soft"
-                          >
-                            <Edit2 className="size-3" />
-                            <span>Sửa dòng</span>
-                          </Button>
+
+                        <td className="p-3">
+                          <Badge variant="outline" className="font-mono text-[11px]">
+                            {row.candidate.cefrLevel || '—'}
+                          </Badge>
+                        </td>
+
+                        <td className="p-3 text-text-muted">
+                          <div>
+                            {row.candidate.partOfSpeech && (
+                              <span className="font-semibold text-foreground">
+                                {row.candidate.partOfSpeech}
+                              </span>
+                            )}
+                            {row.candidate.ipa && (
+                              <span className="font-mono ml-1.5 text-[11px]">
+                                {row.candidate.ipa}
+                              </span>
+                            )}
+                          </div>
+                          {row.candidate.exampleSentence && (
+                            <p className="text-[11px] italic text-text-muted/80 truncate max-w-xs mt-0.5">
+                              &ldquo;{row.candidate.exampleSentence}&rdquo;
+                            </p>
+                          )}
+                        </td>
+
+                        <td className="p-3">
+                          <div className="space-y-1">
+                            {row.status === 'READY' && (
+                              <Badge
+                                variant="outline"
+                                className="border-emerald-500/40 bg-emerald-50 text-emerald-700 text-[10px] dark:bg-emerald-950/30 dark:text-emerald-400"
+                              >
+                                Hợp lệ
+                              </Badge>
+                            )}
+
+                            {row.diagnostics.map((diag, idx) => (
+                              <div
+                                key={idx}
+                                className={`flex items-start gap-1 text-[11px] leading-tight ${
+                                  diag.severity === 'ERROR'
+                                    ? 'text-destructive font-semibold'
+                                    : 'text-amber-700 dark:text-amber-400'
+                                }`}
+                              >
+                                {diag.severity === 'ERROR' ? (
+                                  <XCircle className="size-3 shrink-0 mt-0.5" />
+                                ) : (
+                                  <AlertTriangle className="size-3 shrink-0 mt-0.5" />
+                                )}
+                                <span>
+                                  <code className="font-mono font-bold">
+                                    [{diag.code}]
+                                  </code>{' '}
+                                  {diag.message}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </td>
+
+                        <td className="p-3">
+                          {hasError ? (
+                            <Badge
+                              variant="secondary"
+                              className="text-text-muted text-[11px]"
+                            >
+                              Tự động bỏ qua (SKIP)
+                            </Badge>
+                          ) : (
+                            <NativeSelect
+                              className="h-8 text-xs font-medium"
+                              value={decision}
+                              onChange={(e) => {
+                                const newAction = e.target.value as
+                                  | 'CREATE'
+                                  | 'REUSE'
+                                  | 'SKIP';
+                                setRowDecisions((prev) => ({
+                                  ...prev,
+                                  [row.rowNumber]: { action: newAction },
+                                }));
+                              }}
+                            >
+                              <option value="CREATE">Tạo mới (CREATE)</option>
+                              {row.existing &&
+                                row.existing.senseIds &&
+                                row.existing.senseIds.length > 0 && (
+                                  <option value="REUSE">
+                                    Tái sử dụng (REUSE)
+                                  </option>
+                                )}
+                              <option value="SKIP">Bỏ qua (SKIP)</option>
+                            </NativeSelect>
+                          )}
                         </td>
                       </tr>
                     );
@@ -838,205 +1275,421 @@ export function BulkImportStudio() {
                 </tbody>
               </table>
             </div>
-
-            {/* Navigation buttons */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-border/50">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setActiveStep(1)}
-                className={secondaryButton}
-              >
-                <ArrowLeft className="size-4" /> Quay lại
-              </Button>
-
-              <div className="flex items-center gap-3">
-                {errorCount > 0 && (
-                  <span className="text-xs text-error font-medium">
-                    Cần sửa {errorCount} dòng lỗi trước khi chuyển sang bước tiếp
-                    theo.
-                  </span>
-                )}
-                <Button
-                  type="button"
-                  onClick={() => setActiveStep(3)}
-                  className={`${primaryButton} gap-2`}
-                >
-                  <span>Tiếp tục: Bản quyền & Nguồn gốc</span>
-                  <ArrowRight className="size-4" />
-                </Button>
-              </div>
-            </div>
           </Card>
-        </section>
+
+          {/* Step 2 Bottom Navigation */}
+          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border/60 pt-4">
+            <Button
+              className={`${secondaryButton} gap-2`}
+              onClick={() => setActiveStep(1)}
+            >
+              <ArrowLeft className="size-4" />
+              <span>Chỉnh sửa cấu hình & tệp nguồn</span>
+            </Button>
+
+            <Button
+              className={`${primaryButton} gap-2`}
+              disabled={decisionStats.create === 0 && decisionStats.reuse === 0}
+              onClick={() => {
+                setConfirmSourceRights(false);
+                setConfirmCefr(false);
+                setIsCommitModalOpen(true);
+              }}
+            >
+              <span>Tiến hành xác nhận nạp ({decisionStats.create + decisionStats.reuse} dòng)</span>
+              <ArrowRight className="size-4" />
+            </Button>
+          </div>
+        </div>
       )}
 
-      {/* STEP 3: PROVENANCE & USAGE RIGHTS */}
-      {activeStep === 3 && (
-        <section aria-label="Bước 3: Bản quyền và nguồn gốc dữ liệu" className="space-y-6">
-          <Card className="space-y-6 rounded-2xl border border-border/80 bg-surface p-6 sm:p-8 shadow-xs">
-            <div className="border-b border-border/50 pb-4">
-              <h2 className="text-xl font-bold tracking-tight text-foreground">
-                Bước 3: Nguồn gốc dữ liệu & Giấy phép sử dụng (Provenance & Rights)
-              </h2>
-              <p className="text-xs text-text-muted mt-1 leading-relaxed">
-                Tách biệt rõ ràng 4 nguồn độc lập: Từ điển, Hình ảnh, Audio có sẵn và
-                Audio tổng hợp TTS. Kiểm soát chặt chẽ nghĩa vụ ghi công (attribution).
-              </p>
+      {/* STEP 3: Confirmation Dialog */}
+      <Dialog
+        open={isCommitModalOpen}
+        onOpenChange={(next) => {
+          if (!isCommitting) setIsCommitModalOpen(next);
+        }}
+      >
+        <DialogContent className="max-w-xl rounded-2xl border-border/80 bg-surface p-6 shadow-card">
+          <DialogTitle className="text-lg font-bold text-foreground">
+            Xác nhận nạp nội dung theo lô
+          </DialogTitle>
+          <DialogDescription className="text-xs text-text-muted">
+            Vui lòng đối soát lại số lượng dòng và xác nhận các cam kết biên tập
+            trước khi máy chủ thực thi giao dịch.
+          </DialogDescription>
+
+          {Boolean(commitError) && (
+            <div className="my-2">
+              <AdminErrorDisplay error={commitError} />
+            </div>
+          )}
+
+          <div className="space-y-4 my-3 text-xs">
+            {/* Target Topic Info Box */}
+            <div className="rounded-xl border border-border/70 bg-muted/20 p-3.5 space-y-1.5">
+              <div className="font-semibold text-foreground text-sm">
+                {targetType === 'NEW_TOPIC'
+                  ? `Chủ đề mới: ${newTopicTitle}`
+                  : `Chủ đề đích: ${draftTopics.find((t) => t.id === selectedTopicId)?.title || selectedTopicId}`}
+              </div>
+              <div className="flex items-center gap-3 text-text-muted">
+                <span>
+                  CEFR mục tiêu:{' '}
+                  <strong>
+                    {targetType === 'NEW_TOPIC'
+                      ? newTopicLevel
+                      : draftTopics.find((t) => t.id === selectedTopicId)?.cefrLevel}
+                  </strong>
+                </span>
+                <span>•</span>
+                <span>
+                  Trạng thái:{' '}
+                  <Badge variant="outline" className="text-[10px]">
+                    DRAFT
+                  </Badge>
+                </span>
+              </div>
             </div>
 
-            {/* Essential Legal Warning */}
-            <Alert
-              variant="destructive"
-              className="rounded-2xl border border-error/30 bg-error/5 p-5 text-foreground shadow-2xs"
+            {/* Counts breakdown */}
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-50/50 p-2.5 dark:bg-emerald-950/20">
+                <span className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
+                  Tạo mới (CREATE)
+                </span>
+                <p className="text-lg font-black text-emerald-700 dark:text-emerald-400">
+                  {decisionStats.create} dòng
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-indigo-500/30 bg-indigo-50/50 p-2.5 dark:bg-indigo-950/20">
+                <span className="text-[11px] text-indigo-700 dark:text-indigo-400 font-medium">
+                  Tái sử dụng (REUSE)
+                </span>
+                <p className="text-lg font-black text-indigo-700 dark:text-indigo-400">
+                  {decisionStats.reuse} dòng
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-border/80 bg-muted/30 p-2.5">
+                <span className="text-[11px] text-text-muted font-medium">
+                  Bỏ qua (SKIP)
+                </span>
+                <p className="text-lg font-black text-foreground">
+                  {decisionStats.skip} dòng
+                </p>
+              </div>
+            </div>
+
+            {/* Publication Warning Disclaimer */}
+            <div className="rounded-xl border border-amber-500/30 bg-amber-50/50 p-3 text-[11px] leading-relaxed text-amber-900 dark:bg-amber-950/20 dark:text-amber-200">
+              <strong>Lưu ý về kiểm duyệt xuất bản: </strong>
+              Việc nhập thành công từ vựng DRAFT chưa bao gồm hình ảnh và âm
+              thanh. Chủ đề vẫn cần được bổ sung media và vượt qua kiểm tra chất
+              lượng (Publication Gate) trước khi học viên có thể học.
+            </div>
+
+            {/* Checkboxes for Commitments */}
+            <div className="space-y-2.5 pt-2 border-t border-border/60">
+              <label className="flex items-start gap-2.5 cursor-pointer text-xs font-medium text-foreground">
+                <input
+                  type="checkbox"
+                  id="confirm-source-rights-checkbox"
+                  className="mt-0.5 size-4 rounded border-border"
+                  checked={confirmSourceRights}
+                  onChange={(e) => setConfirmSourceRights(e.target.checked)}
+                />
+                <span>
+                  Tôi cam kết nội dung trên là tự biên soạn (Self-authored) và
+                  tuân thủ chính sách bản quyền VocaStep.
+                </span>
+              </label>
+
+              <label className="flex items-start gap-2.5 cursor-pointer text-xs font-medium text-foreground">
+                <input
+                  type="checkbox"
+                  id="confirm-cefr-checkbox"
+                  className="mt-0.5 size-4 rounded border-border"
+                  checked={confirmCefr}
+                  onChange={(e) => setConfirmCefr(e.target.checked)}
+                />
+                <span>
+                  Tôi xác nhận các từ vựng đúng cấp độ CEFR và các trường dữ
+                  liệu đã được đối soát chính xác.
+                </span>
+              </label>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2.5 border-t border-border/60 pt-4">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isCommitting}
+              onClick={() => setIsCommitModalOpen(false)}
             >
-              <div className="flex items-start gap-3.5">
-                <ShieldCheck className="mt-0.5 size-5 shrink-0 text-primary" />
-                <div className="space-y-1.5 text-xs leading-relaxed">
-                  <strong className="block text-sm font-bold text-error">
-                    Quy tắc bản quyền & trách nhiệm thẩm định
-                  </strong>
-                  <p>
-                    <strong>Có URL không có nghĩa là có quyền sử dụng:</strong> Việc
-                    một tệp âm thanh hoặc hình ảnh có thể truy cập được qua Internet
-                    hoàn toàn không cấp quyền tải về, lưu trữ lâu dài vào bucket R2
-                    hoặc phân phối lại cho học viên.
-                  </p>
-                  <p>
-                    Mọi tài nguyên nạp vào VocaStep bắt buộc phải xác lập rõ: (1) Nhà
-                    cung cấp / Tác giả; (2) Giấy phép sử dụng (VD: CC0, CC BY 4.0, hợp
-                    đồng thương mại); (3) Dòng ghi công chuẩn hóa. Các mục chưa rõ
-                    giấy phép sẽ bị chặn xuất bản.
-                  </p>
+              Hủy
+            </Button>
+
+            <Button
+              type="button"
+              className={`${primaryButton} h-9 px-4 text-xs font-semibold`}
+              disabled={
+                isCommitting || !confirmSourceRights || !confirmCefr
+              }
+              onClick={handleExecuteCommit}
+            >
+              {isCommitting ? (
+                <>
+                  <RefreshCw className="size-3.5 mr-1.5 animate-spin" />
+                  <span>Đang thực thi giao dịch...</span>
+                </>
+              ) : (
+                <span>Xác nhận & Nạp dữ liệu</span>
+              )}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* STEP 4: Batch Execution Results & Status */}
+      {activeStep === 4 && (batchView || actionResult) && (
+        <div className="space-y-6">
+          {Boolean(retryError) && (
+            <div className="space-y-3">
+              <AdminErrorDisplay error={retryError} />
+            </div>
+          )}
+
+          {/* Result Status Banner */}
+          {batchView?.status === 'SUCCEEDED' ? (
+            <Alert className="border-emerald-500/40 bg-emerald-50/70 text-emerald-950 dark:bg-emerald-950/20 dark:text-emerald-200">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <CheckCircle2 className="size-6 text-emerald-600 dark:text-emerald-400" />
+                  <div>
+                    <h3 className="text-base font-bold">
+                      Nhập dữ liệu thành công hoàn toàn!
+                    </h3>
+                    <p className="text-xs text-emerald-800 dark:text-emerald-300">
+                      Mọi dòng được chọn đã được chuyển hóa thành các bản ghi
+                      DRAFT trong hệ thống.
+                    </p>
+                  </div>
                 </div>
+                <Badge className="bg-emerald-600 text-white font-mono">
+                  SUCCEEDED
+                </Badge>
               </div>
             </Alert>
+          ) : batchView?.status === 'PARTIAL_FAILED' ? (
+            <Alert className="border-amber-500/40 bg-amber-50/70 text-amber-950 dark:bg-amber-950/20 dark:text-amber-200">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <AlertTriangle className="size-6 text-amber-600 dark:text-amber-400" />
+                  <div>
+                    <h3 className="text-base font-bold">
+                      Nhập dữ liệu thành công một phần (Partial Success)
+                    </h3>
+                    <p className="text-xs text-amber-800 dark:text-amber-300">
+                      Một số dòng đã lưu thành công, các dòng lỗi tạm thời có
+                      thể được thử lại bên dưới.
+                    </p>
+                  </div>
+                </div>
+                <Badge className="bg-amber-600 text-white font-mono">
+                  PARTIAL_FAILED
+                </Badge>
+              </div>
+            </Alert>
+          ) : (
+            <Alert className="border-destructive/40 bg-destructive/10 text-destructive">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <XCircle className="size-6 text-destructive" />
+                  <div>
+                    <h3 className="text-base font-bold">Lô xử lý thất bại</h3>
+                    <p className="text-xs opacity-90">
+                      Gặp lỗi trong quá trình ghi dữ liệu dòng. Xem chi tiết
+                      chẩn đoán bên dưới.
+                    </p>
+                  </div>
+                </div>
+                <Badge variant="destructive" className="font-mono">
+                  FAILED
+                </Badge>
+              </div>
+            </Alert>
+          )}
 
-            {/* 4 Providers Breakdown Cards */}
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-xl border border-border/70 bg-surface p-4 space-y-2">
-                <span className="flex size-8 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600 font-bold">
-                  1
-                </span>
+          {/* Counters Grid */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            <Card className="rounded-2xl border-border/80 bg-surface p-4 shadow-xs">
+              <span className="text-xs font-medium text-text-muted">
+                Tổng số dòng
+              </span>
+              <p className="text-2xl font-black text-foreground mt-1">
+                {batchView?.counts.totalRows ?? 0}
+              </p>
+            </Card>
+
+            <Card className="rounded-2xl border-emerald-500/30 bg-emerald-50/50 p-4 shadow-xs dark:bg-emerald-950/20">
+              <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                Đã tạo DRAFT
+              </span>
+              <p className="text-2xl font-black text-emerald-700 dark:text-emerald-400 mt-1">
+                {batchView?.counts.COMMITTED_DRAFT ?? 0}
+              </p>
+            </Card>
+
+            <Card className="rounded-2xl border-indigo-500/30 bg-indigo-50/50 p-4 shadow-xs dark:bg-indigo-950/20">
+              <span className="text-xs font-medium text-indigo-700 dark:text-indigo-400">
+                Đã tái sử dụng
+              </span>
+              <p className="text-2xl font-black text-indigo-700 dark:text-indigo-400 mt-1">
+                {batchView?.counts.REUSED ?? 0}
+              </p>
+            </Card>
+
+            <Card className="rounded-2xl border-border/80 bg-surface p-4 shadow-xs">
+              <span className="text-xs font-medium text-text-muted">
+                Đã bỏ qua
+              </span>
+              <p className="text-2xl font-black text-foreground mt-1">
+                {batchView?.counts.SKIPPED ?? 0}
+              </p>
+            </Card>
+
+            <Card className="rounded-2xl border-destructive/30 bg-destructive/10 p-4 shadow-xs">
+              <span className="text-xs font-medium text-destructive">
+                Thất bại
+              </span>
+              <p className="text-2xl font-black text-destructive mt-1">
+                {batchView?.counts.FAILED ?? 0}
+              </p>
+            </Card>
+          </div>
+
+          {/* Action Results Table */}
+          {actionResult && actionResult.rows && actionResult.rows.length > 0 && (
+            <Card className="overflow-hidden rounded-2xl border-border/80 bg-surface shadow-xs">
+              <div className="border-b border-border/60 bg-muted/30 p-4 flex items-center justify-between">
                 <h3 className="text-sm font-bold text-foreground">
-                  Nguồn Từ điển (Dictionary)
+                  Bảng kết quả từng dòng
                 </h3>
-                <p className="text-xs text-text-muted leading-relaxed">
-                  Cambridge Educational (Hợp đồng giáo dục) hoặc tự biên soạn. Không
-                  tự động sao chép nguyên văn định nghĩa từ các trang web tra cứu tự do.
-                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 text-xs font-medium gap-1.5"
+                  onClick={handleRefreshBatch}
+                >
+                  <RefreshCw className="size-3.5" />
+                  <span>Làm mới trạng thái</span>
+                </Button>
               </div>
 
-              <div className="rounded-xl border border-border/70 bg-surface p-4 space-y-2">
-                <span className="flex size-8 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 font-bold">
-                  2
-                </span>
-                <h3 className="text-sm font-bold text-foreground">
-                  Nguồn Hình ảnh (Image)
-                </h3>
-                <p className="text-xs text-text-muted leading-relaxed">
-                  Wikimedia Commons (CC BY 4.0 / CC0) hoặc Unsplash. Yêu cầu bắt buộc
-                  phải có tên tác giả và link giấy phép gốc.
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-border/70 bg-surface p-4 space-y-2">
-                <span className="flex size-8 items-center justify-center rounded-lg bg-purple-500/10 text-purple-600 font-bold">
-                  3
-                </span>
-                <h3 className="text-sm font-bold text-foreground">
-                  Audio Phòng thu (Studio)
-                </h3>
-                <p className="text-xs text-text-muted leading-relaxed">
-                  Bản thu âm độc quyền do giáo viên bản ngữ của VocaStep thực hiện.
-                  Toàn quyền sở hữu bản quyền phát hành.
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-border/70 bg-surface p-4 space-y-2">
-                <span className="flex size-8 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600 font-bold">
-                  4
-                </span>
-                <h3 className="text-sm font-bold text-foreground">
-                  Audio Tổng hợp TTS (AI Voice)
-                </h3>
-                <p className="text-xs text-text-muted leading-relaxed">
-                  Google Cloud Text-to-Speech (Neural2 / WaveNet) theo tài khoản trả
-                  phí thương mại đã phê duyệt ngân sách.
-                </p>
-              </div>
-            </div>
-
-            {/* Provenance Audit Table */}
-            <div className="space-y-3 pt-2">
-              <h3 className="text-sm font-bold text-foreground">
-                Bảng đối soát nguồn gốc & giấy phép từng mục ({rows.length} mục)
-              </h3>
-              <div className="overflow-x-auto rounded-xl border border-border/70">
-                <table className="w-full text-left text-xs text-foreground">
-                  <thead className="border-b border-border/70 bg-muted/40 font-bold uppercase tracking-wider text-text-muted">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead className="border-b border-border/60 bg-muted/40 font-semibold text-text-muted">
                     <tr>
-                      <th className="p-3 w-10">#</th>
-                      <th className="p-3 min-w-28">Từ vựng</th>
-                      <th className="p-3 min-w-36">Nguồn từ điển</th>
-                      <th className="p-3 min-w-44">Nguồn ảnh & Giấy phép</th>
-                      <th className="p-3 min-w-44">Nguồn Audio & Voice</th>
-                      <th className="p-3 min-w-56">Dòng ghi công (Attribution)</th>
-                      <th className="p-3 w-28 text-center">Trạng thái duyệt</th>
+                      <th className="p-3 w-12 text-center">#</th>
+                      <th className="p-3 w-36">Trạng thái kết quả</th>
+                      <th className="p-3">Thông tin bản ghi / Chẩn đoán</th>
+                      <th className="p-3 w-28 text-right">Thao tác</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border/50 bg-surface">
-                    {rows.map((row) => (
+                  <tbody className="divide-y divide-border/40">
+                    {actionResult.rows.map((row) => (
                       <tr key={row.id} className="hover:bg-muted/20">
-                        <td className="p-3 font-mono text-text-muted">
+                        <td className="p-3 text-center font-mono font-medium text-text-muted">
                           {row.rowNumber}
                         </td>
-                        <td className="p-3 font-bold">
-                          <span lang="en">{row.headword}</span>
-                          <span className="block text-[11px] font-normal text-text-muted">
-                            {row.meaningVi || '—'}
-                          </span>
-                        </td>
-                        <td className="p-3 text-[11px]">
-                          <span className="font-semibold block">
-                            {row.dictionaryProvenance.providerLabel}
-                          </span>
-                          <span className="text-text-muted">
-                            {row.dictionaryProvenance.licenseLabel}
-                          </span>
-                        </td>
-                        <td className="p-3 text-[11px]">
-                          <span className="font-semibold block">
-                            {row.imageProvenance.providerLabel}
-                          </span>
-                          <span className="inline-block rounded bg-primary/10 text-primary px-1.5 py-0.2 font-mono text-[10px] mt-0.5">
-                            {row.imageProvenance.licenseLabel}
-                          </span>
-                        </td>
-                        <td className="p-3 text-[11px]">
-                          <span className="font-semibold block">
-                            {row.audioProvenance.providerLabel}
-                          </span>
-                          <span className="text-text-muted">
-                            {row.audioProvenance.locale} ·{' '}
-                            {row.audioProvenance.accent}
-                          </span>
-                        </td>
-                        <td className="p-3 text-text-muted text-[11px] max-w-xs">
-                          <p className="line-clamp-2" title={row.imageProvenance.attribution}>
-                            {row.imageProvenance.attribution}
-                          </p>
-                        </td>
-                        <td className="p-3 text-center">
-                          {row.imageProvenance.reviewed &&
-                          row.audioProvenance.reviewed ? (
-                            <span className="inline-flex items-center gap-1 rounded bg-success/15 px-2 py-0.5 text-[10px] font-bold text-success">
-                              <Check className="size-3" /> Đã duyệt
-                            </span>
+
+                        <td className="p-3">
+                          {row.status === 'COMMITTED_DRAFT' ? (
+                            <Badge className="bg-emerald-600 text-white text-[10px]">
+                              COMMITTED_DRAFT
+                            </Badge>
+                          ) : row.status === 'REUSED' ? (
+                            <Badge className="bg-indigo-600 text-white text-[10px]">
+                              REUSED
+                            </Badge>
+                          ) : row.status === 'SKIPPED' ? (
+                            <Badge variant="secondary" className="text-[10px]">
+                              SKIPPED
+                            </Badge>
                           ) : (
-                            <span className="inline-flex items-center gap-1 rounded bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                              Chờ duyệt
-                            </span>
+                            <Badge variant="destructive" className="text-[10px]">
+                              FAILED
+                            </Badge>
+                          )}
+                        </td>
+
+                        <td className="p-3">
+                          {row.result && (
+                            <div className="space-y-0.5 text-[11px] text-text-muted font-mono">
+                              {row.result.entryId && (
+                                <div>
+                                  Entry ID:{' '}
+                                  <span className="text-foreground">
+                                    {row.result.entryId}
+                                  </span>
+                                  {row.result.entryCreated && (
+                                    <Badge
+                                      variant="outline"
+                                      className="ml-2 text-[9px] text-emerald-600"
+                                    >
+                                      mới tạo
+                                    </Badge>
+                                  )}
+                                </div>
+                              )}
+                              {row.result.senseId && (
+                                <div>
+                                  Sense ID:{' '}
+                                  <span className="text-foreground">
+                                    {row.result.senseId}
+                                  </span>
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {row.diagnostics && row.diagnostics.length > 0 && (
+                            <div className="space-y-1 mt-1">
+                              {row.diagnostics.map((diag, i) => (
+                                <div
+                                  key={i}
+                                  className="text-[11px] text-destructive flex items-center gap-1 font-medium"
+                                >
+                                  <XCircle className="size-3 shrink-0" />
+                                  <span>
+                                    <code className="font-mono">[{diag.code}]</code>{' '}
+                                    {diag.message}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </td>
+
+                        <td className="p-3 text-right">
+                          {row.status === 'FAILED' && row.retryable && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-[11px] font-medium"
+                              disabled={retryingRowId === row.id}
+                              onClick={() => handleRetryRow(row.id)}
+                            >
+                              {retryingRowId === row.id ? (
+                                <RefreshCw className="size-3 animate-spin" />
+                              ) : (
+                                <span>Thử lại</span>
+                              )}
+                            </Button>
                           )}
                         </td>
                       </tr>
@@ -1044,538 +1697,54 @@ export function BulkImportStudio() {
                   </tbody>
                 </table>
               </div>
-            </div>
+            </Card>
+          )}
 
-            {/* Actions */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-border/50">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setActiveStep(2)}
-                className={secondaryButton}
-              >
-                <ArrowLeft className="size-4" /> Quay lại Staging
-              </Button>
-
-              <Button
-                type="button"
-                onClick={() => setActiveStep(4)}
-                className={`${primaryButton} gap-2`}
-              >
-                <span>Tiếp tục: Tiến trình xử lý lô</span>
-                <ArrowRight className="size-4" />
-              </Button>
-            </div>
-          </Card>
-        </section>
-      )}
-
-      {/* STEP 4: BATCH PROGRESS SIMULATION */}
-      {activeStep === 4 && (
-        <section aria-label="Bước 4: Tiến trình xử lý lô" className="space-y-6">
-          <Card className="space-y-6 rounded-2xl border border-border/80 bg-surface p-6 sm:p-8 shadow-xs">
-            <div className="border-b border-border/50 pb-4">
-              <h2 className="text-xl font-bold tracking-tight text-foreground">
-                Bước 4: Tiến trình xử lý theo lô (Batch Processing Pipeline)
-              </h2>
-              <p className="text-xs text-text-muted mt-1 leading-relaxed">
-                Theo dõi quá trình lưu cơ sở dữ liệu tạm thời, gọi tác vụ tạo phát
-                âm TTS và đối khớp ảnh minh họa. Xử lý thử lại (retry) khi gặp lỗi mạng.
-              </p>
-            </div>
-
-            {/* Pipeline Stage Indicators */}
-            <div className="grid gap-4 sm:grid-cols-3">
-              <div className="rounded-xl border border-success/30 bg-success/5 p-4 space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-success uppercase tracking-wider">
-                    Giai đoạn 1: Kiểm tra cú pháp
-                  </span>
-                  <CheckCircle2 className="size-4 text-success" />
-                </div>
-                <p className="text-lg font-black text-foreground">10 / 10 mục</p>
-                <p className="text-xs text-text-muted">Hoàn tất phân tích cú pháp.</p>
-              </div>
-
-              <div className="rounded-xl border border-success/30 bg-success/5 p-4 space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-success uppercase tracking-wider">
-                    Giai đoạn 2: Lưu Staging DB
-                  </span>
-                  <CheckCircle2 className="size-4 text-success" />
-                </div>
-                <p className="text-lg font-black text-foreground">10 / 10 mục</p>
-                <p className="text-xs text-text-muted">Đã lưu vào bộ nhớ tạm.</p>
-              </div>
-
-              <div className="rounded-xl border border-primary/30 bg-primary-soft/40 p-4 space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-primary uppercase tracking-wider">
-                    Giai đoạn 3: Sinh Media (TTS & Ảnh)
-                  </span>
-                  {simulationComplete ? (
-                    <CheckCircle2 className="size-4 text-success" />
-                  ) : (
-                    <span className="flex size-2 rounded-full bg-primary motion-safe:animate-ping" />
-                  )}
-                </div>
-                <p className="text-lg font-black text-foreground">
-                  {simulationComplete ? '10 / 10 mục' : `${10 - failedItemCount} / 10 mục`}
-                </p>
-                <p className="text-xs text-text-muted">
-                  {simulationComplete
-                    ? '100% media đã sẵn sàng.'
-                    : `${failedItemCount} mục gặp sự cố cần thử lại.`}
-                </p>
-              </div>
-            </div>
-
-            {/* Progress Bar Display */}
-            <div className="space-y-2 rounded-xl border border-border/60 bg-muted/20 p-5">
-              <div className="flex items-center justify-between text-xs font-semibold">
-                <span>Tiến độ tổng thể tác vụ lô</span>
-                <span className="font-mono text-primary font-bold">
-                  {progressPercent}%
-                </span>
-              </div>
-              <Progress value={progressPercent} className="h-3" />
-              <div className="flex justify-between text-[11px] text-text-muted pt-1">
-                <span>Trạng thái: {simulationComplete ? 'HOÀN TẤT' : 'ĐANG XỬ LÝ LÔ'}</span>
-                <span>Mã tác vụ giả lập: job-bulk-2026-demo-01</span>
-              </div>
-            </div>
-
-            {/* Error Sample & Retry Simulation */}
-            {failedItemCount > 0 && !simulationComplete && (
-              <div className="space-y-3 rounded-xl border border-error/30 bg-error/5 p-5">
-                <div className="flex items-start gap-3">
-                  <AlertTriangle className="size-5 text-error shrink-0 mt-0.5" />
-                  <div className="space-y-1 flex-1">
-                    <h3 className="text-sm font-bold text-error">
-                      Phát hiện 2 mục bị gián đoạn trong quá trình sinh media
-                    </h3>
-                    <ul className="text-xs text-foreground/90 space-y-1 list-disc list-inside">
-                      <li>
-                        <strong>Dòng 3 (banana):</strong>{' '}
-                        <code>TTS_RATE_LIMITED</code> — Dịch vụ TTS đạt giới hạn tạm
-                        thời (429 Too Many Requests).
-                      </li>
-                      <li>
-                        <strong>Dòng 5 (dog):</strong>{' '}
-                        <code>IMAGE_FETCH_TIMEOUT</code> — Quá thời gian tải ảnh từ máy
-                        chủ bên ngoài (504 Gateway Timeout).
-                      </li>
-                    </ul>
-                  </div>
-
-                  <Button
-                    type="button"
-                    disabled={simulationRunning}
-                    onClick={() => {
-                      setSimulationRunning(true);
-                      setTimeout(() => {
-                        setProgressPercent(100);
-                        setFailedItemCount(0);
-                        setSimulationComplete(true);
-                        setSimulationRunning(false);
-                      }, 1000);
-                    }}
-                    className={`${primaryButton} gap-2 text-xs h-9`}
-                  >
-                    <RotateCcw className={`size-3.5 ${simulationRunning ? 'animate-spin' : ''}`} />
-                    <span>
-                      {simulationRunning ? 'Đang thử lại…' : 'Thử lại 2 mục lỗi'}
-                    </span>
-                  </Button>
-                </div>
-              </div>
-            )}
-
-            {simulationComplete && (
-              <div className="rounded-xl border border-success/30 bg-success/10 p-4 text-xs font-semibold text-success flex items-center gap-2">
-                <CheckCircle2 className="size-4" />
-                <span>
-                  Đã khôi phục và hoàn tất 10/10 mục. Sẵn sàng chuyển sang bước duyệt media!
-                </span>
-              </div>
-            )}
-
-            {/* Actions */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-border/50">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setActiveStep(3)}
-                className={secondaryButton}
-              >
-                <ArrowLeft className="size-4" /> Quay lại Bản quyền
-              </Button>
-
-              <Button
-                type="button"
-                onClick={() => setActiveStep(5)}
-                className={`${primaryButton} gap-2`}
-              >
-                <span>Tiếp tục: Duyệt Media & Xuất bản</span>
-                <ArrowRight className="size-4" />
-              </Button>
-            </div>
-          </Card>
-        </section>
-      )}
-
-      {/* STEP 5: MEDIA REVIEW & PUBLICATION GATE */}
-      {activeStep === 5 && (
-        <section aria-label="Bước 5: Duyệt media và xuất bản" className="space-y-6">
-          <Card className="space-y-6 rounded-2xl border border-border/80 bg-surface p-6 sm:p-8 shadow-xs">
-            <div className="border-b border-border/50 pb-4">
-              <h2 className="text-xl font-bold tracking-tight text-foreground">
-                Bước 5: Thẩm duyệt Media & Cổng xuất bản (Publication Gate)
-              </h2>
-              <p className="text-xs text-text-muted mt-1 leading-relaxed">
-                Biên tập viên kiểm tra trực quan hình ảnh và âm thanh của từng từ vựng.
-                Chủ đề chỉ có thể xuất bản khi vượt qua đủ 5 tiêu chí của hệ thống.
-              </p>
-            </div>
-
-            {/* Media Gallery Review Grid */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-foreground">
-                  Phê duyệt hình ảnh & âm thanh ({rows.length} từ vựng)
-                </h3>
-                <span className="text-xs text-text-muted">
-                  Bấm nút để mô phỏng phê duyệt từng asset
-                </span>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {rows.slice(0, 6).map((row) => (
-                  <Card key={row.id} className="rounded-xl border border-border/70 p-4 space-y-3.5 bg-surface">
-                    <div className="flex items-center justify-between border-b border-border/40 pb-2">
-                      <span className="font-extrabold text-base text-foreground" lang="en">
-                        {row.headword}{' '}
-                        <span className="text-xs font-normal text-text-muted">
-                          ({row.meaningVi || 'Chưa có'})
-                        </span>
-                      </span>
-                      <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                          row.imageProvenance.mediaStatus === 'APPROVED'
-                            ? 'bg-success/15 text-success'
-                            : 'bg-amber-100 text-amber-800'
-                        }`}
-                      >
-                        {row.imageProvenance.mediaStatus}
-                      </span>
-                    </div>
-
-                    {/* Image Thumbnail Preview */}
-                    <div className="aspect-video w-full rounded-lg border border-border/60 bg-muted/30 overflow-hidden flex items-center justify-center relative">
-                      {row.imageProvenance.imageUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={row.imageProvenance.imageUrl}
-                          alt={row.imageProvenance.altText || 'Media preview'}
-                          className="h-full w-full object-contain p-2"
-                        />
-                      ) : (
-                        <span className="flex flex-col items-center gap-1 text-xs text-text-muted">
-                          <ImageIcon className="size-5 text-primary/60" />
-                          <span>Chưa có ảnh</span>
-                        </span>
-                      )}
-                    </div>
-
-                    <p className="text-[11px] text-text-muted line-clamp-1">
-                      Alt: {row.imageProvenance.altText || '—'}
-                    </p>
-
-                    {/* Audio Player & Sim */}
-                    <div className="flex items-center justify-between gap-2 rounded-lg border border-border/50 bg-muted/20 p-2">
-                      <div className="text-[11px] text-text-muted">
-                        <span className="font-semibold block text-foreground">
-                          Phát âm ({row.audioProvenance.locale})
-                        </span>
-                        <span>{row.audioProvenance.accent}</span>
-                      </div>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => handlePlayAudioSimulation(row.id)}
-                        className="h-7 px-2 text-xs gap-1 font-semibold text-primary"
-                      >
-                        <Volume2 className={`size-3.5 ${playingAudioId === row.id ? 'animate-bounce' : ''}`} />
-                        <span>{playingAudioId === row.id ? 'Đang phát' : 'Nghe thử'}</span>
-                      </Button>
-                    </div>
-
-                    {/* Quick Approve / Reject Actions */}
-                    <div className="flex items-center justify-end gap-2 pt-1 border-t border-border/40">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() =>
-                          handleMediaStatusToggle(
-                            row.id,
-                            'IMAGE',
-                            row.imageProvenance.mediaStatus === 'APPROVED'
-                              ? 'DRAFT'
-                              : 'APPROVED',
-                          )
-                        }
-                        className={`h-7 px-2 text-[11px] font-semibold ${
-                          row.imageProvenance.mediaStatus === 'APPROVED'
-                            ? 'text-amber-700 hover:bg-amber-50'
-                            : 'text-success hover:bg-success/10'
-                        }`}
-                      >
-                        {row.imageProvenance.mediaStatus === 'APPROVED'
-                          ? 'Bỏ duyệt'
-                          : 'Duyệt nhanh (Demo)'}
-                      </Button>
-                    </div>
-                  </Card>
-                ))}
-              </div>
-            </div>
-
-            {/* Publication Gate Checklist (5 Criteria) */}
-            <div className="space-y-4 rounded-xl border border-primary/20 bg-primary-soft/30 p-6">
-              <div className="flex items-center justify-between border-b border-primary/20 pb-3">
-                <h3 className="text-base font-bold text-foreground flex items-center gap-2">
-                  <ShieldCheck className="size-5 text-primary" />
-                  <span>Cổng kiểm tra xuất bản chủ đề (5 Quality Gates)</span>
-                </h3>
-                <Badge className="bg-primary text-primary-foreground font-bold">
-                  ĐỦ ĐIỀU KIỆN (5/5 MỤC ĐẠT)
-                </Badge>
-              </div>
-
-              <div className="grid gap-2.5 sm:grid-cols-2 text-xs">
-                <div className="flex items-center gap-2 text-foreground font-medium">
-                  <CheckCircle2 className="size-4 text-success" />
-                  <span>1. Thông tin chủ đề: Tiêu đề, slug hợp lệ, mô tả đầy đủ</span>
-                </div>
-                <div className="flex items-center gap-2 text-foreground font-medium">
-                  <CheckCircle2 className="size-4 text-success" />
-                  <span>2. Số lượng từ vựng: {rows.length}/5 nghĩa (Đạt tối thiểu)</span>
-                </div>
-                <div className="flex items-center gap-2 text-foreground font-medium">
-                  <CheckCircle2 className="size-4 text-success" />
-                  <span>3. Đồng nhất CEFR: 100% nghĩa trùng cấp độ A1</span>
-                </div>
-                <div className="flex items-center gap-2 text-foreground font-medium">
-                  <CheckCircle2 className="size-4 text-success" />
-                  <span>4. Hình ảnh minh họa: Đã kiểm tra bản quyền & duyệt</span>
-                </div>
-                <div className="flex items-center gap-2 text-foreground font-medium sm:col-span-2">
-                  <CheckCircle2 className="size-4 text-success" />
-                  <span>5. Âm thanh phát âm: Đã kiểm tra phát âm giọng bản ngữ</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Final Publish Trigger */}
-            <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-border/50">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setActiveStep(4)}
-                className={secondaryButton}
-              >
-                <ArrowLeft className="size-4" /> Quay lại Tiến trình
-              </Button>
-
-              <div className="flex items-center gap-3">
-                <Button
-                  type="button"
-                  onClick={() => setPublishDialogOpen(true)}
-                  className={`${primaryButton} text-base px-6 shadow-sm`}
-                >
-                  <Sparkles className="size-4" />
-                  <span>Xuất bản chủ đề (Demo Gate)</span>
-                </Button>
-              </div>
-            </div>
-          </Card>
-        </section>
-      )}
-
-      {/* QUICK ROW EDIT MODAL */}
-      <Dialog
-        open={editingRow !== null}
-        onOpenChange={(open) => {
-          if (!open) setEditingRow(null);
-        }}
-      >
-        <DialogContent className="rounded-2xl border-border/80 bg-surface p-6 shadow-card max-w-lg">
-          <DialogTitle className="text-xl font-bold tracking-tight text-foreground">
-            Sửa nhanh dữ liệu dòng {editingRow?.rowNumber}
-          </DialogTitle>
-          <DialogDescription className="text-xs text-text-muted leading-relaxed">
-            Thay đổi trực tiếp trên mock state để kiểm tra cơ chế giải quyết lỗi
-            tức thì của hệ thống.
-          </DialogDescription>
-
-          {editingRow && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const data = new FormData(e.currentTarget);
-                handleSaveEdit({
-                  ...editingRow,
-                  headword: String(data.get('headword') ?? editingRow.headword),
-                  meaningVi: String(data.get('meaningVi') ?? ''),
-                  cefrLevel: String(data.get('cefrLevel') ?? 'A1') as CefrCode,
-                  ipa: String(data.get('ipa') ?? ''),
-                  exampleSentence: String(data.get('exampleSentence') ?? ''),
-                });
-              }}
-              className="space-y-4 pt-2"
+          {/* Action Links */}
+          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border/60 pt-4">
+            <Button
+              className={`${secondaryButton} gap-2`}
+              onClick={handleReset}
             >
-              <div className="space-y-1.5">
-                <Label htmlFor="edit-headword" className="text-xs font-semibold">
-                  Từ vựng (Headword) *
-                </Label>
-                <Input
-                  id="edit-headword"
-                  name="headword"
-                  defaultValue={editingRow.headword}
-                  required
-                  className={inputClass}
-                />
-              </div>
+              <RotateCcw className="size-4" />
+              <span>Nhập lô từ vựng khác</span>
+            </Button>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="edit-meaningVi" className="text-xs font-semibold">
-                  Nghĩa tiếng Việt *
-                </Label>
-                <Input
-                  id="edit-meaningVi"
-                  name="meaningVi"
-                  defaultValue={editingRow.meaningVi}
-                  required
-                  placeholder="Nhập nghĩa tiếng Việt..."
-                  className={inputClass}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="edit-cefrLevel" className="text-xs font-semibold">
-                  Cấp độ CEFR *
-                </Label>
-                <NativeSelect
-                  id="edit-cefrLevel"
-                  name="cefrLevel"
-                  defaultValue={editingRow.cefrLevel}
-                  className={inputClass}
-                >
-                  {CEFR_CODES.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="edit-ipa" className="text-xs font-semibold">
-                  Ký âm IPA
-                </Label>
-                <Input
-                  id="edit-ipa"
-                  name="ipa"
-                  defaultValue={editingRow.ipa}
-                  className={inputClass}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="edit-example" className="text-xs font-semibold">
-                  Câu ví dụ tiếng Anh
-                </Label>
-                <Input
-                  id="edit-example"
-                  name="exampleSentence"
-                  defaultValue={editingRow.exampleSentence}
-                  className={inputClass}
-                />
-              </div>
-
-              <div className="flex justify-end gap-3 pt-3 border-t border-border/50">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setEditingRow(null)}
-                  className={secondaryButton}
-                >
-                  Hủy
-                </Button>
-                <Button type="submit" className={primaryButton}>
-                  Lưu & Tự động kiểm tra lại
-                </Button>
-              </div>
-            </form>
-          )}
-        </DialogContent>
-      </Dialog>
-
-      {/* CONFIRMATION PUBLISH DEMO MODAL */}
-      <Dialog open={publishDialogOpen} onOpenChange={setPublishDialogOpen}>
-        <DialogContent className="rounded-2xl border-border/80 bg-surface p-6 shadow-card max-w-md">
-          <DialogTitle className="text-xl font-bold tracking-tight text-foreground flex items-center gap-2">
-            <Sparkles className="size-5 text-primary" />
-            <span>Xác nhận xuất bản chủ đề (Demo)</span>
-          </DialogTitle>
-          <DialogDescription className="text-xs text-text-muted leading-relaxed">
-            Chủ đề &quot;{newTopicTitle}&quot; đã vượt qua cả 5 tiêu chí xuất bản.
-            Đây là bước cuối cùng trong luồng kiểm soát chất lượng nội dung.
-          </DialogDescription>
-
-          <div className="rounded-xl border border-border/60 bg-muted/20 p-4 space-y-2 text-xs">
-            <p>
-              <strong>Chủ đề:</strong> {newTopicTitle} (Slug: {newTopicSlug})
-            </p>
-            <p>
-              <strong>Cấp độ:</strong> {newTopicLevel}
-            </p>
-            <p>
-              <strong>Số lượng từ:</strong> {rows.length} từ vựng
-            </p>
-            <p>
-              <strong>Tình trạng Media:</strong> 100% hình ảnh & âm thanh đã được duyệt
-            </p>
+            {batchView?.topicId && (
+              <Link
+                className={`${primaryButton} gap-2`}
+                href={`/admin/content/topics/${batchView.topicId}`}
+              >
+                <span>Mở chủ đề trong Content Studio</span>
+                <ArrowRight className="size-4" />
+              </Link>
+            )}
           </div>
-
-          {publishSuccess ? (
-            <div className="rounded-xl border border-success/30 bg-success/10 p-4 text-xs font-semibold text-success flex items-center gap-2">
-              <CheckCircle2 className="size-4 shrink-0" />
-              <span>
-                Mô phỏng thành công! Chủ đề chuyển sang trạng thái PUBLISHED.
-              </span>
-            </div>
-          ) : (
-            <div className="flex justify-end gap-3 pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setPublishDialogOpen(false)}
-                className={secondaryButton}
-              >
-                Đóng
-              </Button>
-              <Button
-                type="button"
-                onClick={() => setPublishSuccess(true)}
-                className={primaryButton}
-              >
-                Xác nhận xuất bản
-              </Button>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+        </div>
+      )}
     </div>
+  );
+}
+
+function AdminErrorDisplay({ error }: { error: unknown }) {
+  const formatted = translateAdminError(error);
+
+  return (
+    <Alert className="border-destructive/40 bg-destructive/10 text-destructive">
+      <div className="flex items-start gap-2.5">
+        <AlertTriangle className="size-4 shrink-0 mt-0.5" />
+        <div className="text-xs space-y-1">
+          <div className="font-bold text-sm">{formatted.title}</div>
+          <p>{formatted.summary}</p>
+          {formatted.reasons.length > 0 && (
+            <ul className="list-disc pl-4 space-y-0.5 mt-1">
+              {formatted.reasons.map((r, i) => (
+                <li key={i}>{r}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </Alert>
   );
 }

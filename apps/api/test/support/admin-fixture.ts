@@ -60,11 +60,51 @@ async function createAdminFixture() {
   const app = await authApp(config, undefined, service);
   const cleanup = async () => {
     try {
+      // Import effects and their mapping are atomic; recover exact fixture IDs even
+      // when an assertion failed before the caller could register those IDs.
+      const imports = await service.client.contentImportBatch.findMany({
+        where: { ownerId: { in: owned.users } },
+        include: { rows: true },
+      });
+      for (const batch of imports) {
+        if (
+          batch.topicId &&
+          batch.target &&
+          typeof batch.target === 'object' &&
+          !Array.isArray(batch.target) &&
+          'newTopic' in batch.target
+        )
+          owned.topics.push(batch.topicId);
+        for (const row of batch.rows) {
+          if (
+            !row.result ||
+            typeof row.result !== 'object' ||
+            Array.isArray(row.result)
+          )
+            continue;
+          if (
+            row.status === 'COMMITTED_DRAFT' &&
+            typeof row.result.senseId === 'string'
+          )
+            owned.senses.push(row.result.senseId);
+          if (row.result.entryCreated && typeof row.result.entryId === 'string')
+            owned.entries.push(row.result.entryId);
+        }
+      }
       const audit = await service.client.auditLog.findMany({
         where: { actorId: { in: owned.users } },
         select: { id: true },
       });
       await service.client.$transaction([
+        service.client.contentImportAction.deleteMany({
+          where: { batchId: { in: imports.map((batch) => batch.id) } },
+        }),
+        service.client.contentImportRow.deleteMany({
+          where: { batchId: { in: imports.map((batch) => batch.id) } },
+        }),
+        service.client.contentImportBatch.deleteMany({
+          where: { id: { in: imports.map((batch) => batch.id) } },
+        }),
         service.client.answerRecord.deleteMany({
           where: {
             activityAttempt: { session: { userId: { in: owned.users } } },

@@ -1,5 +1,10 @@
 # Backend Standards
 
+Prompt 03A adds ADMIN owner-scoped text import: bounded CSV/JSON preview,
+persisted batches/rows/action receipts, synchronous row transactions, explicit
+no-overwrite decisions and resumable idempotent retries. See
+[BULK_IMPORT_API.md](./BULK_IMPORT_API.md); provider/media jobs remain deferred.
+
 The implemented AdminModule reuses AuthModule guards/identity and the shared response/validation/error pipeline. Thin controllers delegate to AdminService, AdminRepository/transaction unit and an independently unit-tested PublicationService. All writes plus AuditLog events use short Serializable transactions with bounded conflict retries. See [ADMIN_CONTENT_API.md](./ADMIN_CONTENT_API.md) for the full Prompt 07 contract.
 
 ## 1. Core choices

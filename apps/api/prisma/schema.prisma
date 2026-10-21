@@ -9,6 +9,86 @@ datasource db {
   provider = "mysql"
 }
 
+enum ContentImportStatus {
+  NEEDS_REVIEW
+  PREVIEW_READY
+  RUNNING
+  SUCCEEDED
+  PARTIAL_FAILED
+  FAILED
+}
+
+enum ContentImportRowStatus {
+  INVALID
+  NEEDS_REVIEW
+  READY
+  SKIPPED
+  QUEUED
+  COMMITTED_DRAFT
+  REUSED
+  FAILED
+}
+
+model ContentImportBatch {
+  id                String                @id @default(cuid()) @db.VarChar(30)
+  ownerId           String                @db.VarChar(30)
+  createKey         String                @db.VarChar(36)
+  inputHash         String                @db.Char(64)
+  previewHash       String                @db.Char(64)
+  policyVersion     String                @default("text-import-v1") @db.VarChar(30)
+  revision          Int                   @default(1)
+  status            ContentImportStatus
+  target            Json
+  sourceDeclaration Json
+  topicId           String?               @db.VarChar(30)
+  createResponse    Json
+  createdAt         DateTime              @default(now()) @db.DateTime(3)
+  updatedAt         DateTime              @updatedAt @db.DateTime(3)
+  owner             User                  @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  topic             Topic?                @relation(fields: [topicId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  rows              ContentImportRow[]
+  actions           ContentImportAction[]
+
+  @@unique([ownerId, createKey])
+  @@index([ownerId, status, createdAt])
+}
+
+model ContentImportRow {
+  id          String                 @id @default(cuid()) @db.VarChar(30)
+  batchId     String                 @db.VarChar(30)
+  clientRowId String                 @db.VarChar(64)
+  rowNumber   Int
+  candidate   Json
+  diagnostics Json
+  status      ContentImportRowStatus
+  decision    Json?
+  result      Json?
+  attempts    Int                    @default(0)
+  retryable   Boolean                @default(false)
+  updatedAt   DateTime               @updatedAt @db.DateTime(3)
+  batch       ContentImportBatch     @relation(fields: [batchId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([batchId, rowNumber])
+  @@index([batchId, clientRowId])
+  @@index([batchId, status, rowNumber])
+}
+
+model ContentImportAction {
+  id          String             @id @default(cuid()) @db.VarChar(30)
+  batchId     String             @db.VarChar(30)
+  operation   String             @db.VarChar(10)
+  key         String             @db.VarChar(36)
+  requestHash String             @db.Char(64)
+  request     Json
+  response    Json?
+  leaseToken  String             @db.VarChar(36)
+  leaseUntil  DateTime           @db.DateTime(3)
+  createdAt   DateTime           @default(now()) @db.DateTime(3)
+  batch       ContentImportBatch @relation(fields: [batchId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([batchId, operation, key])
+}
+
 model User {
   id                   String                    @id @default(cuid()) @db.VarChar(30)
   /// Always trim and lowercase before writing. MySQL uniqueness also ignores case.
@@ -32,6 +112,7 @@ model User {
   attendanceCreated    AttendanceSession[]       @relation("AttendanceCreator")
   attendanceRecords    AttendanceRecord[]        @relation("AttendanceStudent")
   attendanceMarked     AttendanceRecord[]        @relation("AttendanceMarker")
+  contentImports       ContentImportBatch[]
 
   @@index([role, status])
 }
@@ -192,21 +273,22 @@ model AuditLog {
 }
 
 model Topic {
-  id               String            @id @default(cuid()) @db.VarChar(30)
-  slug             String            @unique @db.VarChar(120)
-  title            String            @db.VarChar(160)
-  description      String?           @db.VarChar(500)
+  id               String               @id @default(cuid()) @db.VarChar(30)
+  slug             String               @unique @db.VarChar(120)
+  title            String               @db.VarChar(160)
+  description      String?              @db.VarChar(500)
   cefrLevel        CefrLevel
-  displayOrder     Int               @default(0)
-  status           TopicStatus       @default(DRAFT)
-  publishedAt      DateTime?         @db.DateTime(3)
-  coverMediaId     String?           @db.VarChar(30)
-  createdAt        DateTime          @default(now()) @db.DateTime(3)
-  updatedAt        DateTime          @updatedAt @db.DateTime(3)
-  coverMedia       MediaAsset?       @relation("TopicCover", fields: [coverMediaId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  displayOrder     Int                  @default(0)
+  status           TopicStatus          @default(DRAFT)
+  publishedAt      DateTime?            @db.DateTime(3)
+  coverMediaId     String?              @db.VarChar(30)
+  createdAt        DateTime             @default(now()) @db.DateTime(3)
+  updatedAt        DateTime             @updatedAt @db.DateTime(3)
+  coverMedia       MediaAsset?          @relation("TopicCover", fields: [coverMediaId], references: [id], onDelete: SetNull, onUpdate: Cascade)
   vocabulary       TopicVocabulary[]
   learningSessions LearningSession[]
   assignments      Assignment[]
+  contentImports   ContentImportBatch[]
 
   @@index([cefrLevel, status, displayOrder])
   @@index([status, title, id])

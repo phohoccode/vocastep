@@ -320,6 +320,231 @@ export async function mockAdmin(page: Page) {
           return reply(route, media);
         }
       }
+      if (path === '/content-imports/preview' && method === 'POST') {
+        return reply(route, {
+          inputHash: 'hash-input-mock',
+          previewHash: 'hash-preview-mock',
+          policyVersion: 'text-import-v1',
+          summary: { total: 3, valid: 2, warnings: 1, invalid: 1, duplicates: 0 },
+          rows: [
+            {
+              clientRowId: 'row_1',
+              rowNumber: 1,
+              candidate: {
+                headword: 'apple',
+                meaningVi: 'quả táo',
+                cefrLevel: 'A1',
+                ipa: '/ˈæp.əl/',
+                partOfSpeech: 'noun',
+              },
+              diagnostics: [
+                {
+                  field: 'media',
+                  code: 'MEDIA_MISSING',
+                  message: 'Text import does not create images or audio.',
+                  severity: 'WARNING',
+                  stage: 'VALIDATE',
+                  retryable: false,
+                },
+              ],
+              status: 'READY',
+            },
+            {
+              clientRowId: 'row_2',
+              rowNumber: 2,
+              candidate: {
+                headword: 'banana',
+                meaningVi: 'quả chuối',
+                cefrLevel: 'A1',
+                ipa: '/bəˈnæn.ə/',
+                partOfSpeech: 'noun',
+              },
+              diagnostics: [],
+              status: 'READY',
+            },
+            {
+              clientRowId: 'row_3',
+              rowNumber: 3,
+              candidate: { headword: 'cat', meaningVi: 'con mèo', cefrLevel: 'C2' },
+              diagnostics: [
+                {
+                  field: 'cefrLevel',
+                  code: 'CEFR_MISMATCH',
+                  message: 'The sense level must match the target topic.',
+                  severity: 'ERROR',
+                  stage: 'VALIDATE',
+                  retryable: false,
+                },
+              ],
+              status: 'INVALID',
+            },
+          ],
+          truncated: false,
+          status: 'NEEDS_REVIEW',
+        });
+      }
+      if (path === '/content-imports' && method === 'POST') {
+        return reply(
+          route,
+          {
+            batchId: 'batch-test-1',
+            revision: 1,
+            inputHash: 'hash-input-mock',
+            previewHash: 'hash-preview-mock',
+            policyVersion: 'text-import-v1',
+            summary: { total: 3, valid: 2, warnings: 1, invalid: 1, duplicates: 0 },
+            rows: [
+              {
+                id: 'row-server-1',
+                clientRowId: 'row_1',
+                rowNumber: 1,
+                candidate: {
+                  headword: 'apple',
+                  meaningVi: 'quả táo',
+                  cefrLevel: 'A1',
+                  ipa: '/ˈæp.əl/',
+                  partOfSpeech: 'noun',
+                },
+                diagnostics: [],
+                status: 'READY',
+              },
+              {
+                id: 'row-server-2',
+                clientRowId: 'row_2',
+                rowNumber: 2,
+                candidate: {
+                  headword: 'banana',
+                  meaningVi: 'quả chuối',
+                  cefrLevel: 'A1',
+                  ipa: '/bəˈnæn.ə/',
+                  partOfSpeech: 'noun',
+                },
+                diagnostics: [],
+                status: 'READY',
+              },
+              {
+                id: 'row-server-3',
+                clientRowId: 'row_3',
+                rowNumber: 3,
+                candidate: { headword: 'cat', meaningVi: 'con mèo', cefrLevel: 'C2' },
+                diagnostics: [
+                  {
+                    field: 'cefrLevel',
+                    code: 'CEFR_MISMATCH',
+                    message: 'The sense level must match the target topic.',
+                    severity: 'ERROR',
+                    stage: 'VALIDATE',
+                    retryable: false,
+                  },
+                ],
+                status: 'INVALID',
+              },
+            ],
+            truncated: false,
+            statusUrl: '/api/v1/admin/content-imports/batch-test-1',
+            status: 'NEEDS_REVIEW',
+          },
+          201,
+        );
+      }
+      if (/^\/content-imports\/[a-z0-9-]+$/.test(path) && method === 'GET') {
+        return reply(route, {
+          batchId: 'batch-test-1',
+          status: 'SUCCEEDED',
+          phase: 'COMMIT',
+          revision: 2,
+          previewHash: 'hash-preview-mock',
+          policyVersion: 'text-import-v1',
+          counts: { totalRows: 3, COMMITTED_DRAFT: 2, SKIPPED: 1, FAILED: 0 },
+          progress: { selectedRows: 2, settledRows: 2 },
+          topicId: 'topic-1',
+          mediaStatus: 'NOT_REQUESTED',
+          allowedActions: [],
+          createdAt: time,
+          updatedAt: stamp(),
+        });
+      }
+      if (
+        /^\/content-imports\/[a-z0-9-]+\/commit$/.test(path) &&
+        method === 'POST'
+      ) {
+        return reply(route, {
+          batchId: 'batch-test-1',
+          status: 'SUCCEEDED',
+          phase: 'COMMIT',
+          revision: 2,
+          previewHash: 'hash-preview-mock',
+          policyVersion: 'text-import-v1',
+          counts: { totalRows: 3, COMMITTED_DRAFT: 2, SKIPPED: 1, FAILED: 0 },
+          progress: { selectedRows: 2, settledRows: 2 },
+          topicId: 'topic-1',
+          mediaStatus: 'NOT_REQUESTED',
+          allowedActions: [],
+          createdAt: time,
+          updatedAt: stamp(),
+          rows: [
+            {
+              id: 'row-server-1',
+              rowNumber: 1,
+              status: 'COMMITTED_DRAFT',
+              diagnostics: [],
+              result: {
+                entryId: 'entry-apple',
+                senseId: 'sense-apple',
+                topicId: 'topic-1',
+                entryCreated: true,
+              },
+            },
+            {
+              id: 'row-server-2',
+              rowNumber: 2,
+              status: 'COMMITTED_DRAFT',
+              diagnostics: [],
+              result: {
+                entryId: 'entry-banana',
+                senseId: 'sense-banana',
+                topicId: 'topic-1',
+                entryCreated: true,
+              },
+            },
+            {
+              id: 'row-server-3',
+              rowNumber: 3,
+              status: 'SKIPPED',
+              diagnostics: [],
+            },
+          ],
+        });
+      }
+      if (
+        /^\/content-imports\/[a-z0-9-]+\/retry$/.test(path) &&
+        method === 'POST'
+      ) {
+        return reply(route, {
+          batchId: 'batch-test-1',
+          status: 'SUCCEEDED',
+          phase: 'COMMIT',
+          revision: 3,
+          previewHash: 'hash-preview-mock',
+          policyVersion: 'text-import-v1',
+          counts: { totalRows: 3, COMMITTED_DRAFT: 3, SKIPPED: 0, FAILED: 0 },
+          progress: { selectedRows: 3, settledRows: 3 },
+          topicId: 'topic-1',
+          mediaStatus: 'NOT_REQUESTED',
+          allowedActions: [],
+          createdAt: time,
+          updatedAt: stamp(),
+          rows: [
+            {
+              id: 'row-server-1',
+              rowNumber: 1,
+              status: 'COMMITTED_DRAFT',
+              diagnostics: [],
+              result: { entryId: 'entry-1', senseId: 'sense-1' },
+            },
+          ],
+        });
+      }
     }
     state.unexpected.push(method + ' ' + path);
     return route.fulfill({ status: 404, json: failure(404) });

@@ -81,6 +81,22 @@ const canonical = (sql) =>
     .map((s) => s.replace(/\s+/g, ' '))
     .sort()
     .join('\n');
+const isImport = (s) =>
+  /^(?:CREATE|ALTER) TABLE `ContentImport(?:Batch|Row|Action)`/.test(s);
+const importMigration = readFileSync(
+  path.join(
+    root,
+    'prisma/migrations/20261020000000_content_import/migration.sql',
+  ),
+  'utf8',
+);
+if (
+  canonical(importMigration) !==
+  canonical(statements(result.stdout).filter(isImport).join(';'))
+) {
+  console.error('Content import migration drift.');
+  process.exit(1);
+}
 const attendanceMigration = readFileSync(
   path.join(root, 'prisma/migrations/20261019040000_attendance/migration.sql'),
   'utf8',
@@ -231,6 +247,7 @@ const originalSql =
         !isClassroom(s) &&
         !isAssignment(s) &&
         !isAttendance(s) &&
+        !isImport(s) &&
         !/^(?:CREATE|ALTER) TABLE `MediaUploadIntent`/.test(s),
     )
     .join(';\n\n') + ';';
@@ -306,5 +323,5 @@ if (
   process.exit(1);
 }
 console.log(
-  'PASS: all nine reviewed migrations and expression CHECKs match the schema (offline).',
+  'PASS: all ten reviewed migrations and expression CHECKs match the schema (offline).',
 );

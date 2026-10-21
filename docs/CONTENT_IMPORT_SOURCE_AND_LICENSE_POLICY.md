@@ -1,5 +1,9 @@
 # Prompt 02B — Nguồn dữ liệu và chính sách bản quyền import
 
+Prompt 03A triển khai bulk text theo [BULK_IMPORT_API.md](./BULK_IMPORT_API.md),
+chỉ nhận SELF_AUTHORED assertions. LICENSED/provenance/provider integrations vẫn
+bị từ chối cho đến khi có evidence registry và xác minh quyền phía server.
+
 Ngày đối chiếu: **2026-10-20**. Repository: `E:\Project\VocaStep`, branch
 `main`, HEAD `235127a`. Đây là **đề xuất thiết kế**, chưa triển khai integration,
 schema hay chính sách runtime. Đọc cùng

@@ -13,6 +13,7 @@ const names = [
   '20261019020000_classroom_foundation',
   '20261019030000_assignments',
   '20261019040000_attendance',
+  '20261020000000_content_import',
 ];
 const baseTables = [
   'user',
@@ -54,6 +55,9 @@ export async function inspectDatabase(
     'assignmentstudenttarget',
     'attendancesession',
     'attendancerecord',
+    'contentimportbatch',
+    'contentimportrow',
+    'contentimportaction',
   ]);
   if (tables.some(({ name }) => !allowed.has(name.toLowerCase())))
     throw new Error('Unexpected schema; operation refused.');

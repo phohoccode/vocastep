@@ -1,5 +1,10 @@
 # Prompt 02B — Bulk Import API Contract Proposal
 
+Implementation note (Prompt 03A): [BULK_IMPORT_API.md](./BULK_IMPORT_API.md)
+defines the implemented text MVP and differences from this unapproved proposal:
+synchronous durable actions, decisions at commit and self-authored sources only.
+Workers/media jobs and remaining routes below are still proposed.
+
 Ngày: **2026-10-20**. Baseline: `main`, HEAD `235127a`.
 **Toàn bộ route, DTO, job state và model mới trong tài liệu là PROPOSED; chưa có
 runtime implementation.** Source hiện hữu vẫn là chuẩn cho Admin/media/Learning.

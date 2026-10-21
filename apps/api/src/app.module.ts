@@ -16,6 +16,7 @@ import { ClassroomModule } from './classrooms/classroom.module';
 import { AssignmentModule } from './assignments/assignment.module';
 import { AttendanceModule } from './attendance/attendance.module';
 import { ReportModule } from './reports/report.module';
+import { ImportModule } from './content-import/import.module';
 
 @Module({
   imports: [
@@ -32,6 +33,7 @@ import { ReportModule } from './reports/report.module';
     AssignmentModule,
     AttendanceModule,
     ReportModule,
+    ImportModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: ApiExceptionFilter },
