@@ -77,6 +77,8 @@ describe('ADMIN content authorization and DTO contracts (offline)', () => {
     attach: jest.fn().mockResolvedValue({}),
     patchAssociation: jest.fn().mockResolvedValue({}),
     listMedia: jest.fn().mockResolvedValue([]),
+    createMedia: jest.fn().mockResolvedValue({ status: 'DRAFT' }),
+    patchMedia: jest.fn().mockResolvedValue({ status: 'DRAFT' }),
   };
   let learner: string, teacher: string, admin: string;
   const send = (
@@ -289,6 +291,80 @@ describe('ADMIN content authorization and DTO contracts (offline)', () => {
       limit: 50,
     });
   });
+  describe.each(['post', 'patch'] as const)(
+    '04M %s metadata dialog contract',
+    (method) => {
+      const route = `media-assets${method === 'patch' ? '/media' : ''}`;
+      const target =
+        method === 'post' ? service.createMedia : service.patchMedia;
+      it.each(['IMAGE', 'AUDIO'] as const)(
+        'accepts %s metadata and trims editorial fields',
+        async (type) => {
+          const input = {
+            ...(method === 'post' ? { type } : {}),
+            publicUrl: 'https://media.example.invalid/fixture',
+            mimeType: type === 'IMAGE' ? 'image/png' : 'audio/ogg',
+            source: '  Synthetic author  ',
+            attribution: '  Synthetic credit  ',
+            license: '  Operator assertion  ',
+            ...(type === 'IMAGE'
+              ? { altText: '  Một ảnh minh họa  ' }
+              : { locale: '  en-GB  ', accent: '  Giọng Bắc  ' }),
+          };
+          const result = await send(method, route, admin)
+            .send(input)
+            .expect(method === 'post' ? 201 : 200);
+          expect(result.body).toMatchObject({
+            success: true,
+            data: { status: 'DRAFT' },
+          });
+          const normalized = Object.fromEntries(
+            Object.entries(input).map(([field, value]) => [
+              field,
+              value.trim(),
+            ]),
+          );
+          expect(target).toHaveBeenLastCalledWith(
+            expect.any(String),
+            ...(method === 'patch' ? ['media'] : []),
+            normalized,
+          );
+        },
+      );
+      it.each([
+        ['altText', 'x'.repeat(256)],
+        ['locale', 'x'.repeat(21)],
+        ['accent', 'x'.repeat(61)],
+        ['source', 'x'.repeat(256)],
+        ['attribution', 'x'.repeat(501)],
+        ['license', 'x'.repeat(121)],
+        ['storageKey', 'x'.repeat(513)],
+        ['mimeType', 'x'.repeat(121)],
+        ['publicUrl', 'http://media.example.invalid/fixture'],
+        ['altText', null],
+        ['status', 'APPROVED'],
+        ['voice', 'invented field'],
+      ] as const)(
+        'rejects invalid %s metadata before service',
+        async (field, value) => {
+          const result = await send(method, route, admin)
+            .send({
+              ...(method === 'post' ? { type: 'IMAGE' } : {}),
+              [field]: value,
+            })
+            .expect(400);
+          expect(result.body).toMatchObject({
+            success: false,
+            error: {
+              code: 'VALIDATION_ERROR',
+              details: [expect.objectContaining({ field })],
+            },
+          });
+          expect(target).not.toHaveBeenCalled();
+        },
+      );
+    },
+  );
   it.each([
     ['page=0', 'page', 'min'],
     ['limit=0', 'limit', 'min'],
@@ -299,6 +375,10 @@ describe('ADMIN content authorization and DTO contracts (offline)', () => {
     ['type=VIDEO', 'type', 'isEnum'],
     ['status=PENDING', 'status', 'isEnum'],
     ['search=' + 'x'.repeat(101), 'search', 'maxLength'],
+    ['search[term]=voice', '[unknown]', 'whitelistValidation'],
+    ['search=a&search=b', 'search', 'isString'],
+    ['type=AUDIO&type=IMAGE', 'type', 'isEnum'],
+    ['status=DRAFT&status=APPROVED', 'status', 'isEnum'],
     ['cursor=unknown', 'cursor', 'whitelistValidation'],
     ['sort=createdAt', 'sort', 'whitelistValidation'],
   ])('rejects malformed media picker query %s', async (query, field, code) => {

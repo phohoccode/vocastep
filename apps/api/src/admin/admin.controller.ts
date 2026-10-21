@@ -297,7 +297,8 @@ export class AdminController {
   }
   @Get('media-assets')
   @ApiOperation({
-    summary: 'ADMIN: list media metadata by type/review status.',
+    summary:
+      'ADMIN: search media ID/metadata with type/review status filters and stable pagination.',
   })
   @AdminResponse(AdminMediaDto, 200, true)
   media(@Query() query: AdminMediaQueryDto) {

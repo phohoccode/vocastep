@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -27,12 +27,19 @@ import {
   Volume2,
   Layers,
   AlertTriangle,
+  Search,
+  Copy,
+  Check,
+  FilePlus2,
+  RotateCcw,
 } from 'lucide-react';
 import { BulkImportStudio } from './bulk-import/bulk-import-studio';
 import { EnrichmentModal } from './enrichment/enrichment-modal';
 import { TopicCoverManager } from './topic-cover-manager';
 import { TopicSensePickerModal } from './topic-sense-picker-modal';
 import { TopicCreateModal } from './topic-create-modal';
+import { MediaCreateModal } from './media-create-modal';
+import { MediaCleanupModal } from './media-cleanup-modal';
 import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/components/auth-provider';
 import {
@@ -372,11 +379,10 @@ function TopicPublicationChecklist({ topic }: { topic: AdminTopic }) {
         {readiness.items.map((item) => (
           <div
             key={item.id}
-            className={`flex items-start gap-3 rounded-xl border p-3 text-xs leading-relaxed transition-colors ${
-              item.passed
+            className={`flex items-start gap-3 rounded-xl border p-3 text-xs leading-relaxed transition-colors ${item.passed
                 ? 'border-emerald-200/80 bg-emerald-50/40'
                 : 'border-amber-200/80 bg-amber-50/40'
-            }`}
+              }`}
           >
             {item.passed ? (
               <CheckCircle2
@@ -395,9 +401,8 @@ function TopicPublicationChecklist({ topic }: { topic: AdminTopic }) {
                   {item.label}
                 </span>
                 <span
-                  className={`font-mono text-[11px] font-bold ${
-                    item.passed ? 'text-emerald-700' : 'text-amber-800'
-                  }`}
+                  className={`font-mono text-[11px] font-bold ${item.passed ? 'text-emerald-700' : 'text-amber-800'
+                    }`}
                 >
                   {item.currentValue}
                 </span>
@@ -1114,7 +1119,7 @@ function EntryForms({
         entry={entry}
         topicId={topicId}
         initialSenseId={enrichmentSenseId}
-        onSuccess={() => action(async () => {})}
+        onSuccess={() => action(async () => { })}
       />
     </div>
   );
@@ -1204,13 +1209,39 @@ function SenseForm({
 
 function MediaStudio() {
   const call = useAdmin();
-  const [query, setQuery] = useState({ type: '', status: '', page: 1 });
+  const [query, setQuery] = useState({
+    search: '',
+    type: '',
+    status: '',
+    page: 1,
+  });
+  const [searchInput, setSearchInput] = useState('');
+  const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [cleanupModalOpen, setCleanupModalOpen] = useState(false);
+  const [showUpload, setShowUpload] = useState(false);
+  const [feedback, setFeedback] = useState<{
+    id: string;
+    message: string;
+  } | null>(null);
+
+  // Debounce search input (300ms)
+  useEffect(() => {
+    const trimmed = searchInput.trim();
+    const timer = setTimeout(() => {
+      setQuery((prev) => {
+        if (prev.search === trimmed) return prev;
+        return { ...prev, search: trimmed, page: 1 };
+      });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
   const load = useCallback(
     () => call((token) => adminApi.media(token, { ...query, limit: 20 })),
     [call, query],
   );
   const result = useResource(load, 'admin-media');
-  const [revision, setRevision] = useState(0);
+  const [, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
 
@@ -1229,133 +1260,368 @@ function MediaStudio() {
     }
   }
 
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = searchInput.trim();
+    setQuery((prev) => ({ ...prev, search: trimmed, page: 1 }));
+  };
+
+  const handleTypeChange = (newType: string) => {
+    setQuery((prev) => ({ ...prev, type: newType, page: 1 }));
+  };
+
+  const handleStatusChange = (newStatus: string) => {
+    setQuery((prev) => ({ ...prev, status: newStatus, page: 1 }));
+  };
+
+  const handleResetFilters = () => {
+    setSearchInput('');
+    setQuery({ search: '', type: '', status: '', page: 1 });
+  };
+
+  const hasActiveFilters = Boolean(query.search || query.type || query.status);
+
   return (
     <div className="space-y-6">
       <PageHeading step="Content Studio" title="Media & duyệt metadata">
         <p>
-          Tải tệp vào storage S3-compatible riêng tư. Có thể nhập metadata cho
-          media HTTPS bên ngoài đã có quyền sử dụng; storage key đơn lẻ chưa đủ
-          để xuất bản.
+          Quản lý hình ảnh và âm thanh cho bài học. Upload tệp hoặc đăng ký
+          metadata từ nguồn bên ngoài, kiểm duyệt bản quyền trước khi xuất bản.
         </p>
       </PageHeading>
 
-      <div className="flex items-start gap-3 rounded-2xl border border-primary/20 bg-primary/5 p-4 text-xs text-text-muted leading-relaxed shadow-2xs">
-        <Info className="size-4.5 text-primary shrink-0 mt-0.5" aria-hidden />
-        <div className="space-y-0.5">
-          <p className="font-semibold text-foreground">
-            Quy định kiểm duyệt và bản quyền nội dung
-          </p>
-          <p>
-            Tải được media không chứng minh quyền sử dụng. Người quản trị phải kiểm
-            tra nội dung, nguồn, ghi công và giấy phép, rồi duyệt riêng. Lưu
-            metadata không đồng nghĩa với duyệt.
-          </p>
-        </div>
-      </div>
-
-      {/* Grid 2 cột cân đối cho 2 nguồn nạp media */}
-      <div className="grid gap-6 lg:grid-cols-2 items-start">
-        <div className="min-w-0">
-          <MediaUpload
-            onUploaded={() => {
-              result.retry();
-              setRevision((value) => value + 1);
-            }}
-          />
-        </div>
-
-        <div className="min-w-0">
-          <EditorForm
-            key={`create-${revision}`}
-            title="Tạo metadata media"
-            fields={[
-              { name: 'type', label: 'Loại media', kind: 'type', required: true },
-              ...mediaFields,
-            ]}
-            disabled={busy}
-            onSave={(input) =>
-              action(() => call((token) => adminApi.createMedia(token, input)))
-            }
-          />
-        </div>
-      </div>
-
+      {/* Creation & Action Toolbar */}
       <Card asChild>
-        <form
-          className="flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-border/80 bg-surface p-5 shadow-xs"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const data = new FormData(event.currentTarget);
-            setQuery({
-              type: String(data.get('type') ?? ''),
-              status: String(data.get('status') ?? ''),
-              page: 1,
-            });
-          }}
+        <section
+          aria-label="Thêm media & tải tệp"
+          className="min-w-0 rounded-2xl border border-border/80 bg-surface p-4 sm:p-5 shadow-xs space-y-4"
         >
-          <div className="flex flex-wrap items-end gap-4 flex-1">
-            <div className="space-y-1.5 min-w-36">
-              <Label
-                htmlFor="media-filter-type"
-                className="text-xs font-bold uppercase tracking-wider text-text-muted"
-              >
-                Loại
-              </Label>
-              <NativeSelect
-                id="media-filter-type"
-                name="type"
-                defaultValue={query.type}
-                className={inputClass}
-              >
-                <option value="">Tất cả</option>
-                <option value="IMAGE">IMAGE</option>
-                <option value="AUDIO">AUDIO</option>
-              </NativeSelect>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/40 pb-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <UploadCloud className="size-5" aria-hidden />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-sm sm:text-base font-bold text-foreground truncate">
+                  Thêm media & tải tệp
+                </h2>
+                <p className="text-xs text-text-muted">
+                  Tệp tải lên hoặc metadata mới mặc định ở trạng thái DRAFT cho
+                  đến khi được duyệt.
+                </p>
+              </div>
             </div>
-            <div className="space-y-1.5 min-w-44">
-              <Label
-                htmlFor="media-filter-status"
-                className="text-xs font-bold uppercase tracking-wider text-text-muted"
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                variant="outline"
+                className={`${secondaryButton} text-xs gap-1.5 h-9 min-h-9`}
+                onClick={() => setCleanupModalOpen(true)}
               >
-                Trạng thái media
-              </Label>
-              <NativeSelect
-                id="media-filter-status"
-                name="status"
-                defaultValue={query.status}
-                className={inputClass}
+                <RotateCcw className="size-3.5" aria-hidden />
+                <span>Tìm phiên upload cần dọn</span>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className={`${secondaryButton} text-xs gap-1.5 h-9 min-h-9 cursor-pointer`}
+                onClick={() => setCreateModalOpen(true)}
               >
-                <option value="">Tất cả</option>
-                <option value="DRAFT">DRAFT</option>
-                <option value="APPROVED">APPROVED</option>
-                <option value="ARCHIVED">ARCHIVED</option>
-              </NativeSelect>
+                <FilePlus2 className="size-3.5" aria-hidden />
+                <span>Tạo metadata media</span>
+              </Button>
+              <Button
+                type="button"
+                className={`${primaryButton} text-xs gap-1.5 h-9 min-h-9 cursor-pointer`}
+                aria-label="Tải tệp ảnh / âm thanh (Mở tải tệp)"
+                onClick={() => setShowUpload((prev) => !prev)}
+              >
+                <UploadCloud className="size-3.5" aria-hidden />
+                <span>
+                  {showUpload ? 'Đóng tải tệp' : 'Tải tệp ảnh / âm thanh'}
+                </span>
+              </Button>
             </div>
-            <Button className={`${secondaryButton} gap-2`}>
-              <Filter aria-hidden className="size-4" />
-              <span>Lọc media</span>
-            </Button>
           </div>
 
-          {result.data && (
-            <div className="flex items-center gap-2 self-center pt-2 sm:pt-0 text-xs font-medium text-text-muted">
-              <Layers className="size-4 text-primary" aria-hidden />
-              <span>Tổng số:</span>
-              <Badge variant="outline" className="font-mono font-bold text-foreground">
-                {result.data.meta.total} tệp
-              </Badge>
+          {/* Legal / copyright notice - compact */}
+          <div className="flex items-start gap-2.5 rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs text-text-muted leading-relaxed">
+            <Info className="size-4 text-primary shrink-0 mt-0.5" aria-hidden />
+            <p>
+              <strong className="text-foreground">Lưu ý kiểm duyệt:</strong> Tải
+              media thành công chưa chứng minh quyền sử dụng. Người quản trị cần
+              kiểm tra nguồn, bản quyền và giấy phép trước khi bấm Duyệt.
+            </p>
+          </div>
+
+          {/* Expandable Media Upload Panel */}
+          {showUpload && (
+            <div className="pt-2 border-t border-border/40 min-w-0">
+              <MediaUpload
+                autoOpen
+                onUploaded={() => {
+                  result.retry();
+                  setRevision((value) => value + 1);
+                }}
+              />
             </div>
           )}
-        </form>
+        </section>
+      </Card>
+
+      {feedback && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-success/30 bg-success/10 p-4 text-sm font-semibold text-success shadow-2xs"
+        >
+          <div className="flex items-center gap-2.5">
+            <CheckCircle2
+              aria-hidden
+              className="size-5 shrink-0 text-success"
+            />
+            <span>{feedback.message}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            aria-label="Đóng thông báo"
+            className="text-success hover:text-success/80 cursor-pointer"
+          >
+            <X className="size-4" aria-hidden />
+          </button>
+        </div>
+      )}
+
+      {/* Multi-field Search and Filter Bar */}
+      <Card asChild>
+        <section
+          aria-label="Tìm kiếm và lọc media"
+          className="rounded-2xl border border-border/80 bg-surface p-4 sm:p-5 shadow-xs space-y-4 min-w-0"
+        >
+          <form
+            onSubmit={handleSearchSubmit}
+            className="flex flex-col sm:flex-row sm:items-center gap-3 min-w-0"
+          >
+            {/* Search Input with Debounce & Clear button */}
+            <div className="relative flex-1 min-w-[200px] w-full sm:w-auto">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-muted"
+                aria-hidden
+              />
+              <Input
+                id="media-search-input"
+                name="search"
+                type="search"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="Tìm theo ID, mô tả, giọng đọc, nguồn, giấy phép..."
+                aria-label="Tìm kiếm media đa trường"
+                className={`${inputClass} pl-9 pr-9 h-11 text-sm`}
+              />
+              {searchInput && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchInput('');
+                    setQuery((prev) => ({ ...prev, search: '', page: 1 }));
+                  }}
+                  aria-label="Xóa từ khóa tìm kiếm"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-foreground cursor-pointer"
+                >
+                  <X className="size-4" aria-hidden />
+                </button>
+              )}
+            </div>
+
+            {/* Type & Status Filters */}
+            <div className="grid grid-cols-2 sm:flex sm:items-center gap-2.5 w-full sm:w-auto">
+              <div className="space-y-1 min-w-0">
+                <Label htmlFor="media-filter-type" className="sr-only">
+                  Loại media
+                </Label>
+                <NativeSelect
+                  id="media-filter-type"
+                  name="type"
+                  value={query.type}
+                  onChange={(e) => handleTypeChange(e.target.value)}
+                  className={`${inputClass} h-11 w-full sm:w-36`}
+                >
+                  <option value="">Tất cả loại</option>
+                  <option value="IMAGE">IMAGE</option>
+                  <option value="AUDIO">AUDIO</option>
+                </NativeSelect>
+              </div>
+
+              <div className="space-y-1 min-w-0">
+                <Label htmlFor="media-filter-status" className="sr-only">
+                  Trạng thái media
+                </Label>
+                <NativeSelect
+                  id="media-filter-status"
+                  name="status"
+                  value={query.status}
+                  onChange={(e) => handleStatusChange(e.target.value)}
+                  className={`${inputClass} h-11 w-full sm:w-40`}
+                >
+                  <option value="">Tất cả trạng thái</option>
+                  <option value="DRAFT">DRAFT</option>
+                  <option value="APPROVED">APPROVED</option>
+                  <option value="ARCHIVED">ARCHIVED</option>
+                </NativeSelect>
+              </div>
+            </div>
+
+            {/* Filter / Reset Buttons */}
+            <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
+              <Button
+                type="submit"
+                className={`${secondaryButton} h-11 gap-2 flex-1 sm:flex-initial`}
+              >
+                <Filter aria-hidden className="size-4" />
+                <span>Lọc media</span>
+              </Button>
+              {hasActiveFilters && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={handleResetFilters}
+                  className="h-11 text-xs text-text-muted hover:text-foreground shrink-0 gap-1.5"
+                >
+                  <RotateCcw className="size-3.5" aria-hidden />
+                  <span>Đặt lại</span>
+                </Button>
+              )}
+            </div>
+          </form>
+
+          {/* Active filters badges & count */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs border-t border-border/40 pt-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-text-muted font-medium">Bộ lọc:</span>
+              {hasActiveFilters ? (
+                <>
+                  {query.search && (
+                    <Badge
+                      variant="secondary"
+                      className="gap-1.5 font-normal py-1 px-2.5"
+                    >
+                      <span>
+                        Từ khóa: <strong>{`"${query.search}"`}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchInput('');
+                          setQuery((prev) => ({
+                            ...prev,
+                            search: '',
+                            page: 1,
+                          }));
+                        }}
+                        aria-label="Xóa bộ lọc từ khóa"
+                        className="text-text-muted hover:text-foreground cursor-pointer"
+                      >
+                        <X className="size-3" aria-hidden />
+                      </button>
+                    </Badge>
+                  )}
+                  {query.type && (
+                    <Badge
+                      variant="secondary"
+                      className="gap-1.5 font-normal py-1 px-2.5"
+                    >
+                      <span>
+                        Loại: <strong>{query.type}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleTypeChange('')}
+                        aria-label="Xóa bộ lọc loại"
+                        className="text-text-muted hover:text-foreground cursor-pointer"
+                      >
+                        <X className="size-3" aria-hidden />
+                      </button>
+                    </Badge>
+                  )}
+                  {query.status && (
+                    <Badge
+                      variant="secondary"
+                      className="gap-1.5 font-normal py-1 px-2.5"
+                    >
+                      <span>
+                        Trạng thái: <strong>{query.status}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleStatusChange('')}
+                        aria-label="Xóa bộ lọc trạng thái"
+                        className="text-text-muted hover:text-foreground cursor-pointer"
+                      >
+                        <X className="size-3" aria-hidden />
+                      </button>
+                    </Badge>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleResetFilters}
+                    className="text-xs text-primary hover:underline ml-1 cursor-pointer font-medium"
+                  >
+                    Xóa tất cả
+                  </button>
+                </>
+              ) : (
+                <span className="text-text-muted italic">
+                  Mặc định (tất cả)
+                </span>
+              )}
+            </div>
+
+            {result.data && (
+              <div className="flex items-center gap-2 font-medium text-text-muted shrink-0">
+                <Layers className="size-4 text-primary" aria-hidden />
+                <span>Tổng số:</span>
+                <Badge
+                  variant="outline"
+                  className="font-mono font-bold text-foreground"
+                >
+                  {result.data.meta.total} tệp
+                </Badge>
+              </div>
+            )}
+          </div>
+        </section>
       </Card>
 
       <ResourceState {...result} retry={result.retry} />
 
       {result.data && (
         <>
-          {result.data.data.length === 0 && (
-            <EmptyState>Chưa có media phù hợp.</EmptyState>
-          )}
+          {result.data.data.length === 0 &&
+            (hasActiveFilters ? (
+              <EmptyState>
+                <div className="space-y-3 text-center">
+                  <p className="font-semibold text-foreground">
+                    Không tìm thấy media phù hợp với bộ lọc hiện tại.
+                  </p>
+                  <p className="text-xs text-text-muted max-w-sm mx-auto">
+                    Thử tìm kiếm với từ khóa khác hoặc xóa bớt các điều kiện lọc
+                    loại / trạng thái.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleResetFilters}
+                    className={`${secondaryButton} text-xs gap-1.5 mx-auto`}
+                  >
+                    <RotateCcw className="size-3.5" aria-hidden />
+                    <span>Đặt lại tất cả bộ lọc</span>
+                  </Button>
+                </div>
+              </EmptyState>
+            ) : (
+              <EmptyState>Chưa có media phù hợp.</EmptyState>
+            ))}
           <div className="space-y-6">
             {result.data.data.map((media) => (
               <MediaCard
@@ -1372,6 +1638,25 @@ function MediaStudio() {
           />
         </>
       )}
+
+      {/* Modals */}
+      <MediaCreateModal
+        open={createModalOpen}
+        onOpenChange={setCreateModalOpen}
+        onSuccess={(created) => {
+          result.retry();
+          setRevision((value) => value + 1);
+          setFeedback({
+            id: created.id,
+            message: `Đã tạo metadata cho media ${created.id} thành công!`,
+          });
+        }}
+      />
+
+      <MediaCleanupModal
+        open={cleanupModalOpen}
+        onOpenChange={setCleanupModalOpen}
+      />
     </div>
   );
 }
@@ -1391,6 +1676,7 @@ function MediaCard({
   const [privateUrl, setPrivateUrl] = useState<string | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
   const [previewError, setPreviewError] = useState<unknown>();
+  const [copied, setCopied] = useState(false);
   const url = safeMediaUrl(media.publicUrl) ?? privateUrl;
 
   async function loadPreview() {
@@ -1411,26 +1697,77 @@ function MediaCard({
     }
   }
 
+  const copyId = async () => {
+    try {
+      await navigator.clipboard.writeText(media.id);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Fallback if clipboard API is constrained
+    }
+  };
+
   const isImage = media.type === 'IMAGE';
   const Icon = isImage ? ImageIcon : Volume2;
+  const friendlyTitle = isImage
+    ? media.altText || media.source || `Ảnh · ${media.id.slice(0, 8)}…`
+    : media.accent && media.locale
+      ? `${media.locale} (${media.accent})`
+      : media.locale
+        ? `Audio · ${media.locale}`
+        : media.source
+          ? `Audio · ${media.source}`
+          : `Âm thanh · ${media.id.slice(0, 8)}…`;
 
   return (
     <Card asChild>
-      <article className="min-w-0 space-y-5 rounded-2xl border border-border/80 bg-surface p-6 sm:p-7 shadow-xs hover:border-primary/30 transition-colors">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border/40 pb-4">
-          <div className="flex items-center gap-3">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+      <article className="min-w-0 space-y-5 rounded-2xl border border-border/80 bg-surface p-4 sm:p-6 lg:p-7 shadow-xs hover:border-primary/30 transition-colors overflow-hidden">
+        {/* Card Header */}
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-border/40 pb-4 min-w-0">
+          <div className="flex items-start gap-3 min-w-0 flex-1">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary mt-0.5">
               <Icon className="size-5" aria-hidden />
             </span>
-            <div className="space-y-0.5">
+            <div className="space-y-1 min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="break-all text-lg font-bold tracking-tight text-foreground sm:text-xl">
-                  {media.type} · {media.id}
+                <h2 className="text-base sm:text-lg font-bold tracking-tight text-foreground break-words min-w-0">
+                  {friendlyTitle}
                 </h2>
-                <Badge variant="outline" className="text-[11px] font-mono text-text-muted">
+                <Badge
+                  variant="outline"
+                  className="text-[11px] font-mono text-text-muted shrink-0"
+                >
                   {media.storageProvider ? 'R2 Storage' : 'HTTPS ngoài'}
                 </Badge>
               </div>
+
+              {/* Technical identifier string with 1-click copy */}
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="font-mono text-text-muted font-bold break-all">
+                  {media.type} · {media.id}
+                </span>
+                <button
+                  type="button"
+                  onClick={copyId}
+                  aria-label={`Sao chép ID media ${media.id}`}
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-text-muted hover:bg-muted hover:text-foreground transition-colors cursor-pointer border border-border/60"
+                >
+                  {copied ? (
+                    <>
+                      <Check className="size-3 text-success" aria-hidden />
+                      <span className="text-success font-semibold">
+                        Đã sao chép
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="size-3" aria-hidden />
+                      <span>Sao chép ID</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
               <p className="text-xs text-text-muted">
                 Người duyệt:{' '}
                 <strong className="text-foreground">
@@ -1447,26 +1784,34 @@ function MediaCard({
               </p>
             </div>
           </div>
-          <StatusBadge status={media.status} />
+
+          <div className="shrink-0 self-start">
+            <StatusBadge status={media.status} />
+          </div>
         </div>
 
         {media.rejectionReason && (
-          <div className="rounded-xl border border-error/30 bg-error/10 p-3.5 text-xs font-medium text-error flex items-start gap-2">
+          <div className="rounded-xl border border-error/30 bg-error/10 p-3.5 text-xs font-medium text-error flex items-start gap-2 min-w-0">
             <CircleAlert className="size-4 shrink-0 mt-0.5" aria-hidden />
-            <span>Lý do từ chối / thu hồi: {media.rejectionReason}</span>
+            <span className="break-words">
+              Lý do từ chối / thu hồi: {media.rejectionReason}
+            </span>
           </div>
         )}
 
-        {/* Bố cục 2 cột cân xứng: Cột trái (Xem trước & Kiểm duyệt), Cột phải (Biên tập Metadata) */}
-        <div className="grid gap-6 lg:grid-cols-12 items-start">
-          {/* Cột trái: Khung xem trước & Thao tác kiểm duyệt */}
-          <div className="space-y-4 lg:col-span-5 flex flex-col justify-between h-full">
-            <div className="space-y-3.5">
-              {/* Khung Preview media */}
-              <div className="rounded-xl border border-border/60 bg-muted/20 p-4 min-h-52 flex flex-col items-center justify-center text-center">
+        {/* Content: 1 column on mobile (< 1024px), 2 columns on lg */}
+        <div className="grid gap-6 grid-cols-1 lg:grid-cols-12 items-start min-w-0">
+          {/* Left Column: Preview & Review */}
+          <div className="space-y-4 lg:col-span-5 flex flex-col justify-between h-full min-w-0">
+            <div className="space-y-3.5 min-w-0">
+              {/* Preview Box */}
+              <div className="rounded-xl border border-border/60 bg-muted/20 p-4 min-h-52 flex flex-col items-center justify-center text-center min-w-0 overflow-hidden">
                 {!url && !media.storageProvider ? (
                   <div className="space-y-2 p-3 text-text-muted">
-                    <AlertTriangle className="size-8 mx-auto text-amber-600/80" aria-hidden />
+                    <AlertTriangle
+                      className="size-8 mx-auto text-amber-600/80"
+                      aria-hidden
+                    />
                     <p className="text-xs font-medium">
                       Không thể xem trước: thiếu URL HTTPS an toàn.
                     </p>
@@ -1482,7 +1827,9 @@ function MediaCard({
                     </div>
                     <div className="space-y-1">
                       <p className="text-xs text-text-muted">
-                        {isImage ? 'Ảnh chưa tải bản xem trước' : 'Âm thanh chưa tải bản nghe thử'}
+                        {isImage
+                          ? 'Ảnh chưa tải bản xem trước'
+                          : 'Âm thanh chưa tải bản nghe thử'}
                       </p>
                       <Button
                         className={`${secondaryButton} gap-2 text-xs mx-auto`}
@@ -1512,7 +1859,7 @@ function MediaCard({
                     />
                   </div>
                 ) : (
-                  <div className="rounded-xl border border-border/60 bg-surface p-4 w-full">
+                  <div className="rounded-xl border border-border/60 bg-surface p-4 w-full min-w-0">
                     <audio
                       controls
                       preload="metadata"
@@ -1528,18 +1875,24 @@ function MediaCard({
               <AdminError error={previewError} />
 
               {failed && (
-                <p role="status" className="text-xs font-semibold text-error flex items-center gap-1.5 justify-center">
+                <p
+                  role="status"
+                  className="text-xs font-semibold text-error flex items-center gap-1.5 justify-center"
+                >
                   <CircleAlert className="size-3.5 shrink-0" aria-hidden />
-                  <span>Không tải được media. Kiểm tra URL và quyền truy cập.</span>
+                  <span>
+                    Không tải được media. Kiểm tra URL và quyền truy cập.
+                  </span>
                 </p>
               )}
 
               <p className="text-[11px] text-text-muted text-center leading-relaxed">
-                Xem trước sẽ kết nối tới máy chủ chứa media. Không xác minh giấy phép hoặc độ phù hợp bằng thao tác tải.
+                Xem trước sẽ kết nối tới máy chủ chứa media. Không xác minh giấy
+                phép hoặc độ phù hợp bằng thao tác tải.
               </p>
 
-              {/* Thông tin Provenance & Lưu trữ */}
-              <div className="grid gap-1.5 text-xs text-text-muted font-mono rounded-xl border border-border/50 bg-muted/30 p-3.5">
+              {/* Provenance & Storage Info */}
+              <div className="grid gap-1.5 text-xs text-text-muted font-mono rounded-xl border border-border/50 bg-muted/30 p-3.5 min-w-0 [overflow-wrap:anywhere]">
                 <p className="break-all">
                   URL: {media.publicUrl ?? 'Chưa có'} · Storage key:{' '}
                   {media.storageKey ?? 'Chưa có'}
@@ -1552,14 +1905,15 @@ function MediaCard({
               </div>
             </div>
 
-            {/* Khối hành động duyệt/từ chối ngay dưới preview */}
-            <div className="space-y-2.5 pt-2 border-t border-border/40">
+            {/* Review actions */}
+            <div className="space-y-2.5 pt-2 border-t border-border/40 min-w-0">
               <p className="text-[11px] text-text-muted leading-relaxed">
-                Xác nhận phê duyệt sau khi đã kiểm tra nội dung, bản quyền và giấy phép sử dụng.
+                Xác nhận phê duyệt sau khi đã kiểm tra nội dung, bản quyền và
+                giấy phép sử dụng.
               </p>
               <div className="flex flex-wrap gap-2.5">
                 <ConfirmAction
-                  label={`Duyệt media ${media.id}`}
+                  label="Duyệt"
                   disabled={busy || media.status !== 'DRAFT'}
                   description="Tôi đã kiểm tra nội dung, nguồn, ghi công, giấy phép và quyền sử dụng. Duyệt là xác nhận của con người; máy chủ kiểm tra metadata nhưng không tự xác minh bản quyền hoặc URL."
                   onConfirm={() =>
@@ -1569,13 +1923,15 @@ function MediaCard({
                   }
                 />
                 <ConfirmAction
-                  label={`Từ chối / thu hồi ${media.id}`}
+                  label="Từ chối"
                   reason
                   disabled={busy}
                   description="Media chuyển sang ARCHIVED kèm lý do. Phải gỡ xuất bản các chủ đề đang dùng trước; máy chủ có thể từ chối khi còn phụ thuộc."
                   onConfirm={(reason) =>
                     action(() =>
-                      call((token) => adminApi.rejectMedia(token, media.id, reason)),
+                      call((token) =>
+                        adminApi.rejectMedia(token, media.id, reason),
+                      ),
                     )
                   }
                 />
@@ -1583,18 +1939,18 @@ function MediaCard({
             </div>
           </div>
 
-          {/* Cột phải: Form biên tập Metadata */}
-          <div className="space-y-3 lg:col-span-7">
+          {/* Right Column: Metadata Edit Form */}
+          <div className="space-y-3 lg:col-span-7 min-w-0">
             <EditorForm
-              title={`Metadata ${media.id}`}
+              title={`Metadata ${media.id.length > 12 ? `${media.id.slice(0, 12)}...` : media.id}`}
               fields={
                 media.storageProvider
                   ? mediaFields.filter(
-                      (field) =>
-                        !['publicUrl', 'storageKey', 'mimeType'].includes(
-                          field.name,
-                        ),
-                    )
+                    (field) =>
+                      !['publicUrl', 'storageKey', 'mimeType'].includes(
+                        field.name,
+                      ),
+                  )
                   : mediaFields
               }
               initial={{ ...media }}
@@ -1607,9 +1963,9 @@ function MediaCard({
             />
 
             <p className="text-xs text-text-muted leading-relaxed px-1">
-              APPROVED không thể sửa trực tiếp: cần từ chối/thu hồi trước, gỡ xuất
-              bản các chủ đề phụ thuộc, sửa về DRAFT rồi duyệt lại. ARCHIVED kèm lý
-              do là trạng thái từ chối của API.
+              APPROVED không thể sửa trực tiếp: cần từ chối/thu hồi trước, gỡ
+              xuất bản các chủ đề phụ thuộc, sửa về DRAFT rồi duyệt lại.
+              ARCHIVED kèm lý do là trạng thái từ chối của API.
             </p>
           </div>
         </div>

@@ -65,8 +65,10 @@ void describe('04I media picker: real HTTP/Prisma, isolated data and fake storag
                 : i === 103
                   ? ('APPROVED' as const)
                   : ('ARCHIVED' as const),
-            source: `04I ${type} source-${String(i).padStart(3, '0')} %_ ${i < 50 ? 'set50' : ''} ${i < 51 ? 'set51' : ''}`,
+            source: `04I ${type} source-${String(i).padStart(3, '0')} %_ slash\\ quote'" ${i < 50 ? 'set50' : ''} ${i < 51 ? 'set51' : ''}`,
             altText: type === 'IMAGE' ? `Picture label-${i}` : null,
+            locale: type === 'AUDIO' ? 'en-GB' : null,
+            accent: type === 'AUDIO' ? `Giọng Bắc voice-${i}` : null,
             attribution: `Author-${type}-${i}`,
             license: 'License-only-marker',
             createdAt: new Date('2026-10-21T00:00:00Z'),
@@ -109,6 +111,13 @@ void describe('04I media picker: real HTTP/Prisma, isolated data and fake storag
           ['set50', 50],
           ['set51', 51],
           ['%_', 103],
+          ['slash\\', 103],
+          ['quote\'"', 103],
+          ["%' OR 1=1 --", 0],
+          ['license-ONLY-marker', 103],
+          [' en-gb ', type === 'AUDIO' ? 103 : 0],
+          ['GIỌNG BẮC', type === 'AUDIO' ? 103 : 0],
+          ['voice-102', type === 'AUDIO' ? 1 : 0],
         ] as const) {
           const r = await library(
             f,
@@ -118,6 +127,33 @@ void describe('04I media picker: real HTTP/Prisma, isolated data and fake storag
           assert.equal(meta(r).total, count);
           assert.equal(data<MediaView[]>(r).length, Math.min(50, count));
         }
+        // ID is a literal prefix search; full ID is also supported.
+        const selectedId = expected.get(type)![60];
+        for (const search of [selectedId, selectedId.slice(0, 16)]) {
+          const found = await library(
+            f,
+            `${base}&search=${encodeURIComponent(search)}`,
+          );
+          assert.equal(found.status, 200);
+          assert.equal(meta(found).total, 1);
+          assert.equal(data<MediaView[]>(found)[0].id, selectedId);
+        }
+        const suffix = await library(
+          f,
+          `${base}&search=${selectedId.slice(16)}`,
+        );
+        assert.equal(meta(suffix).total, 0);
+        // Search must run before pagination, with count and ordering preserved.
+        const searchedPages: string[] = [];
+        for (let page = 1; page <= 3; page++) {
+          const found = await library(
+            f,
+            `${base}&search=License-only-marker&page=${page}`,
+          );
+          assert.equal(meta(found).total, 103);
+          searchedPages.push(...data<MediaView[]>(found).map((m) => m.id));
+        }
+        assert.deepEqual(searchedPages, expected.get(type));
         for (const status of ['APPROVED', 'ARCHIVED']) {
           const r = await library(f, `type=${type}&status=${status}`);
           assert.equal(r.status, 200);
@@ -145,7 +181,7 @@ void describe('04I media picker: real HTTP/Prisma, isolated data and fake storag
       );
       assert.equal(
         meta(await library(f, 'search=License-only-marker')).total,
-        0,
+        210,
       );
       for (const query of [
         'page=0',
@@ -189,6 +225,21 @@ void describe('04I media picker: real HTTP/Prisma, isolated data and fake storag
       const newest = await library(f, 'type=AUDIO&status=DRAFT&limit=1');
       assert.equal(data<MediaView[]>(newest)[0].id, newestId);
       assert.equal(meta(newest).total, 104);
+      const nullFieldSearch = await library(f, `type=AUDIO&search=${newestId}`);
+      assert.equal(meta(nullFieldSearch).total, 1);
+      const metadata = data<Record<string, unknown>[]>(nullFieldSearch)[0];
+      for (const field of [
+        'altText',
+        'locale',
+        'accent',
+        'source',
+        'license',
+        'attribution',
+        'publicUrl',
+      ])
+        assert.equal(metadata[field], null);
+      for (const field of ['url', 'headers', 'accessKeyId', 'secretAccessKey'])
+        assert.equal(Object.hasOwn(metadata, field), false);
     });
   });
 

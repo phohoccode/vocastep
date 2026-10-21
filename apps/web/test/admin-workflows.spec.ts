@@ -238,6 +238,7 @@ test('media create/edit with null optional fields never approves, preview failur
   ).toHaveValue('Updated source');
   expect(state.calls[0].body).not.toHaveProperty('publicUrl');
   expect(state.calls[0].body).not.toHaveProperty('locale');
+  await page.getByRole('button', { name: 'Tạo metadata media' }).click();
   await form(page, 'Tạo metadata media')
     .getByLabel('Loại media')
     .selectOption('AUDIO');

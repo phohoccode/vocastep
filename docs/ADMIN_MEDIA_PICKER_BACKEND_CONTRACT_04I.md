@@ -12,7 +12,7 @@ Success `{success:true,message:"Request completed successfully",data,meta?}`; er
 
 `GET /admin/media-assets?type=AUDIO&status=DRAFT&search=voice&page=1&limit=50`
 
-`AdminMediaQueryDto` extends `PaginationDto`: `type` optional IMAGE/AUDIO; `status` optional DRAFT/APPROVED/ARCHIVED (không có PENDING); `search` optional string, trim max100, NFC, literal substring trên **altText OR source OR attribution**. Không tìm theo filename/key/id/license/locale; `%`, `_`, backslash là literal. Case/accent theo DB collation. Query rỗng/bỏ search không lọc text. Null/object/array sai kiểu bị400.
+`AdminMediaQueryDto` extends `PaginationDto`: `type` optional IMAGE/AUDIO; `status` optional DRAFT/APPROVED/ARCHIVED (không có PENDING); `search` optional string, trim max100, NFC. Từ04M, OR giữa **ID prefix** (gồm full ID) và literal substring trên **altText OR locale OR accent OR source OR license OR attribution**. Không tìm theo filename/key/URL; `%`, `_`, backslash là literal. Case/accent theo DB collation. Query rỗng/bỏ search không lọc text. Null/object/array sai kiểu bị400. Xem [04M contract](./MEDIA_STUDIO_04M_API_CONTRACT.md) cho mapping Media Studio; filter/order/envelope cũ không đổi.
 
 Page1..100000, default1; limit1..50, default20. Stable sort cố định `createdAt DESC, id ASC`; không hỗ trợ cursor/sort/orderBy/nextCursor. Page vượt cuối trả200 data[]. `meta={page,limit,total,totalPages}`, totalPages0 khi không có kết quả. Đọc tất cả pages thay vì chỉ50 đầu. Offset pagination không cam kết snapshot xuyên nhiều HTTP requests khi media được thêm/xóa đồng thời; refresh/restart trang khi library thay đổi.
 

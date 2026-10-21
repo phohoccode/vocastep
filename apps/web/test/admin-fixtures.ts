@@ -187,10 +187,13 @@ export async function mockAdmin(page: Page) {
         if (search)
           items = items.filter(
             (m) =>
+              (m.id && m.id.toLowerCase().includes(search)) ||
               (m.altText && m.altText.toLowerCase().includes(search)) ||
+              (m.locale && m.locale.toLowerCase().includes(search)) ||
+              (m.accent && m.accent.toLowerCase().includes(search)) ||
               (m.source && m.source.toLowerCase().includes(search)) ||
-              (m.attribution && m.attribution.toLowerCase().includes(search)) ||
-              (m.id && m.id.toLowerCase().includes(search)),
+              (m.license && m.license.toLowerCase().includes(search)) ||
+              (m.attribution && m.attribution.toLowerCase().includes(search)),
           );
         const startIndex = (page - 1) * limit;
         const pageItems = items.slice(startIndex, startIndex + limit);

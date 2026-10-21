@@ -292,7 +292,11 @@ export class AdminSensePatchDto {
   exampleTranslationVi?: string;
 }
 export class AdminMediaQueryDto extends PaginationDto {
-  @ApiPropertyOptional({ maxLength: 100 })
+  @ApiPropertyOptional({
+    maxLength: 100,
+    description:
+      'Trimmed literal search: ID prefix or altText/locale/accent/source/license/attribution substring. Type/status filters combine with AND.',
+  })
   @ValidateIf((_object: unknown, value: unknown) => value !== undefined)
   @Transform(trim)
   @IsString()

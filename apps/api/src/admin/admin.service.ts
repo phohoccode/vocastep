@@ -488,8 +488,12 @@ export class AdminService {
           ...(search
             ? {
                 OR: [
+                  { id: { startsWith: search } },
                   { altText: { contains: search } },
+                  { locale: { contains: search } },
+                  { accent: { contains: search } },
                   { source: { contains: search } },
+                  { license: { contains: search } },
                   { attribution: { contains: search } },
                 ],
               }
