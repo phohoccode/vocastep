@@ -36,17 +36,23 @@ import {
 } from 'lucide-react';
 import { ApiClientError } from '@/lib/api-client';
 import type { AdminInput } from '@/lib/admin-api';
-import type { AdminTopic, AdminEntry } from '@/lib/admin-types';
+import type { AdminTopic, AdminEntry, AdminMedia } from '@/lib/admin-types';
 import { CEFR_CODES } from '@/lib/types';
 import { inputClass, primaryButton, secondaryButton } from '@/components/ui';
 import { translateAdminError, generateSlug } from './admin-errors';
+import { AdminMediaField } from './admin-media-field';
 
 export interface Field {
   name: string;
   label: string;
   required?: boolean;
   max?: number;
-  kind?: 'text' | 'textarea' | 'order' | 'id' | 'url' | 'level' | 'type';
+  kind?: 'text' | 'textarea' | 'order' | 'id' | 'url' | 'level' | 'type' | 'media';
+  mediaType?: 'IMAGE' | 'AUDIO';
+  mediaTitle?: string;
+  mediaPickerTitle?: string;
+  mediaDescription?: string;
+  mediaContextHint?: string;
   nullable?: boolean;
   helperText?: string;
   placeholder?: string;
@@ -111,7 +117,7 @@ export const entryFields: Field[] = [
     max: 255,
     placeholder: 'VD: apple, get along with, library...',
     helperText: 'Từ hoặc cụm từ tiếng Anh nguyên thể.',
-    colSpan: 'third',
+    colSpan: 'half',
   },
   {
     name: 'ipa',
@@ -119,7 +125,7 @@ export const entryFields: Field[] = [
     max: 120,
     placeholder: 'VD: /ˈæp.əl/',
     helperText: 'Ký âm phiên âm quốc tế chuẩn (tùy chọn).',
-    colSpan: 'third',
+    colSpan: 'half',
   },
 ];
 
@@ -157,7 +163,7 @@ export const senseFields: Field[] = [
     placeholder:
       'A round fruit with firm, white flesh and a green, red, or yellow skin...',
     helperText: 'Định nghĩa ngắn gọn bằng tiếng Anh (tùy chọn).',
-    colSpan: 'full',
+    colSpan: 'third',
   },
   {
     name: 'exampleSentence',
@@ -166,7 +172,7 @@ export const senseFields: Field[] = [
     kind: 'textarea',
     placeholder: 'She ate a ripe red apple for breakfast.',
     helperText: 'Câu ví dụ tiếng Anh minh họa ngữ cảnh sử dụng.',
-    colSpan: 'full',
+    colSpan: 'third',
   },
   {
     name: 'exampleTranslationVi',
@@ -175,7 +181,7 @@ export const senseFields: Field[] = [
     kind: 'textarea',
     placeholder: 'Cô ấy ăn một quả táo đỏ chín vào bữa sáng.',
     helperText: 'Bản dịch tiếng Việt của câu ví dụ.',
-    colSpan: 'full',
+    colSpan: 'third',
   },
 ];
 
@@ -524,7 +530,7 @@ export function ConfirmAction({
 }
 
 export function getFieldColSpanClass(field: Field, totalFields: number): string {
-  if (field.colSpan === 'full') return 'sm:col-span-12';
+  if (field.colSpan === 'full' || field.kind === 'media') return 'sm:col-span-12';
   if (field.colSpan === 'half') return 'sm:col-span-6';
   if (field.colSpan === 'third') return 'sm:col-span-4';
   if (field.colSpan === 'quarter') return 'sm:col-span-3';
@@ -568,6 +574,26 @@ export function EditorForm({
       ]),
     ),
   );
+  const [selectedMediaMap, setSelectedMediaMap] = useState<
+    Record<string, AdminMedia | null>
+  >(() => {
+    const map: Record<string, AdminMedia | null> = {};
+    for (const field of fields) {
+      if (field.kind === 'media') {
+        const raw = initial as Record<string, unknown>;
+        const match =
+          raw[field.name.replace(/Id$/, '')] ??
+          raw[field.name + 'Media'] ??
+          (field.mediaType === 'AUDIO' ? raw.pronunciationAudio : raw.imageMedia);
+        if (match && typeof match === 'object') {
+          map[field.name] = match as AdminMedia;
+        } else {
+          map[field.name] = null;
+        }
+      }
+    }
+    return map;
+  });
   const [autoSlug, setAutoSlug] = useState<boolean>(() => {
     const hasSlugField = fields.some((f) => f.name === 'slug');
     const hasExistingSlug = !!initial['slug'];
@@ -640,7 +666,9 @@ export function EditorForm({
             for (const field of fields) {
               const value = values[field.name]?.trim() ?? '';
               let message = '';
-              if (field.required && !value) message = 'Trường này là bắt buộc.';
+              if (field.kind === 'media') {
+                // Handled directly: value is either valid media ID or empty (which becomes null if nullable)
+              } else if (field.required && !value) message = 'Trường này là bắt buộc.';
               else if (field.max && value.length > field.max)
                 message = `Tối đa ${field.max} ký tự.`;
               else if (
@@ -677,7 +705,9 @@ export function EditorForm({
               )
                 message = 'Nhập số nguyên từ 0 đến 100000.';
 
-              if (message)
+              if (field.kind === 'media') {
+                input[field.name] = value || (field.nullable ? null : '');
+              } else if (message)
                 issues.push({
                   field: field.name,
                   codes: ['invalid'],
@@ -745,6 +775,47 @@ export function EditorForm({
                   ? error.details.filter((item) => item.field === field.name)
                   : [];
               const isInvalid = errorDetails.length > 0;
+              const errorMessage = isInvalid
+                ? errorDetails
+                    .map((item) => item.messages.join(' ') || item.codes.join(', '))
+                    .join(' ')
+                : undefined;
+
+              if (field.kind === 'media') {
+                return (
+                  <div
+                    key={field.name}
+                    className={`flex flex-col justify-start min-w-0 space-y-1.5 ${getFieldColSpanClass(field, fields.length)}`}
+                  >
+                    <AdminMediaField
+                      name={field.name}
+                      label={field.label}
+                      mode={field.mediaType === 'AUDIO' ? 'audio' : 'image'}
+                      value={values[field.name] || null}
+                      media={selectedMediaMap[field.name] ?? null}
+                      disabled={disabled || busy}
+                      title={field.mediaTitle}
+                      pickerTitle={field.mediaPickerTitle}
+                      description={field.mediaDescription}
+                      contextHint={field.mediaContextHint}
+                      helperText={field.helperText}
+                      error={isInvalid ? errorMessage : undefined}
+                      onChange={(mediaId, mediaObj) => {
+                        setValues((prev) => ({
+                          ...prev,
+                          [field.name]: mediaId ?? '',
+                        }));
+                        setSelectedMediaMap((prev) => ({
+                          ...prev,
+                          [field.name]: mediaObj,
+                        }));
+                        setDirty(true);
+                        setSaved(false);
+                      }}
+                    />
+                  </div>
+                );
+              }
 
               const props = {
                 id: `${prefix}-${field.name}`,

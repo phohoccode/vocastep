@@ -973,13 +973,16 @@ function EntryForms({
             ...entryFields,
             {
               name: 'pronunciationAudioId',
-              label: 'ID audio phát âm (trống để bỏ liên kết)',
-              kind: 'id',
-              colSpan: 'third',
+              label: 'Audio phát âm',
+              kind: 'media',
+              mediaType: 'AUDIO',
+              mediaTitle: 'Phát âm tiếng Anh',
+              mediaPickerTitle: 'Chọn audio phát âm',
+              mediaDescription:
+                'Âm thanh phát âm chuẩn cho từ này. Chọn từ thư viện hoặc tải lên tệp âm thanh (MP3, WAV, OGG).',
+              mediaContextHint: `Phát âm cho từ: ${entry.headword}`,
               nullable: true,
-              placeholder: 'VD: media-audio-1',
-              helperText:
-                'ID của tệp âm thanh phát âm đã được duyệt (APPROVED). Để trống để bỏ liên kết.',
+              colSpan: 'full',
             },
           ]}
           initial={{ ...entry }}
@@ -1097,13 +1100,16 @@ function SenseForm({
             ...senseFields,
             {
               name: 'imageMediaId',
-              label: 'ID ảnh (trống để bỏ liên kết)',
-              kind: 'id',
+              label: 'Hình ảnh minh họa nét nghĩa',
+              kind: 'media',
+              mediaType: 'IMAGE',
+              mediaTitle: 'Hình ảnh minh họa nét nghĩa',
+              mediaPickerTitle: 'Chọn hình minh họa nghĩa',
+              mediaDescription:
+                `Hình ảnh cần mô tả phù hợp nét nghĩa cụ thể "${sense.meaningVi}", không đơn thuần khớp headword.`,
+              mediaContextHint: `Minh họa cho nét nghĩa: ${sense.meaningVi}`,
               nullable: true,
-              placeholder: 'VD: media-image-1',
-              helperText:
-                'ID của tệp hình ảnh minh họa đã được duyệt (APPROVED). Để trống để bỏ liên kết.',
-              colSpan: 'half',
+              colSpan: 'full',
             },
           ]}
           initial={{ ...sense }}

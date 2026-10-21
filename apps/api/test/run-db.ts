@@ -17,3 +17,4 @@ import './enrichment-live.db-spec';
 import './enrichment-target.db-spec';
 import './topic-editor.db-spec';
 import './topic-sense-note.db-spec';
+import './admin-media-picker.db-spec';

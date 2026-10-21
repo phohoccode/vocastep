@@ -76,6 +76,7 @@ describe('ADMIN content authorization and DTO contracts (offline)', () => {
     senseOptions: jest.fn().mockResolvedValue([]),
     attach: jest.fn().mockResolvedValue({}),
     patchAssociation: jest.fn().mockResolvedValue({}),
+    listMedia: jest.fn().mockResolvedValue([]),
   };
   let learner: string, teacher: string, admin: string;
   const send = (
@@ -273,6 +274,87 @@ describe('ADMIN content authorization and DTO contracts (offline)', () => {
     await send('patch', 'vocabulary-senses/sense', admin)
       .send({ imageMediaId: null })
       .expect(200);
+  });
+  it('forwards media picker type/status/search and bounded pagination', async () => {
+    await send(
+      'get',
+      'media-assets?type=AUDIO&status=APPROVED&search=%20voice%20&page=2&limit=50',
+      admin,
+    ).expect(200);
+    expect(service.listMedia).toHaveBeenCalledWith({
+      type: 'AUDIO',
+      status: 'APPROVED',
+      search: 'voice',
+      page: 2,
+      limit: 50,
+    });
+  });
+  it.each([
+    ['page=0', 'page', 'min'],
+    ['limit=0', 'limit', 'min'],
+    ['limit=51', 'limit', 'max'],
+    ['limit=100', 'limit', 'max'],
+    ['page=no', 'page', 'isInt'],
+    ['page=100001', 'page', 'max'],
+    ['type=VIDEO', 'type', 'isEnum'],
+    ['status=PENDING', 'status', 'isEnum'],
+    ['search=' + 'x'.repeat(101), 'search', 'maxLength'],
+    ['cursor=unknown', 'cursor', 'whitelistValidation'],
+    ['sort=createdAt', 'sort', 'whitelistValidation'],
+  ])('rejects malformed media picker query %s', async (query, field, code) => {
+    const r = await send('get', `media-assets?${query}`, admin).expect(400);
+    const error = (
+      r.body as {
+        error: { code: string; details: { field: string; codes: string[] }[] };
+      }
+    ).error;
+    expect(error.code).toBe('VALIDATION_ERROR');
+    expect(
+      error.details.find((detail) => detail.field === field)?.codes,
+    ).toContain(code);
+    expect(service.listMedia).not.toHaveBeenCalled();
+  });
+  describe.each([
+    ['vocabulary-entries/entry', 'pronunciationAudioId', service.patchEntry],
+    ['vocabulary-senses/sense', 'imageMediaId', service.patchSense],
+  ] as const)('picker PATCH %s', (route, field, target) => {
+    it.each(['', 'invalid/id', 'x'.repeat(31), 42, {}, ['asset']])(
+      'rejects invalid media identity %# before service',
+      async (value) => {
+        const r = await send('patch', route, admin)
+          .send({ [field]: value })
+          .expect(400);
+        expect(r.body).toMatchObject({
+          error: {
+            code: 'VALIDATION_ERROR',
+            details: [expect.objectContaining({ field })],
+          },
+        });
+        expect(target).not.toHaveBeenCalled();
+      },
+    );
+    it('accepts a sparse selected ID and explicit null unlink', async () => {
+      for (const value of ['selected-asset', null]) {
+        await send('patch', route, admin)
+          .send({ [field]: value })
+          .expect(200);
+        expect(target).toHaveBeenLastCalledWith(
+          expect.any(String),
+          route.split('/')[1],
+          { [field]: value },
+        );
+      }
+    });
+    it.each([
+      { status: 'APPROVED' },
+      { role: 'ADMIN' },
+      { media: { id: 'asset' } },
+    ])('rejects picker mass assignment %#', async (extra) => {
+      await send('patch', route, admin)
+        .send({ [field]: 'selected-asset', ...extra })
+        .expect(400);
+      expect(target).not.toHaveBeenCalled();
+    });
   });
   describe.each(['post', 'patch'] as const)(
     '%s association note contract',

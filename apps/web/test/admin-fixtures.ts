@@ -172,7 +172,37 @@ export async function mockAdmin(page: Page) {
         ]);
       if (path === '/vocabulary-entries/entry-1')
         return reply(route, state.entry);
-      if (path === '/media-assets') return paged(route, state.media);
+      if (path === '/media-assets') {
+        const type = url.searchParams.get('type');
+        const status = url.searchParams.get('status');
+        const search = url.searchParams.get('search')?.toLowerCase();
+        const page = Math.max(1, Number(url.searchParams.get('page') || '1'));
+        const limit = Math.min(
+          50,
+          Math.max(1, Number(url.searchParams.get('limit') || '20')),
+        );
+        let items = state.media;
+        if (type) items = items.filter((m) => m.type === type);
+        if (status) items = items.filter((m) => m.status === status);
+        if (search)
+          items = items.filter(
+            (m) =>
+              (m.altText && m.altText.toLowerCase().includes(search)) ||
+              (m.source && m.source.toLowerCase().includes(search)) ||
+              (m.attribution && m.attribution.toLowerCase().includes(search)) ||
+              (m.id && m.id.toLowerCase().includes(search)),
+          );
+        const startIndex = (page - 1) * limit;
+        const pageItems = items.slice(startIndex, startIndex + limit);
+        return route.fulfill({
+          json: envelope(pageItems, {
+            page,
+            limit,
+            total: items.length,
+            totalPages: Math.max(1, Math.ceil(items.length / limit)),
+          }),
+        });
+      }
       if (/^\/content-imports\/[a-z0-9-]+\/rows$/.test(path)) {
         const page = Math.max(1, Number(url.searchParams.get('page') || '1'));
         const limit = Math.min(
@@ -410,6 +440,12 @@ export async function mockAdmin(page: Page) {
       }
       if (method === 'PATCH' && path === '/vocabulary-entries/entry-1') {
         Object.assign(state.entry, body, { updatedAt: stamp() });
+        if (body && 'pronunciationAudioId' in body) {
+          state.entry.pronunciationAudioId = (body.pronunciationAudioId as string) || null;
+          state.entry.pronunciationAudio = body.pronunciationAudioId
+            ? state.media.find((m) => m.id === body.pronunciationAudioId) ?? null
+            : null;
+        }
         return reply(route, state.entry);
       }
       if (method === 'POST' && path === '/vocabulary-entries/entry-1/archive') {
@@ -430,6 +466,12 @@ export async function mockAdmin(page: Page) {
       if (path === '/vocabulary-senses/sense-1' && method === 'PATCH') {
         const sense = state.entry.senses![0];
         Object.assign(sense, body, { updatedAt: stamp() });
+        if (body && 'imageMediaId' in body) {
+          sense.imageMediaId = (body.imageMediaId as string) || null;
+          sense.imageMedia = body.imageMediaId
+            ? state.media.find((m) => m.id === body.imageMediaId) ?? null
+            : null;
+        }
         return reply(route, sense);
       }
       if (path === '/vocabulary-senses/sense-1/archive' && method === 'POST') {
