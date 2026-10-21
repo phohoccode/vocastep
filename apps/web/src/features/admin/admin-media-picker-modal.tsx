@@ -304,7 +304,7 @@ export function AdminMediaPickerModal({
 
             {/* List / Grid Area */}
             {loading && !mediaPage ? (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 py-8">
+              <div className="grid grid-cols-2 gap-3 py-8">
                 {Array.from({ length: 8 }).map((_, i) => (
                   <div
                     key={i}
@@ -356,7 +356,7 @@ export function AdminMediaPickerModal({
                   {/* Grid of items */}
                   {mode === 'image' ? (
                     /* Image Grid */
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+                    <div className="grid grid-cols-2 gap-3">
                       {mediaPage.data.map((item) => {
                         const isCurrent = item.id === currentMediaId;
                         const isHighlighted = activeMedia?.id === item.id;
@@ -538,7 +538,7 @@ export function AdminMediaPickerModal({
             {/* Selected Item Preview & Confirmation Footer */}
             {activeMedia && (
               <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 space-y-3 mt-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex flex-col sm:items-end justify-between gap-3">
                   <div className="space-y-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-bold text-foreground">

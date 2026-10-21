@@ -247,7 +247,7 @@ export const mediaFields: Field[] = [
   },
   {
     name: 'license',
-    label: 'Giấy phép / quyền sử dụng',
+    label: 'Giấy phép sử dụng',
     max: 120,
     placeholder: 'CC0, CC-BY 4.0, Editorial License...',
     helperText: 'Căn cứ pháp lý cho phép sử dụng trong nền tảng học tập.',

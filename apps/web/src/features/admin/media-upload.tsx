@@ -302,7 +302,7 @@ export function MediaUpload({
                       },
                       {
                         name: 'license',
-                        label: 'Giấy phép / quyền sử dụng',
+                        label: 'Giấy phép sử dụng',
                         max: 120,
                         required: true,
                         placeholder: 'VD: CC0, CC-BY 4.0, Editorial License...',
