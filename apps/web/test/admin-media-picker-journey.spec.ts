@@ -4,6 +4,7 @@ import {
   auth,
   mockAdmin,
   mediaFixture,
+  envelope,
 } from './admin-fixtures';
 import type { AdminMedia } from '../src/lib/admin-types';
 
@@ -315,5 +316,240 @@ test.describe('Admin Media UX — Audio & Image Picker (Prompt 04I-B / MOCKED)',
     await expect(
       page.getByRole('button', { name: 'Chọn audio từ thư viện' }),
     ).toBeVisible();
+  });
+
+  test('Audio Picker Upload Journey: upload new audio, auto-switch to DRAFT, attach, and persist', async ({
+    page,
+  }) => {
+    const state = await mockAdmin(page);
+    state.entry.pronunciationAudioId = null;
+    state.entry.pronunciationAudio = null;
+
+    let creates = 0;
+    let puts = 0;
+    let finalizes = 0;
+
+    const uploadedAudio: AdminMedia = {
+      ...mediaFixture('AUDIO'),
+      id: 'audio-uploaded-draft-1',
+      status: 'DRAFT',
+      altText: 'Uploaded pronunciation clip',
+      locale: 'en-US',
+      accent: 'General American',
+      source: 'Recording studio',
+      attribution: 'Studio Voice',
+      license: 'CC-BY-4.0',
+    };
+
+    await page.route('https://storage.example.invalid/**', async (route) => {
+      const method = route.request().method();
+      if (method === 'OPTIONS') {
+        return route.fulfill({
+          status: 204,
+          headers: {
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Methods': 'PUT, GET, HEAD, OPTIONS',
+            'Access-Control-Allow-Headers': 'content-type, x-amz-meta-sha256',
+          },
+        });
+      }
+      if (method === 'PUT') {
+        puts++;
+        expect(route.request().headers().authorization).toBeUndefined();
+        return route.fulfill({
+          status: 200,
+          headers: { 'Access-Control-Allow-Origin': '*' },
+        });
+      }
+      return route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' } });
+    });
+
+    await page.route('**/api/v1/admin/media-uploads/**', async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path.endsWith('/limits')) {
+        return route.fulfill({
+          json: envelope({
+            imageBytes: 5242880,
+            audioBytes: 26214400,
+            imageTypes: ['image/png', 'image/jpeg', 'image/webp'],
+            audioTypes: ['audio/mpeg', 'audio/wav', 'audio/ogg'],
+          }),
+        });
+      }
+      if (path.endsWith('/intents') && route.request().method() === 'POST') {
+        creates++;
+        return route.fulfill({
+          status: 201,
+          json: envelope({
+            id: 'intent-audio-1',
+            expiresAt: new Date(Date.now() + 300000).toISOString(),
+            url: 'https://storage.example.invalid/pending?sig=audio',
+            headers: {
+              'Content-Type': 'audio/mpeg',
+              'x-amz-meta-sha256': 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+            },
+          }),
+        });
+      }
+      if (path.endsWith('/finalize') && route.request().method() === 'POST') {
+        finalizes++;
+        state.media.push(uploadedAudio);
+        return route.fulfill({
+          status: 200,
+          json: envelope(uploadedAudio),
+        });
+      }
+      return route.fulfill({ json: envelope([]) });
+    });
+
+    await page.goto('/admin/content/entries/entry-1');
+
+    // 1. Open picker modal
+    await page.getByRole('button', { name: 'Chọn audio từ thư viện' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+
+    // 2. Switch to "Tải tệp mới lên" tab
+    await dialog.getByRole('button', { name: 'Tải tệp mới lên', exact: true }).click();
+
+    // 3. Fill upload form
+    const form = dialog.getByRole('form', { name: 'Upload media', exact: true });
+    await form.getByLabel('Tệp âm thanh').setInputFiles({
+      name: 'pronunciation.mp3',
+      mimeType: 'audio/mpeg',
+      buffer: Buffer.from('ID3test-audio-fixture'),
+    });
+    await form.getByLabel('Nguồn', { exact: false }).fill('Recording studio');
+    await form.getByLabel('Ghi công', { exact: false }).fill('Studio Voice');
+    await form.getByLabel('Giấy phép / quyền sử dụng', { exact: false }).fill('CC-BY-4.0');
+    await form.getByLabel('Ngôn ngữ audio').fill('en-US');
+    await form.getByLabel('Giọng đọc audio').fill('General American');
+
+    // 4. Submit upload
+    await form.getByRole('button', { name: 'Tải lên & xác minh' }).click();
+
+    // 5. Verify upload success and auto-switch to library tab
+    await expect(dialog.getByText('Uploaded pronunciation clip').first()).toBeVisible();
+    await expect(dialog.getByText('Đang chọn:')).toBeVisible();
+
+    // 6. Attach to entry
+    await dialog.getByRole('button', { name: 'Gắn audio vào từ' }).click();
+    await expect(dialog).not.toBeVisible();
+
+    // 7. Verify attached in form with DRAFT badge
+    await expect(page.locator('span').filter({ hasText: 'DRAFT / Chờ duyệt' })).toBeVisible();
+    await expect(page.getByText('ID: audio-uploaded-draft-1')).toBeVisible();
+
+    // 8. Save draft
+    const saveBtn = page
+      .locator('form')
+      .filter({ hasText: 'Thông tin từ' })
+      .getByRole('button', { name: 'Lưu bản nháp' });
+    await saveBtn.click();
+
+    await expect
+      .poll(() =>
+        state.calls.some(
+          (c) =>
+            c.method === 'PATCH' &&
+            c.path === '/vocabulary-entries/entry-1' &&
+            c.body?.pronunciationAudioId === 'audio-uploaded-draft-1',
+        ),
+      )
+      .toBe(true);
+
+    expect(creates).toBe(1);
+    expect(puts).toBe(1);
+    expect(finalizes).toBe(1);
+  });
+
+  test('Audio Picker Upload Protection & CORS/Network Error Recovery', async ({
+    page,
+  }) => {
+    await mockAdmin(page);
+
+    let cancels = 0;
+
+    await page.route('https://storage.example.invalid/**', async (route) => {
+      const method = route.request().method();
+      if (method === 'OPTIONS') {
+        return route.fulfill({
+          status: 204,
+          headers: {
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Methods': 'PUT, GET, HEAD, OPTIONS',
+            'Access-Control-Allow-Headers': 'content-type, x-amz-meta-sha256',
+          },
+        });
+      }
+      // Fail PUT to simulate CORS / network error
+      return route.fulfill({
+        status: 503,
+        headers: { 'Access-Control-Allow-Origin': '*' },
+      });
+    });
+
+    await page.route('**/api/v1/admin/media-uploads/**', async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path.endsWith('/limits')) {
+        return route.fulfill({
+          json: envelope({
+            imageBytes: 5242880,
+            audioBytes: 26214400,
+            imageTypes: ['image/png', 'image/jpeg', 'image/webp'],
+            audioTypes: ['audio/mpeg', 'audio/wav', 'audio/ogg'],
+          }),
+        });
+      }
+      if (path.endsWith('/intents') && route.request().method() === 'POST') {
+        return route.fulfill({
+          status: 201,
+          json: envelope({
+            id: 'intent-fail-1',
+            expiresAt: new Date(Date.now() + 300000).toISOString(),
+            url: 'https://storage.example.invalid/pending?sig=fail',
+            headers: {
+              'Content-Type': 'audio/mpeg',
+              'x-amz-meta-sha256': 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+            },
+          }),
+        });
+      }
+      if (path.endsWith('/cancel')) {
+        cancels++;
+        return route.fulfill({ status: 204 });
+      }
+      return route.fulfill({ json: envelope([]) });
+    });
+
+    await page.goto('/admin/content/entries/entry-1');
+    await page.getByRole('button', { name: 'Chọn audio từ thư viện' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Tải tệp mới lên', exact: true }).click();
+
+    const form = dialog.getByRole('form', { name: 'Upload media', exact: true });
+    await form.getByLabel('Tệp âm thanh').setInputFiles({
+      name: 'pronunciation.mp3',
+      mimeType: 'audio/mpeg',
+      buffer: Buffer.from('ID3test-audio-fixture'),
+    });
+    await form.getByLabel('Nguồn', { exact: false }).fill('Source');
+    await form.getByLabel('Ghi công', { exact: false }).fill('Attribution');
+    await form.getByLabel('Giấy phép / quyền sử dụng', { exact: false }).fill('CC0');
+    await form.getByLabel('Ngôn ngữ audio').fill('en-US');
+    await form.getByLabel('Giọng đọc audio').fill('American');
+
+    // Submit and observe failure
+    await form.getByRole('button', { name: 'Tải lên & xác minh' }).click();
+
+    // Verify error and retry/cancel controls
+    await expect(form.getByRole('button', { name: 'Thử lại an toàn' })).toBeVisible();
+    const cancelBtn = form.getByRole('button', { name: 'Hủy phiên / chọn lại' });
+    await expect(cancelBtn).toBeVisible();
+
+    // Click cancel to abort and clean up
+    await cancelBtn.click();
+    await expect(dialog.getByText('Đã hủy phiên upload. Có thể chọn lại tệp.')).toBeVisible();
+    expect(cancels).toBe(1);
   });
 });

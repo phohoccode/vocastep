@@ -65,6 +65,7 @@ export function AdminMediaPickerModal({
   const [page, setPage] = useState(1);
   const [highlightedMedia, setHighlightedMedia] = useState<AdminMedia | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [uploadBusy, setUploadBusy] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
 
   // Debounce search input
@@ -129,11 +130,20 @@ export function AdminMediaPickerModal({
 
   const handleUploadSuccess = (newMedia: AdminMedia) => {
     setHighlightedMedia(newMedia);
+    setSearch('');
+    setDebouncedSearch('');
+    if (newMedia.status === 'DRAFT') {
+      setStatusFilter('DRAFT');
+    }
+    setPage(1);
     setTab('library');
     retry();
   };
 
   const handleModalOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen && uploadBusy) {
+      return;
+    }
     if (nextOpen) {
       setTab('library');
       setConfirming(false);
@@ -203,6 +213,7 @@ export function AdminMediaPickerModal({
             type="button"
             variant="ghost"
             size="sm"
+            disabled={uploadBusy}
             onClick={() => setTab('library')}
             className={`gap-1.5 text-xs font-semibold rounded-lg ${
               tab === 'library'
@@ -223,6 +234,7 @@ export function AdminMediaPickerModal({
             type="button"
             variant="ghost"
             size="sm"
+            disabled={uploadBusy}
             onClick={() => setTab('upload')}
             className={`gap-1.5 text-xs font-semibold rounded-lg ${
               tab === 'upload'
@@ -241,6 +253,7 @@ export function AdminMediaPickerModal({
             <MediaUpload
               restrictType={mediaType}
               autoOpen
+              onBusyChange={setUploadBusy}
               title={
                 mode === 'audio'
                   ? 'Tải tệp âm thanh phát âm mới'
@@ -341,6 +354,11 @@ export function AdminMediaPickerModal({
                       ? 'Chưa có tệp nào đã duyệt phù hợp với từ khóa.'
                       : 'Chưa có tệp nào trong thư viện.'}
                   </p>
+                  {highlightedMedia && (
+                    <p className="text-xs font-medium text-primary pt-1">
+                      (Bạn có 1 tệp vừa tải lên đang được chọn bên dưới: <strong>{highlightedMedia.altText || highlightedMedia.id}</strong>)
+                    </p>
+                  )}
                 </div>
                 <Button
                   type="button"

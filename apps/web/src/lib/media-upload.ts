@@ -105,14 +105,10 @@ export function putFile(
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    const failed = () =>
-      reject(
-        new ApiClientError(
-          0,
-          'STORAGE_UPLOAD_FAILED',
-          'Không tải được tệp lên storage. Kiểm tra kết nối/CORS rồi thử lại.',
-        ),
-      );
+    const failed = (
+      code = 'STORAGE_UPLOAD_FAILED',
+      message = 'Không tải được tệp lên storage. Kiểm tra kết nối/CORS rồi thử lại.',
+    ) => reject(new ApiClientError(xhr.status || 0, code, message));
     xhr.open('PUT', ticket.url);
     xhr.withCredentials = false;
     xhr.timeout = 120000;
@@ -124,13 +120,27 @@ export function putFile(
     const abort = () => xhr.abort();
     signal.addEventListener('abort', abort, { once: true });
     xhr.onloadend = () => signal.removeEventListener('abort', abort);
-    xhr.onerror = failed;
-    xhr.ontimeout = failed;
-    xhr.onabort = failed;
+    xhr.onerror = () =>
+      failed(
+        'STORAGE_UPLOAD_FAILED',
+        'Không tải được tệp lên storage. Kiểm tra kết nối mạng hoặc cấu hình CORS của bucket Cloudflare R2 rồi thử lại.',
+      );
+    xhr.ontimeout = () =>
+      failed(
+        'STORAGE_UPLOAD_TIMEOUT',
+        'Thời gian tải tệp lên storage đã hết hạn (timeout). Hãy kiểm tra tốc độ mạng và thử lại.',
+      );
+    xhr.onabort = () =>
+      failed('STORAGE_UPLOAD_ABORTED', 'Yêu cầu tải tệp lên storage đã bị hủy.');
     xhr.onload = () =>
-      xhr.status >= 200 && xhr.status < 300 ? resolve() : failed();
+      xhr.status >= 200 && xhr.status < 300
+        ? resolve()
+        : failed(
+            'STORAGE_UPLOAD_FAILED',
+            `Storage từ chối tải tệp (HTTP ${xhr.status}).`,
+          );
     if (signal.aborted) {
-      failed();
+      failed('STORAGE_UPLOAD_ABORTED', 'Yêu cầu tải tệp lên storage đã bị hủy.');
       return;
     }
     xhr.send(file);

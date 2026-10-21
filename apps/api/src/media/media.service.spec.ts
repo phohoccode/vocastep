@@ -98,6 +98,93 @@ describe('media upload lifecycle (fake storage and repository)', () => {
     asset.status = 'ARCHIVED';
     expect(approvedMedia(asset, 'AUDIO')).toBeNull();
   });
+  describe.each([
+    ['mp3', 'audio/mpeg', Buffer.from('ID3')],
+    ['wav', 'audio/wav', Buffer.from('RIFF0000WAVE')],
+    ['ogg', 'audio/ogg', Buffer.from('OggS')],
+  ] as const)('04L %s upload contract', (extension, mimeType, data) => {
+    const audioInput = (): UploadIntentDto => ({
+      ...uploadInput(),
+      type: 'AUDIO',
+      filename: `synthetic.${extension.toUpperCase()}`,
+      mimeType,
+      byteSize: data.length,
+      sha256: createHash('sha256').update(data).digest('hex'),
+      locale: 'en-GB',
+      accent: 'Synthetic fixture',
+    });
+    it('leaves failed PUT unavailable and finalizes successful verified bytes once as unlinked DRAFT', async () => {
+      const input = audioInput();
+      const ticket = await service.create('admin', input);
+      const intent = repository.intents.get(ticket.id)!;
+      expect(storage.signed[0]).toMatchObject({
+        mime: mimeType,
+        bytes: data.length,
+        checksum: input.sha256,
+      });
+      expect(repository.assets.size).toBe(0);
+      await expect(service.finalize('admin', ticket.id)).rejects.toMatchObject({
+        code: 'UPLOAD_MISSING_OBJECT',
+      });
+      expect(repository.assets.size).toBe(0);
+      storage.objects.set(intent.pendingKey, { data, mime: mimeType });
+      const asset = await service.finalize('admin', ticket.id);
+      expect(asset.type).toBe('AUDIO');
+      expect(asset.status).toBe('DRAFT');
+      expect(asset.reviewedAt).toBeNull();
+      expect(asset.reviewedById).toBeNull();
+      expect(asset.publicUrl).toBeNull();
+      expect(repository.assets.size).toBe(1);
+      expect((await service.finalize('admin', ticket.id)).id).toBe(asset.id);
+      await expect(service.publicDownload(asset.id)).rejects.toThrow();
+      expect(approvedMedia(asset, 'AUDIO')).toBeNull();
+    });
+    it.each(['mime', 'size', 'hash'] as const)(
+      'rejects %s mismatch before creating an asset',
+      async (mismatch) => {
+        const input = audioInput();
+        const ticket = await service.create('admin', input);
+        const intent = repository.intents.get(ticket.id)!;
+        const bytes =
+          mismatch === 'size'
+            ? Buffer.concat([data, Buffer.alloc(1)])
+            : mismatch === 'hash'
+              ? Buffer.alloc(data.length)
+              : data;
+        storage.objects.set(intent.pendingKey, {
+          data: bytes,
+          mime: mismatch === 'mime' ? 'image/png' : mimeType,
+        });
+        const seal = jest.spyOn(storage, 'seal');
+        await expect(
+          service.finalize('admin', ticket.id),
+        ).rejects.toMatchObject({ code: 'UPLOAD_METADATA_MISMATCH' });
+        expect(repository.assets.size).toBe(0);
+        expect(seal).not.toHaveBeenCalled();
+      },
+    );
+    it('rejects cancelled or expired sessions even when late PUT bytes exist', async () => {
+      const input = audioInput();
+      const ticket = await service.create('admin', input);
+      const intent = repository.intents.get(ticket.id)!;
+      await service.cancel('admin', ticket.id);
+      storage.objects.set(intent.pendingKey, { data, mime: mimeType });
+      await expect(service.finalize('admin', ticket.id)).rejects.toMatchObject({
+        code: 'UPLOAD_INVALID_INTENT',
+      });
+      const next = await service.create('admin', {
+        ...input,
+        requestId: randomUUID(),
+      });
+      const nextIntent = repository.intents.get(next.id)!;
+      storage.objects.set(nextIntent.pendingKey, { data, mime: mimeType });
+      nextIntent.expiresAt = new Date(0);
+      await expect(service.finalize('admin', next.id)).rejects.toMatchObject({
+        code: 'UPLOAD_EXPIRED',
+      });
+      expect(repository.assets.size).toBe(0);
+    });
+  });
   it.each([
     'fixture.svg',
     'fixture.jpg',

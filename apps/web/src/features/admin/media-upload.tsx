@@ -17,12 +17,14 @@ import {
   type UploadLimits,
   type UploadTicket,
 } from '@/lib/media-upload';
+import { ApiClientError } from '@/lib/api-client';
 import type { AdminInput } from '@/lib/admin-api';
 import type { AdminMedia } from '@/lib/admin-types';
 
 export function MediaUpload({
   onUploaded,
   onSuccess,
+  onBusyChange,
   restrictType,
   title,
   description,
@@ -30,6 +32,7 @@ export function MediaUpload({
 }: {
   onUploaded?: () => void;
   onSuccess?: (media: AdminMedia) => void;
+  onBusyChange?: (busy: boolean) => void;
   restrictType?: 'IMAGE' | 'AUDIO';
   title?: string;
   description?: string;
@@ -63,20 +66,30 @@ export function MediaUpload({
         setLimits((await session.authenticated(uploadApi.limits)).data);
       });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoOpen, limits, session]);
 
   async function operation(run: () => Promise<void>) {
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
+    onBusyChange?.(true);
     setError(undefined);
     try {
       await run();
     } catch (e) {
-      setError(e);
+      if (
+        e instanceof ApiClientError &&
+        e.code === 'STORAGE_UPLOAD_ABORTED'
+      ) {
+        setStatus('Đã hủy thao tác tải tệp.');
+      } else {
+        setError(e);
+      }
     } finally {
       lock.current = false;
       setBusy(false);
+      onBusyChange?.(false);
     }
   }
 
@@ -242,6 +255,7 @@ export function MediaUpload({
               className="space-y-5"
               onSubmit={(e) => {
                 e.preventDefault();
+                e.stopPropagation();
                 void upload(e.currentTarget);
               }}
             >
@@ -405,6 +419,7 @@ export function MediaUpload({
                     className={secondaryButton}
                     onClick={() =>
                       operation(async () => {
+                        abort.current?.abort();
                         if (ticket)
                           await session.authenticated((t) =>
                             uploadApi.cancel(t, ticket.id),
@@ -453,6 +468,14 @@ export function MediaUpload({
                   ? error.message
                   : 'Không hoàn tất được upload. Hãy thử lại hoặc hủy phiên.'}
               </p>
+              {error instanceof ApiClientError && error.status === 0 && (
+                <div className="rounded-xl border border-amber-300/60 bg-amber-500/10 p-3 text-xs text-amber-900 space-y-1">
+                  <p className="font-semibold">Lưu ý kiểm tra kết nối & CORS:</p>
+                  <p className="leading-relaxed">
+                    Yêu cầu tải lên trực tiếp tới bộ lưu trữ (R2/S3) bị chặn bởi trình duyệt (thường do chính sách CORS của bucket lưu trữ chưa cho phép Origin <code>{typeof window !== 'undefined' ? window.location.origin : ''}</code>). Vui lòng kiểm tra lại cấu hình CORS trên Cloudflare R2 hoặc liên hệ quản trị viên.
+                  </p>
+                </div>
+              )}
               <AdminError error={error} />
             </div>
           ) : null}

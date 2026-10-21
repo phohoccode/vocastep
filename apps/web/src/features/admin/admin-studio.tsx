@@ -637,7 +637,7 @@ function TopicVocabulary({
           className={`${primaryButton} gap-2 text-xs font-semibold shadow-xs`}
         >
           <FolderPlus className="size-4" aria-hidden />
-          <span>+ Thêm từ / nghĩa vào chủ đề</span>
+          <span>Thêm từ / nghĩa vào chủ đề</span>
         </Button>
       </div>
 

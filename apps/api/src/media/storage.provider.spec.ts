@@ -72,6 +72,39 @@ describe('S3 provider (offline signing / mocked SDK)', () => {
       ),
     ).toThrow();
   });
+  it.each(['audio/mpeg', 'audio/wav', 'audio/ogg'])(
+    'returns the exact raw PUT header contract for %s without a JavaScript Content-Length header',
+    async (mime) => {
+      const p = provider();
+      try {
+        const hash = 'b'.repeat(64);
+        const ticket = await p.upload(key, mime, 123, hash, 300);
+        const query = new URL(ticket.url).searchParams;
+        // Inspect only non-secret fields, never snapshot/log the signed URL.
+        expect(query.get('X-Amz-SignedHeaders')?.split(';')).toEqual([
+          'content-length',
+          'content-type',
+          'host',
+          'x-amz-meta-sha256',
+        ]);
+        expect(query.get('X-Amz-Content-Sha256')).toBe('UNSIGNED-PAYLOAD');
+        expect(query.get('X-Amz-Expires')).toBe('300');
+        expect(Object.keys(ticket.headers).sort()).toEqual([
+          'Content-Type',
+          'x-amz-meta-sha256',
+        ]);
+        expect(ticket.headers['Content-Type']).toBe(mime);
+        expect(ticket.headers['x-amz-meta-sha256']).toBe(hash);
+        expect(
+          Object.keys(ticket.headers).some(
+            (name) => name.toLowerCase() === 'content-length',
+          ),
+        ).toBe(false);
+      } finally {
+        p.onModuleDestroy();
+      }
+    },
+  );
   it('sanitizes raw SDK errors and recognizes missing objects', async () => {
     const p = provider();
     const send = jest
