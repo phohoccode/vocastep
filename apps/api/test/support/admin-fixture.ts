@@ -5,6 +5,13 @@ import { verifiedTestDatabaseService } from './database-client';
 import { authApp, authEnvironment } from './auth-app';
 import { databaseFailure } from './local-database';
 import type { DictionaryFetch } from '../../src/enrichment/dictionary-http';
+import type { StorageProvider } from '../../src/media/storage.provider';
+import type { MediaSettings } from '../../src/config/media-settings';
+
+interface MediaFixture {
+  settings: MediaSettings;
+  storage: StorageProvider;
+}
 
 export interface EntityBody {
   success: boolean;
@@ -27,11 +34,13 @@ export async function adminFixture(
   enrichment = false,
   enrichmentOverrides: Record<string, unknown> = {},
   dictionaryFetch?: DictionaryFetch,
+  media?: MediaFixture,
 ): Promise<void> {
   const fixture = await createAdminFixture(
     enrichment,
     enrichmentOverrides,
     dictionaryFetch,
+    media,
   );
   try {
     await run(fixture);
@@ -54,9 +63,11 @@ async function createAdminFixture(
   enrichment: boolean,
   enrichmentOverrides: Record<string, unknown>,
   dictionaryFetch?: DictionaryFetch,
+  media?: MediaFixture,
 ) {
   const service = await verifiedTestDatabaseService();
   const config = authEnvironment();
+  if (media) config.MEDIA = media.settings;
   const namespace = 'adm-' + randomBytes(6).toString('hex');
   const owned = {
     topics: [] as string[],
@@ -82,9 +93,15 @@ async function createAdminFixture(
         }
       : {},
     dictionaryFetch,
+    media?.storage,
   );
   const cleanup = async () => {
     try {
+      const uploads = await service.client.mediaUploadIntent.findMany({
+        where: { createdById: { in: owned.users } },
+        select: { assetId: true },
+      });
+      owned.media.push(...uploads.map((upload) => upload.assetId));
       // Import effects and their mapping are atomic; recover exact fixture IDs even
       // when an assertion failed before the caller could register those IDs.
       const imports = await service.client.contentImportBatch.findMany({
@@ -121,6 +138,9 @@ async function createAdminFixture(
         select: { id: true },
       });
       await service.client.$transaction([
+        service.client.mediaUploadIntent.deleteMany({
+          where: { createdById: { in: owned.users } },
+        }),
         service.client.enrichmentDecision.deleteMany({
           where: { suggestion: { ownerId: { in: owned.users } } },
         }),

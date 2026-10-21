@@ -184,3 +184,78 @@ test('Admin guards distinguish sense summaries and reject malformed nested entry
   expect(isAdminSense({ ...sense, entry })).toBe(true);
   expect(() => adminApi.topic('test-marker', '../bad')).toThrow(ApiClientError);
 });
+
+test('adminApi.attach strictly conforms to note contract: omits note when undefined, null or whitespace; trims and includes note when non-empty string', async () => {
+  const previous = globalThis.fetch;
+  const calls: { body: unknown }[] = [];
+  globalThis.fetch = async (_input, options = {}) => {
+    calls.push({
+      body: options.body ? JSON.parse(String(options.body)) : undefined,
+    });
+    return new Response(
+      JSON.stringify({
+        success: true,
+        message: 'OK',
+        data: {
+          topicId: 'topic-1',
+          vocabularySenseId: 'sense-1',
+          displayOrder: 1,
+          note: null,
+        },
+      }),
+      { status: 201, headers: { 'Content-Type': 'application/json' } },
+    );
+  };
+
+  try {
+    // 1. Without note: note is completely absent
+    await adminApi.attach('token', 'topic-1', {
+      vocabularySenseId: 'sense-1',
+      displayOrder: 1,
+    });
+    expect(calls[0].body).toEqual({
+      vocabularySenseId: 'sense-1',
+      displayOrder: 1,
+    });
+    expect('note' in (calls[0].body as Record<string, unknown>)).toBe(false);
+
+    // 2. With valid string note: note is trimmed and included
+    await adminApi.attach('token', 'topic-1', {
+      vocabularySenseId: 'sense-1',
+      displayOrder: 2,
+      note: '  Ghi chú biên tập  ',
+    });
+    expect(calls[1].body).toEqual({
+      vocabularySenseId: 'sense-1',
+      displayOrder: 2,
+      note: 'Ghi chú biên tập',
+    });
+
+    // 3. With note: null -> sanitized to absent (not null!)
+    await adminApi.attach('token', 'topic-1', {
+      vocabularySenseId: 'sense-1',
+      displayOrder: 3,
+      note: null,
+    });
+    expect(calls[2].body).toEqual({
+      vocabularySenseId: 'sense-1',
+      displayOrder: 3,
+    });
+    expect('note' in (calls[2].body as Record<string, unknown>)).toBe(false);
+
+    // 4. With empty or whitespace string -> sanitized to absent
+    await adminApi.attach('token', 'topic-1', {
+      vocabularySenseId: 'sense-1',
+      displayOrder: 4,
+      note: '   ',
+    });
+    expect(calls[3].body).toEqual({
+      vocabularySenseId: 'sense-1',
+      displayOrder: 4,
+    });
+    expect('note' in (calls[3].body as Record<string, unknown>)).toBe(false);
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+

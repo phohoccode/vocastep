@@ -15,6 +15,7 @@ import { PrismaService } from '../../src/prisma/prisma.service';
 import type { MemoryAuthRepository } from './memory-auth.repository';
 import { DictionaryFetch } from '../../src/enrichment/dictionary-http';
 import { enrichmentEnvironment } from '../../src/config/enrichment-settings';
+import { StorageProvider } from '../../src/media/storage.provider';
 
 export function authEnvironment(
   overrides: Record<string, unknown> = {},
@@ -37,6 +38,7 @@ export async function authApp(
   prisma?: PrismaService,
   overrides: Record<string, unknown> = {},
   dictionaryFetch?: DictionaryFetch,
+  storage?: StorageProvider,
 ): Promise<INestApplication<App>> {
   const builder = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(ConfigService)
@@ -55,6 +57,7 @@ export async function authApp(
   if (prisma) builder.overrideProvider(PrismaService).useValue(prisma);
   if (dictionaryFetch)
     builder.overrideProvider(DictionaryFetch).useValue(dictionaryFetch);
+  if (storage) builder.overrideProvider(StorageProvider).useValue(storage);
   const module = await builder.compile();
   const app = module.createNestApplication<INestApplication<App>>();
   configureApp(app, config);

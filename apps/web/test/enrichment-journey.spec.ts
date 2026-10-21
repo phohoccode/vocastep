@@ -126,4 +126,34 @@ test.describe('Enrichment Studio — Browser Journey & Verification [MOCKED UI O
       }),
     ).toBeVisible();
   });
+
+  test('modal footer is pinned and clearly visible without cutoff on short viewports', async ({
+    page,
+  }) => {
+    // Typical laptop screen or short viewport (1024x680)
+    await page.setViewportSize({ width: 1024, height: 680 });
+    await auth(page, 'ADMIN');
+    await mockAdmin(page);
+
+    await page.goto('/admin/content/entries/entry-1');
+    const openModalBtn = page
+      .getByRole('button', { name: /Tra cứu từ điển & CEFR/i })
+      .first();
+    await openModalBtn.click();
+
+    // Verify modal is open
+    const modal = page.getByRole('dialog');
+    await expect(modal).toBeVisible();
+
+    // Verify footer and close button are rendered and strictly within viewport bounds
+    const closeBtn = modal.getByRole('button', { name: 'Đóng' }).first();
+    await expect(closeBtn).toBeVisible();
+
+    const box = await closeBtn.boundingBox();
+    expect(box).not.toBeNull();
+    if (box) {
+      expect(box.y + box.height).toBeLessThanOrEqual(680);
+      expect(box.y).toBeGreaterThan(0);
+    }
+  });
 });

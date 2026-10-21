@@ -40,6 +40,21 @@ export class AdminUnitOfWork {
       },
     });
   }
+  async senseOptions(
+    where: Prisma.VocabularySenseWhereInput,
+    skip: number,
+    take: number,
+  ) {
+    const records = await this.tx.vocabularySense.findMany({
+      where,
+      skip,
+      take,
+      orderBy: [{ entry: { headword: 'asc' } }, { id: 'asc' }],
+      include: { entry: true },
+    });
+    const total = await this.tx.vocabularySense.count({ where });
+    return { records, total };
+  }
   createSense(data: Prisma.VocabularySenseCreateInput) {
     return this.tx.vocabularySense.create({ data });
   }

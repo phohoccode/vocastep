@@ -1,6 +1,7 @@
 import { Transform } from 'class-transformer';
 import {
   IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -168,6 +169,19 @@ export class AdminEntryQueryDto extends PaginationDto {
   @IsEnum(ContentStatus)
   status?: ContentStatus;
 }
+export class TopicSenseOptionsQueryDto extends PaginationDto {
+  @ApiPropertyOptional({ maxLength: 100 })
+  @ValidateIf((_object: unknown, value: unknown) => value !== undefined)
+  @Transform(trim)
+  @IsString()
+  @MaxLength(100)
+  search?: string;
+
+  @ApiPropertyOptional({ enum: [ContentStatus.DRAFT, ContentStatus.PUBLISHED] })
+  @ValidateIf((_object: unknown, value: unknown) => value !== undefined)
+  @IsIn([ContentStatus.DRAFT, ContentStatus.PUBLISHED])
+  status?: 'DRAFT' | 'PUBLISHED';
+}
 export class AdminEntryCreateDto {
   @ApiProperty({ maxLength: 255 })
   @Transform(trim)
@@ -278,6 +292,13 @@ export class AdminSensePatchDto {
   exampleTranslationVi?: string;
 }
 export class AdminMediaQueryDto extends PaginationDto {
+  @ApiPropertyOptional({ maxLength: 100 })
+  @ValidateIf((_object: unknown, value: unknown) => value !== undefined)
+  @Transform(trim)
+  @IsString()
+  @MaxLength(100)
+  search?: string;
+
   @ApiPropertyOptional({ enum: MediaType })
   @ValidateIf((_object: unknown, value: unknown) => value !== undefined)
   @IsEnum(MediaType)

@@ -1,5 +1,10 @@
 # Admin content management and publication (Prompt 07)
 
+Topic Editor 04F adds `GET /api/v1/admin/topics/:topicId/sense-options` for
+paginated eligible sense selection and optional `search` on the existing media
+list. See [Topic Editor backend contract](./TOPIC_EDITOR_UX_BACKEND_CONTRACT.md)
+for exact picker fields, CEFR/status rules and the reused cover-upload workflow.
+
 All paths below start with `/api/v1/admin`. Every operation requires enabled authentication, a valid bearer access JWT and a current ACTIVE user whose database role is ADMIN. JWT/body role claims do not grant access. Auth remains off by default; no real `.env` change, public promotion endpoint, bootstrap account, password or token is provided.
 
 Every write also requires `Origin` equal to configured `WEB_ORIGIN`; `Sec-Fetch-Site: cross-site` is rejected. Cookies alone cannot authorize these operations. Existing refresh-cookie/CORS/Origin rules remain intact. Anonymous requests under enabled auth return 401, STUDENT/TEACHER return 403, and disabled auth returns 503. Local manual smoke requires the developer's private auth configuration and an independently provisioned legitimate administrator. Automated tests create ephemeral principals only and clean them up; no persistent administrator is seeded.

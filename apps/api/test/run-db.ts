@@ -15,3 +15,5 @@ import './content-import.db-spec';
 import './enrichment.db-spec';
 import './enrichment-live.db-spec';
 import './enrichment-target.db-spec';
+import './topic-editor.db-spec';
+import './topic-sense-note.db-spec';

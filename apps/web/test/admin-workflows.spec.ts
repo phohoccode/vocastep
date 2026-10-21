@@ -445,6 +445,9 @@ test('API-backed identity overrides a role claim from refresh and UI navigation 
     page.getByRole('link', { name: 'Media & duyệt', exact: true }),
   ).toHaveCount(0);
   await auth(page, 'ADMIN');
+  await page.route('**/api/v1/cefr-levels', (route) =>
+    route.fulfill({ json: envelope([]) }),
+  );
   await page.goto('/levels');
   await expect(
     page.getByRole('link', { name: 'Content Studio', exact: true }),

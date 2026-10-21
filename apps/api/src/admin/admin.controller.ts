@@ -43,6 +43,7 @@ import {
   TopicVocabularyCreateDto,
   TopicVocabularyPatchDto,
   AdminEntryQueryDto,
+  TopicSenseOptionsQueryDto,
   AdminEntryCreateDto,
   AdminEntryPatchDto,
   AdminSenseCreateDto,
@@ -149,6 +150,18 @@ export class AdminController {
   ) {
     void _body;
     return this.service.archiveTopic(actor.id, params.id);
+  }
+  @Get('topics/:topicId/sense-options')
+  @ApiOperation({
+    summary:
+      'ADMIN: page unlinked active senses matching a DRAFT topic level; search headword or Vietnamese meaning.',
+  })
+  @AdminResponse(AdminSenseDto, 200, true)
+  senseOptions(
+    @Param() params: TopicParamDto,
+    @Query() query: TopicSenseOptionsQueryDto,
+  ) {
+    return this.service.senseOptions(params.topicId, query);
   }
   @Post('topics/:topicId/vocabulary')
   @ApiOperation({

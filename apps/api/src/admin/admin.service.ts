@@ -25,6 +25,7 @@ import type {
   AdminEntryCreateDto,
   AdminEntryPatchDto,
   AdminEntryQueryDto,
+  TopicSenseOptionsQueryDto,
   AdminSenseCreateDto,
   AdminSensePatchDto,
   AdminMediaCreateDto,
@@ -277,6 +278,34 @@ export class AdminService {
       return result;
     });
   }
+  senseOptions(topicId: string, query: TopicSenseOptionsQueryDto) {
+    return this.repository.transaction(async (unit) => {
+      const topic = needed(await unit.topic(topicId));
+      this.draft(topic);
+      if (topic.vocabulary.length >= 100)
+        return page(query, { records: [], total: 0 });
+      const search = literal(query.search?.normalize('NFC'));
+      const result = await unit.senseOptions(
+        {
+          cefrLevel: topic.cefrLevel,
+          status: query.status ?? { in: ['DRAFT', 'PUBLISHED'] },
+          entry: { status: { in: ['DRAFT', 'PUBLISHED'] } },
+          topics: { none: { topicId } },
+          ...(search
+            ? {
+                OR: [
+                  { entry: { headword: { contains: search } } },
+                  { meaningVi: { contains: search } },
+                ],
+              }
+            : {}),
+        },
+        (query.page - 1) * query.limit,
+        query.limit,
+      );
+      return page(query, result);
+    });
+  }
   patchAssociation(
     actor: string,
     topicId: string,
@@ -450,9 +479,22 @@ export class AdminService {
     });
   }
   listMedia(query: AdminMediaQueryDto) {
+    const search = literal(query.search?.normalize('NFC'));
     return this.repository
       .listMedia(
-        { type: query.type, status: query.status },
+        {
+          type: query.type,
+          status: query.status,
+          ...(search
+            ? {
+                OR: [
+                  { altText: { contains: search } },
+                  { source: { contains: search } },
+                  { attribution: { contains: search } },
+                ],
+              }
+            : {}),
+        },
         (query.page - 1) * query.limit,
         query.limit,
       )

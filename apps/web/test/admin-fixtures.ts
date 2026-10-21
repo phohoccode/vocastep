@@ -322,6 +322,50 @@ export async function mockAdmin(page: Page) {
         return reply(route, state.topic);
       }
       if (method === 'POST' && path === '/topics/topic-1/vocabulary') {
+        if (
+          body?.note === null ||
+          (body?.note !== undefined && typeof body?.note !== 'string')
+        ) {
+          return route.fulfill({
+            status: 400,
+            json: {
+              success: false,
+              message: 'Request validation failed',
+              error: {
+                code: 'VALIDATION_ERROR',
+                details: [
+                  {
+                    field: 'note',
+                    codes: ['maxLength', 'isString'],
+                    messages: [
+                      'Exceeds the allowed length.',
+                      'Must be a string.',
+                    ],
+                  },
+                ],
+              },
+            },
+          });
+        }
+        if (typeof body?.note === 'string' && body.note.length > 255) {
+          return route.fulfill({
+            status: 400,
+            json: {
+              success: false,
+              message: 'Request validation failed',
+              error: {
+                code: 'VALIDATION_ERROR',
+                details: [
+                  {
+                    field: 'note',
+                    codes: ['maxLength'],
+                    messages: ['Exceeds the allowed length.'],
+                  },
+                ],
+              },
+            },
+          });
+        }
         const sense = state.entry.senses?.find(
           (s) => s.id === body?.vocabularySenseId,
         );
@@ -332,7 +376,7 @@ export async function mockAdmin(page: Page) {
             topicId: 'topic-1',
             vocabularySenseId: sense.id,
             displayOrder: Number(body?.displayOrder),
-            note: String(body?.note ?? ''),
+            note: typeof body?.note === 'string' ? body.note.trim() : null,
             vocabularySense: { ...sense, entry },
           };
           state.topic.vocabulary!.push(link);

@@ -30,6 +30,7 @@ export const adminRoutes = [
   ['get', 'topics'],
   ['post', 'topics'],
   ['get', 'topics/topic'],
+  ['get', 'topics/topic/sense-options'],
   ['patch', 'topics/topic'],
   ['post', 'topics/topic/publish'],
   ['post', 'topics/topic/unpublish'],
@@ -72,6 +73,9 @@ describe('ADMIN content authorization and DTO contracts (offline)', () => {
     publish: jest.fn().mockResolvedValue({ status: 'PUBLISHED' }),
     createEntry: jest.fn(),
     approve: jest.fn(),
+    senseOptions: jest.fn().mockResolvedValue([]),
+    attach: jest.fn().mockResolvedValue({}),
+    patchAssociation: jest.fn().mockResolvedValue({}),
   };
   let learner: string, teacher: string, admin: string;
   const send = (
@@ -157,6 +161,30 @@ describe('ADMIN content authorization and DTO contracts (offline)', () => {
     } finally {
       record.role = 'ADMIN';
     }
+  });
+  it('validates and forwards paginated topic picker queries without trusting a client CEFR', async () => {
+    await send(
+      'get',
+      'topics/topic/sense-options?search=%20bank%20&status=DRAFT&page=2&limit=50',
+      admin,
+    ).expect(200);
+    expect(service.senseOptions).toHaveBeenCalledWith('topic', {
+      search: 'bank',
+      status: 'DRAFT',
+      page: 2,
+      limit: 50,
+    });
+    for (const query of [
+      'level=B1',
+      'status=ARCHIVED',
+      'limit=51',
+      'page=0',
+      'search=' + 'x'.repeat(101),
+    ])
+      await send('get', 'topics/topic/sense-options?' + query, admin).expect(
+        400,
+      );
+    expect(service.senseOptions).toHaveBeenCalledTimes(1);
   });
   it.each([
     { status: 'PUBLISHED' },
@@ -246,6 +274,92 @@ describe('ADMIN content authorization and DTO contracts (offline)', () => {
       .send({ imageMediaId: null })
       .expect(200);
   });
+  describe.each(['post', 'patch'] as const)(
+    '%s association note contract',
+    (method) => {
+      const url = `topics/topic/vocabulary${method === 'patch' ? '/sense' : ''}`;
+      const required =
+        method === 'post'
+          ? { vocabularySenseId: 'sense', displayOrder: 7 }
+          : {};
+      const target =
+        method === 'post' ? service.attach : service.patchAssociation;
+
+      it.each([
+        ['omitted', {}, undefined],
+        ['empty', { note: '' }, ''],
+        ['whitespace', { note: '   ' }, ''],
+        ['short', { note: '  Ghi chú biên tập  ' }, 'Ghi chú biên tập'],
+        ['limit', { note: 'x'.repeat(255) }, 'x'.repeat(255)],
+      ])(
+        'accepts %s without coercing or truncating',
+        async (_label, extra, note) => {
+          await send(method, url, admin)
+            .send({ ...required, ...extra })
+            .expect(method === 'post' ? 201 : 200);
+          const args: unknown[] = [expect.any(String), 'topic'];
+          if (method === 'patch') args.push('sense');
+          args.push({ ...required, ...('note' in extra ? { note } : {}) });
+          expect(target).toHaveBeenCalledTimes(1);
+          expect(target).toHaveBeenCalledWith(...args);
+        },
+      );
+
+      it.each([
+        ['null', null, ['maxLength', 'isString']],
+        ['object', {}, ['maxLength', 'isString']],
+        ['array', ['text'], ['maxLength', 'isString']],
+        ['number', 42, ['maxLength', 'isString']],
+        ['boolean', false, ['maxLength', 'isString']],
+        ['over limit', 'x'.repeat(256), ['maxLength']],
+      ])(
+        'rejects %s before service with safe field codes',
+        async (_label, note, codes) => {
+          const r = await send(method, url, admin)
+            .send({ ...required, note })
+            .expect(400);
+          expect(r.body).toEqual({
+            success: false,
+            message: 'Request validation failed',
+            error: {
+              code: 'VALIDATION_ERROR',
+              details: [
+                {
+                  field: 'note',
+                  codes,
+                  messages: codes.map((code) =>
+                    code === 'maxLength'
+                      ? 'Exceeds the allowed length.'
+                      : 'Must be a string.',
+                  ),
+                },
+              ],
+            },
+            requestId: 'admin-http',
+          });
+          expect(target).not.toHaveBeenCalled();
+        },
+      );
+    },
+  );
+  it.each([
+    { displayOrder: 0 },
+    { vocabularySenseId: 'sense' },
+    { vocabularySenseId: 'sense', displayOrder: '0' },
+    { vocabularySenseId: 'sense', displayOrder: -1 },
+    { vocabularySenseId: 'sense', displayOrder: 100001 },
+    { vocabularySenseId: 'sense', displayOrder: 0, cefrLevel: 'B1' },
+    { senseId: 'sense', displayOrder: 0 },
+    { vocabularySenseId: 'sense', displayOrder: 0, userId: 'other' },
+  ])(
+    'rejects invalid association identity/order/context %#',
+    async (payload) => {
+      await send('post', 'topics/topic/vocabulary', admin)
+        .send(payload)
+        .expect(400);
+      expect(service.attach).not.toHaveBeenCalled();
+    },
+  );
   it.each([
     'page=0',
     'limit=51',

@@ -137,12 +137,16 @@ test.describe('admin content studio', () => {
       .toBe(true);
 
     await page.goto('/admin/content/topics/topic-1');
-    await page.getByLabel('ID nghĩa cần liên kết').fill('sense-1');
-    await page.getByLabel('Thứ tự mới').fill('1');
     await page
-      .getByRole('form', { name: 'Liên kết nghĩa có sẵn' })
-      .getByRole('button', { name: 'Lưu bản nháp' })
+      .getByRole('button', { name: '+ Thêm từ / nghĩa vào chủ đề' })
       .click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Thêm vào chủ đề' })
+      .first()
+      .click();
+    await expect(page.getByRole('dialog')).not.toBeVisible();
     await expect
       .poll(() =>
         state.calls.some(

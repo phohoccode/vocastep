@@ -285,9 +285,7 @@ function EnrichmentDialogContent({
   // Selected provider capability
   const selectedProviderCap = useMemo(() => {
     if (!providerFilter) return null;
-    return (
-      capabilities?.providers.find((p) => p.id === providerFilter) ?? null
-    );
+    return capabilities?.providers.find((p) => p.id === providerFilter) ?? null;
   }, [capabilities, providerFilter]);
 
   // Synchronize candidate selection into editedValues
@@ -398,8 +396,7 @@ function EnrichmentDialogContent({
             : null;
         const errCode =
           typeof errObj?.code === 'string' ? errObj.code : undefined;
-        const status =
-          err instanceof ApiClientError ? err.status : undefined;
+        const status = err instanceof ApiClientError ? err.status : undefined;
         const rawMsg =
           err instanceof Error
             ? err.message
@@ -407,8 +404,7 @@ function EnrichmentDialogContent({
               ? errObj.message
               : undefined;
 
-        const effectiveCode =
-          errCode || (status ? String(status) : undefined);
+        const effectiveCode = errCode || (status ? String(status) : undefined);
         const guidance = getProviderErrorGuidance(
           effectiveCode,
           providerFilter || 'SYNTHETIC',
@@ -699,18 +695,22 @@ function EnrichmentDialogContent({
   return (
     <>
       <DialogContent
-        className="sm:max-w-5xl md:max-w-5xl lg:max-w-6xl w-full max-h-[92vh] flex flex-col p-0 overflow-hidden rounded-3xl border border-border/80 bg-background shadow-2xl transition-all duration-200"
-        style={{ maxWidth: 'min(95vw, 1180px)', width: '100%' }}
+        className="sm:max-w-5xl md:max-w-5xl lg:max-w-6xl w-full h-[90vh] max-h-[92dvh] flex flex-col p-0 gap-0 overflow-hidden rounded-3xl border border-border/80 bg-background shadow-2xl transition-all duration-200"
+        style={{
+          maxWidth: 'min(95vw, 1180px)',
+          height: 'min(90vh, 880px)',
+          width: '100%',
+        }}
       >
         {/* Header Section */}
-        <div className="border-b border-border/60 bg-gradient-to-b from-surface via-surface/95 to-surface/90 p-5 md:p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="shrink-0 border-b border-border/60 bg-gradient-to-b from-surface via-surface/95 to-surface/90 p-4 sm:p-5 md:p-6 space-y-3 sm:space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-3 pr-8 sm:pr-9">
             <div className="flex items-center gap-3">
-              <span className="flex size-11 items-center justify-center rounded-2xl bg-gradient-to-br from-primary/20 via-primary/10 to-primary/5 text-primary border border-primary/20 shadow-xs shrink-0">
-                <Sparkles className="size-6" aria-hidden />
+              <span className="flex size-10 sm:size-11 items-center justify-center rounded-2xl bg-gradient-to-br from-primary/20 via-primary/10 to-primary/5 text-primary border border-primary/20 shadow-xs shrink-0">
+                <Sparkles className="size-5 sm:size-6" aria-hidden />
               </span>
               <div>
-                <DialogTitle className="text-xl font-bold tracking-tight text-foreground flex items-center gap-2">
+                <DialogTitle className="text-lg sm:text-xl font-bold tracking-tight text-foreground flex items-center gap-2">
                   <span>Làm giàu từ điển & Đề xuất CEFR</span>
                 </DialogTitle>
                 <DialogDescription className="text-xs text-text-muted mt-0.5 leading-relaxed">
@@ -756,8 +756,11 @@ function EnrichmentDialogContent({
                 <span>Nguồn từ điển</span>
                 {capabilities && (
                   <span className="rounded-full bg-primary/20 text-primary text-[10px] px-1.5 py-0.2 font-mono font-bold">
-                    {capabilities.providers.filter((p) => p.lookupAllowed).length}/
-                    {capabilities.providers.length}
+                    {
+                      capabilities.providers.filter((p) => p.lookupAllowed)
+                        .length
+                    }
+                    /{capabilities.providers.length}
                   </span>
                 )}
               </Button>
@@ -849,7 +852,9 @@ function EnrichmentDialogContent({
                   </span>
                 ) : (
                   <span className="text-amber-600 dark:text-amber-400 font-medium">
-                    {isTopicsLoading ? 'Đang tải chủ đề…' : 'Chưa chọn chủ đề liên kết'}
+                    {isTopicsLoading
+                      ? 'Đang tải chủ đề…'
+                      : 'Chưa chọn chủ đề liên kết'}
                   </span>
                 )}
                 {selectedTopic?.cefrLevel && (
@@ -871,7 +876,9 @@ function EnrichmentDialogContent({
                   value={selectedTopicId ?? ''}
                   onChange={(e) => handleTopicChange(e.target.value)}
                   className={`h-7 text-xs font-medium rounded-lg border-border/80 bg-surface/90 py-0 pl-2 pr-6 shadow-2xs ${
-                    !selectedTopicId ? 'border-amber-400 bg-amber-500/10 text-amber-800 dark:text-amber-200' : ''
+                    !selectedTopicId
+                      ? 'border-amber-400 bg-amber-500/10 text-amber-800 dark:text-amber-200'
+                      : ''
                   }`}
                 >
                   <option value="">
@@ -888,21 +895,6 @@ function EnrichmentDialogContent({
               </div>
             </div>
           </div>
-
-          {/* Missing Topic Context Blocker Alert */}
-          {!selectedTopicId && !isTopicsLoading && (
-            <div className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300">
-              <AlertTriangle className="size-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" aria-hidden />
-              <div className="space-y-0.5">
-                <p className="font-semibold">
-                  Chưa chọn Chủ đề mục tiêu (Target Topic)
-                </p>
-                <p className="leading-relaxed">
-                  API làm giàu từ điển & đề xuất CEFR yêu cầu ngữ cảnh Chủ đề thực tế để liên kết mục từ và đối chiếu chương trình học. Vui lòng chọn Chủ đề liên kết của từ này từ danh sách trên trước khi tra cứu.
-                </p>
-              </div>
-            </div>
-          )}
 
           {/* Publication Warning */}
           {isPublished && (
@@ -975,9 +967,7 @@ function EnrichmentDialogContent({
                       ? '[Live - Lưu OK]'
                       : '[Live - Chặn lưu DB]';
                   } else {
-                    badge = p.configured
-                      ? '[Live - Bị chặn]'
-                      : '[Cần API Key]';
+                    badge = p.configured ? '[Live - Bị chặn]' : '[Cần API Key]';
                   }
                   return (
                     <option key={p.id} value={p.id}>
@@ -1011,7 +1001,9 @@ function EnrichmentDialogContent({
                 !selectedTopicId ||
                 !selectedSenseId ||
                 !query.trim() ||
-                (selectedProviderCap ? !selectedProviderCap.lookupAllowed : false)
+                (selectedProviderCap
+                  ? !selectedProviderCap.lookupAllowed
+                  : false)
               }
               className="h-10 px-5 gap-2 rounded-xl font-semibold bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm transition-all active:scale-[0.98] shrink-0 cursor-pointer disabled:opacity-50"
               title={
@@ -1076,30 +1068,30 @@ function EnrichmentDialogContent({
                 <p>
                   <strong>Tra cứu trực tiếp khả dụng:</strong> Dữ liệu từ{' '}
                   {selectedProviderCap.name} chỉ phục vụ đối chiếu và tham khảo.
-                  Quyền lưu trực tiếp vào cơ sở dữ liệu VocaStep bị khóa do chính
-                  sách bản quyền (Wiktionary / Third-party license).
+                  Quyền lưu trực tiếp vào cơ sở dữ liệu VocaStep bị khóa do
+                  chính sách bản quyền (Wiktionary / Third-party license).
                 </p>
               </div>
             )}
         </div>
 
         {/* Modal Body: Scrollable */}
-        <div className="flex-1 overflow-y-auto p-5 md:p-6 min-h-[350px]">
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4">
           {lifecycle === 'IDLE' && (
-            <div className="rounded-3xl border border-border/70 bg-gradient-to-b from-primary/5 via-surface/40 to-surface/90 p-8 md:p-12 text-center space-y-6">
-              <div className="mx-auto flex size-16 items-center justify-center rounded-3xl bg-primary/10 border border-primary/20 text-primary shadow-xs ring-8 ring-primary/5">
-                <BookOpen className="size-8" aria-hidden />
+            <div className="rounded-3xl border border-border/70 bg-gradient-to-b from-primary/5 via-surface/40 to-surface/90 p-5 sm:p-6 md:p-8 text-center space-y-4 sm:space-y-5">
+              <div className="mx-auto flex size-12 sm:size-14 items-center justify-center rounded-2xl sm:rounded-3xl bg-primary/10 border border-primary/20 text-primary shadow-xs ring-4 sm:ring-8 ring-primary/5">
+                <BookOpen className="size-6 sm:size-7" aria-hidden />
               </div>
 
-              <div className="space-y-2 max-w-md mx-auto">
-                <h3 className="text-lg font-bold text-foreground tracking-tight">
+              <div className="space-y-1.5 max-w-md mx-auto">
+                <h3 className="text-base sm:text-lg font-bold text-foreground tracking-tight">
                   Sẵn sàng tra cứu dữ liệu bổ sung cho &ldquo;
                   {query || entry.headword}&rdquo;
                 </h3>
                 <p className="text-xs text-text-muted leading-relaxed">
                   Chọn nguồn từ điển phù hợp và nhấn &ldquo;Tra cứu bổ
-                  sung&rdquo; để nhận đề xuất định nghĩa, phiên âm, từ loại và gợi
-                  ý CEFR.
+                  sung&rdquo; để nhận đề xuất định nghĩa, phiên âm, từ loại và
+                  gợi ý CEFR.
                 </p>
               </div>
 
@@ -1134,15 +1126,15 @@ function EnrichmentDialogContent({
               </div>
 
               {/* Core Feature Highlights */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 max-w-2xl mx-auto text-left">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 max-w-2xl mx-auto text-left">
                 <div className="rounded-xl border border-border/50 bg-surface/80 p-3 space-y-1">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
                     <ShieldCheck className="size-3.5 text-emerald-600" />
                     <span>Bản quyền kiểm định</span>
                   </div>
                   <p className="text-[11px] text-text-muted leading-snug">
-                    Tự động phân biệt quyền tra cứu live và quyền lưu dữ liệu vào
-                    DB.
+                    Tự động phân biệt quyền tra cứu live và quyền lưu dữ liệu
+                    vào DB.
                   </p>
                 </div>
                 <div className="rounded-xl border border-border/50 bg-surface/80 p-3 space-y-1">
@@ -1151,7 +1143,8 @@ function EnrichmentDialogContent({
                     <span>Chính xác theo sense</span>
                   </div>
                   <p className="text-[11px] text-text-muted leading-snug">
-                    Gán định nghĩa và cấp độ CEFR riêng biệt cho từng nghĩa đích.
+                    Gán định nghĩa và cấp độ CEFR riêng biệt cho từng nghĩa
+                    đích.
                   </p>
                 </div>
                 <div className="rounded-xl border border-border/50 bg-surface/80 p-3 space-y-1">
@@ -1382,7 +1375,7 @@ function EnrichmentDialogContent({
         </div>
 
         {/* Footer Action Bar */}
-        <DialogFooter className="border-t border-border/60 bg-surface/95 backdrop-blur-md p-4 sm:px-6 flex flex-wrap items-center justify-between gap-3">
+        <DialogFooter className="shrink-0 m-0 border-t border-border/60 bg-surface/95 backdrop-blur-md px-4 py-3 sm:px-6 sm:py-3.5 flex flex-row flex-wrap items-center justify-between gap-3 rounded-b-3xl z-10">
           <div className="flex items-center gap-2 text-xs">
             {selectedCandidate && !isCandidateApproved && (
               <span className="text-destructive font-semibold flex items-center gap-1.5 rounded-lg bg-destructive/10 px-2.5 py-1 border border-destructive/20">
@@ -1398,9 +1391,31 @@ function EnrichmentDialogContent({
                 <span>Sẵn sàng áp dụng vào bản nháp</span>
               </span>
             )}
+            {!selectedCandidate && selectedTopic && (
+              <div className="flex items-center gap-2 text-xs text-text-muted">
+                <span className="flex size-5 items-center justify-center rounded-md bg-primary/10 text-primary shrink-0">
+                  <Target className="size-3" aria-hidden />
+                </span>
+                <span>
+                  Chủ đề đối chiếu:{' '}
+                  <strong className="text-foreground font-semibold">
+                    {selectedTopic.title}
+                  </strong>
+                </span>
+                <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] font-bold text-text-muted border border-border/50">
+                  {selectedTopic.cefrLevel}
+                </span>
+              </div>
+            )}
+            {!selectedCandidate && !selectedTopic && !isTopicsLoading && (
+              <div className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400 font-medium">
+                <AlertTriangle className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
+                <span>Vui lòng chọn Chủ đề mục tiêu để đối chiếu dữ liệu</span>
+              </div>
+            )}
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 ml-auto">
             {selectedCandidate && (
               <Button
                 type="button"

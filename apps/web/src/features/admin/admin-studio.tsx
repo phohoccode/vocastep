@@ -19,9 +19,12 @@ import {
   CircleAlert,
   UploadCloud,
   Sparkles,
+  BookOpen,
 } from 'lucide-react';
 import { BulkImportStudio } from './bulk-import/bulk-import-studio';
 import { EnrichmentModal } from './enrichment/enrichment-modal';
+import { TopicCoverManager } from './topic-cover-manager';
+import { TopicSensePickerModal } from './topic-sense-picker-modal';
 import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/components/auth-provider';
 import {
@@ -485,22 +488,7 @@ function TopicEditor({ id }: { id: string }) {
             key={topic ? `${id}-${topic.updatedAt}` : 'new'}
             title="Thông tin chủ đề"
             context={{ topic }}
-            fields={
-              topic
-                ? [
-                    ...topicFields,
-                    {
-                      name: 'coverMediaId',
-                      label: 'ID media ảnh bìa (trống để bỏ liên kết)',
-                      kind: 'id',
-                      nullable: true,
-                      placeholder: 'VD: media-cover-1',
-                      helperText:
-                        'Mã định danh media ảnh bìa đã được duyệt (APPROVED).',
-                    },
-                  ]
-                : topicFields
-            }
+            fields={topicFields}
             initial={topic ? { ...topic } : {}}
             disabled={busy || (!!topic && topic.status !== 'DRAFT')}
             onSave={async (input) => {
@@ -517,6 +505,22 @@ function TopicEditor({ id }: { id: string }) {
                 );
             }}
           />
+
+          {topic && (
+            <TopicCoverManager
+              key={`cover-${topic.id}-${topic.updatedAt}-${topic.coverMediaId}`}
+              topic={topic}
+              disabled={busy || topic.status !== 'DRAFT'}
+              busy={busy}
+              onCoverChange={async (coverMediaId) => {
+                await action(() =>
+                  call((token) =>
+                    adminApi.patchTopic(token, topic.id, { coverMediaId }),
+                  ),
+                );
+              }}
+            />
+          )}
 
           {topic && (
             <TopicVocabulary
@@ -542,75 +546,76 @@ function TopicVocabulary({
   action: (operation: () => Promise<unknown>) => Promise<void>;
 }) {
   const call = useAdmin();
+  const [pickerOpen, setPickerOpen] = useState(false);
   const disabled = busy || topic.status !== 'DRAFT';
-  const nextOrder =
-    (topic.vocabulary?.reduce(
-      (max, item) => Math.max(max, item.displayOrder),
-      0,
-    ) ?? 0) + 1;
 
   return (
     <section className="space-y-6 border-t border-border/60 pt-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-foreground">
-            Nghĩa trong chủ đề
+          <h2 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
+            <span>Nghĩa trong chủ đề</span>
+            <Badge variant="outline" className="text-xs font-semibold">
+              {topic.vocabulary?.length ?? 0} nghĩa
+            </Badge>
           </h2>
           <p className="text-xs text-text-muted mt-1 leading-relaxed max-w-xl">
-            Mỗi liên kết trỏ tới một nghĩa cụ thể, không phải toàn bộ từ. Thứ tự
-            phải duy nhất (0–100000); đổi chỗ bằng một vị trí tạm chưa dùng rồi
-            lưu từng bước. Máy chủ kiểm tra CEFR và xung đột.
+            Mỗi liên kết trỏ tới một nghĩa cụ thể. Chọn trực tiếp từ vựng có sẵn
+            bằng bộ tìm kiếm tích hợp, không cần sao chép ID.
           </p>
         </div>
-        <Link
-          href="/admin/content/entries"
-          className={`${secondaryButton} text-xs`}
+
+        <Button
+          type="button"
+          disabled={disabled}
+          onClick={() => setPickerOpen(true)}
+          className={`${primaryButton} gap-2 text-xs font-semibold shadow-xs`}
         >
-          Tìm / tạo từ và lấy ID nghĩa
-        </Link>
+          <FolderPlus className="size-4" aria-hidden />
+          <span>+ Thêm từ / nghĩa vào chủ đề</span>
+        </Button>
       </div>
 
-      <EditorForm
-        title="Liên kết nghĩa có sẵn"
-        context={{ topic }}
-        fields={[
-          {
-            name: 'vocabularySenseId',
-            label: 'ID nghĩa cần liên kết',
-            required: true,
-            kind: 'id',
-            placeholder: 'VD: sense-1',
-            helperText:
-              'Nhập ID của nghĩa (lấy từ danh mục Từ & nghĩa bên dưới hoặc qua tìm kiếm).',
-          },
-          {
-            name: 'displayOrder',
-            label: 'Thứ tự mới',
-            required: true,
-            kind: 'order',
-            placeholder: String(nextOrder),
-            helperText: `Đã tự động điền thứ tự tiếp theo (${nextOrder}). Số nguyên duy nhất từ 0–100000.`,
-          },
-          {
-            name: 'note',
-            label: 'Ghi chú liên kết',
-            max: 255,
-            placeholder: 'Ghi chú nội bộ cho liên kết này (tùy chọn)...',
-            helperText: 'Ghi chú tùy chọn cho liên kết nghĩa trong chủ đề này.',
-          },
-        ]}
-        initial={{ displayOrder: nextOrder }}
-        disabled={disabled}
-        onSave={(input) =>
-          action(() => call((token) => adminApi.attach(token, topic.id, input)))
-        }
+      <TopicSensePickerModal
+        open={pickerOpen}
+        onOpenChange={setPickerOpen}
+        topic={topic}
+        onAttachSense={async (vocabularySenseId, displayOrder, note) => {
+          await action(() =>
+            call((token) =>
+              adminApi.attach(token, topic.id, {
+                vocabularySenseId,
+                displayOrder,
+                note,
+              }),
+            ),
+          );
+        }}
       />
 
       {topic.vocabulary?.length === 0 && (
-        <p className="rounded-xl border border-border/60 bg-muted/30 p-4 text-sm text-text-muted">
-          Chưa có nghĩa được liên kết. Máy chủ sẽ từ chối xuất bản khi chưa đủ
-          điều kiện.
-        </p>
+        <div className="space-y-3 rounded-2xl border border-dashed border-border/80 bg-muted/20 p-8 text-center">
+          <BookOpen className="mx-auto size-8 text-text-muted" aria-hidden />
+          <div className="space-y-1">
+            <h3 className="text-base font-bold text-foreground">
+              Chưa có nghĩa được liên kết
+            </h3>
+            <p className="text-xs text-text-muted max-w-md mx-auto">
+              Chủ đề cần ít nhất 5 nghĩa từ vựng cùng cấp độ CEFR (
+              {topic.cefrLevel}) và có đầy đủ ảnh/audio đã duyệt trước khi có
+              thể xuất bản.
+            </p>
+          </div>
+          <Button
+            type="button"
+            disabled={disabled}
+            onClick={() => setPickerOpen(true)}
+            className={`${primaryButton} text-xs gap-1.5 mx-auto`}
+          >
+            <FolderPlus className="size-4" aria-hidden />
+            <span>Thêm từ / nghĩa đầu tiên</span>
+          </Button>
+        </div>
       )}
 
       {topic.vocabulary?.map((link) => (
@@ -654,8 +659,9 @@ function TopicVocabulary({
                   label: 'Thứ tự',
                   kind: 'order',
                   required: true,
+                  colSpan: 'half',
                 },
-                { name: 'note', label: 'Ghi chú', max: 255 },
+                { name: 'note', label: 'Ghi chú', max: 255, colSpan: 'half' },
               ]}
               initial={{ ...link }}
               disabled={disabled}
@@ -969,6 +975,7 @@ function EntryForms({
               name: 'pronunciationAudioId',
               label: 'ID audio phát âm (trống để bỏ liên kết)',
               kind: 'id',
+              colSpan: 'third',
               nullable: true,
               placeholder: 'VD: media-audio-1',
               helperText:
@@ -1096,6 +1103,7 @@ function SenseForm({
               placeholder: 'VD: media-image-1',
               helperText:
                 'ID của tệp hình ảnh minh họa đã được duyệt (APPROVED). Để trống để bỏ liên kết.',
+              colSpan: 'half',
             },
           ]}
           initial={{ ...sense }}

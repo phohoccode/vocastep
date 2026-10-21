@@ -10,10 +10,16 @@ import {
   type AdminTopic,
   type AdminEntrySummary,
   type AdminMedia,
+  type AdminSense,
   type AdminPage,
 } from './admin-types';
 
 export type AdminInput = Record<string, string | number | null>;
+export interface TopicVocabularyAttachInput {
+  vocabularySenseId: string;
+  displayOrder: number;
+  note?: string | null;
+}
 const id = (value: string) => {
   if (!/^[A-Za-z0-9_-]{1,30}$/.test(value))
     throw new ApiClientError(404, 'NOT_FOUND', 'Nội dung không tồn tại.');
@@ -73,13 +79,36 @@ export const adminApi = {
     value: string,
     action: 'publish' | 'unpublish' | 'archive',
   ) => mutation(token, `topics/${id(value)}/${action}`, isAdminTopic),
-  attach: (token: string, topic: string, input: AdminInput) =>
-    mutation(
+  topicSenseOptions: (
+    token: string,
+    topicId: string,
+    query: Record<string, string | number | undefined> = {},
+  ) =>
+    list<AdminSense>(
+      token,
+      `topics/${id(topicId)}/sense-options`,
+      isAdminSense,
+      query,
+    ),
+  attach: (
+    token: string,
+    topic: string,
+    input: TopicVocabularyAttachInput | AdminInput,
+  ) => {
+    const payload: AdminInput = {
+      vocabularySenseId: id(String(input.vocabularySenseId)),
+      displayOrder: Number(input.displayOrder),
+    };
+    if (typeof input.note === 'string' && input.note.trim().length > 0) {
+      payload.note = input.note.trim();
+    }
+    return mutation(
       token,
       `topics/${id(topic)}/vocabulary`,
       isAdminAssociation,
-      input,
-    ),
+      payload,
+    );
+  },
   association: (
     token: string,
     topic: string,

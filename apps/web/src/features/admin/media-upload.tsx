@@ -18,8 +18,23 @@ import {
   type UploadTicket,
 } from '@/lib/media-upload';
 import type { AdminInput } from '@/lib/admin-api';
+import type { AdminMedia } from '@/lib/admin-types';
 
-export function MediaUpload({ onUploaded }: { onUploaded: () => void }) {
+export function MediaUpload({
+  onUploaded,
+  onSuccess,
+  restrictType,
+  title,
+  description,
+  autoOpen = false,
+}: {
+  onUploaded?: () => void;
+  onSuccess?: (media: AdminMedia) => void;
+  restrictType?: 'IMAGE' | 'AUDIO';
+  title?: string;
+  description?: string;
+  autoOpen?: boolean;
+}) {
   const { session } = useAuth();
   const prefix = useId();
   const [limits, setLimits] = useState<UploadLimits>();
@@ -42,6 +57,14 @@ export function MediaUpload({ onUploaded }: { onUploaded: () => void }) {
 
   useEffect(() => () => abort.current?.abort(), []);
 
+  useEffect(() => {
+    if (autoOpen && !limits) {
+      void operation(async () => {
+        setLimits((await session.authenticated(uploadApi.limits)).data);
+      });
+    }
+  }, [autoOpen, limits, session]);
+
   async function operation(run: () => Promise<void>) {
     if (lock.current) return;
     lock.current = true;
@@ -63,18 +86,36 @@ export function MediaUpload({ onUploaded }: { onUploaded: () => void }) {
     setStatus('');
     setProgress(0);
     if (value && limits) {
-      const image = limits.imageTypes.includes(value.type),
-        audio = limits.audioTypes.includes(value.type);
-      if (
-        (!image && !audio) ||
-        !value.size ||
-        value.size > (image ? limits.imageBytes : limits.audioBytes)
-      ) {
-        setFile(undefined);
-        setError(
-          new Error('Tệp rỗng, không đúng loại hoặc vượt dung lượng cho phép.'),
-        );
-        return;
+      if (restrictType === 'IMAGE') {
+        if (!limits.imageTypes.includes(value.type) || !value.size || value.size > limits.imageBytes) {
+          setFile(undefined);
+          setError(
+            new Error('Tệp rỗng, không đúng định dạng ảnh hoặc vượt dung lượng cho phép.'),
+          );
+          return;
+        }
+      } else if (restrictType === 'AUDIO') {
+        if (!limits.audioTypes.includes(value.type) || !value.size || value.size > limits.audioBytes) {
+          setFile(undefined);
+          setError(
+            new Error('Tệp rỗng, không đúng định dạng âm thanh hoặc vượt dung lượng cho phép.'),
+          );
+          return;
+        }
+      } else {
+        const image = limits.imageTypes.includes(value.type),
+          audio = limits.audioTypes.includes(value.type);
+        if (
+          (!image && !audio) ||
+          !value.size ||
+          value.size > (image ? limits.imageBytes : limits.audioBytes)
+        ) {
+          setFile(undefined);
+          setError(
+            new Error('Tệp rỗng, không đúng loại hoặc vượt dung lượng cho phép.'),
+          );
+          return;
+        }
       }
     }
     setFile(value);
@@ -143,7 +184,8 @@ export function MediaUpload({ onUploaded }: { onUploaded: () => void }) {
       setTicket(undefined);
       setFile(undefined);
       if (fileInput.current) fileInput.current.value = '';
-      onUploaded();
+      onUploaded?.();
+      onSuccess?.(finalized.data);
     });
   }
 
@@ -156,11 +198,11 @@ export function MediaUpload({ onUploaded }: { onUploaded: () => void }) {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 pb-4">
           <div>
             <h2 className="text-xl font-bold tracking-tight text-foreground">
-              Tải tệp ảnh / âm thanh
+              {title ?? 'Tải tệp ảnh / âm thanh'}
             </h2>
             <p className="text-sm text-text-muted mt-1 leading-relaxed">
-              Upload chỉ tạo bản nháp. Quản trị viên vẫn phải kiểm tra nội dung
-              và quyền sử dụng trước khi duyệt.
+              {description ??
+                'Upload chỉ tạo bản nháp. Quản trị viên vẫn phải kiểm tra nội dung và quyền sử dụng trước khi duyệt.'}
             </p>
           </div>
         </div>
@@ -186,10 +228,12 @@ export function MediaUpload({ onUploaded }: { onUploaded: () => void }) {
                 className="text-xs text-text-muted leading-relaxed"
               >
                 <strong className="text-foreground">Định dạng hỗ trợ:</strong>{' '}
-                {limits.imageTypes.join(', ')} (tối đa{' '}
-                {(limits.imageBytes / 1048576).toFixed(1)} MiB) ·{' '}
-                {limits.audioTypes.join(', ')} (tối đa{' '}
-                {(limits.audioBytes / 1048576).toFixed(1)} MiB).
+                {restrictType === 'IMAGE'
+                  ? `${limits.imageTypes.join(', ')} (tối đa ${(limits.imageBytes / 1048576).toFixed(1)} MiB)`
+                  : restrictType === 'AUDIO'
+                    ? `${limits.audioTypes.join(', ')} (tối đa ${(limits.audioBytes / 1048576).toFixed(1)} MiB)`
+                    : `${limits.imageTypes.join(', ')} (tối đa ${(limits.imageBytes / 1048576).toFixed(1)} MiB) · ${limits.audioTypes.join(', ')} (tối đa ${(limits.audioBytes / 1048576).toFixed(1)} MiB)`}
+                .
               </p>
             </div>
 
@@ -210,16 +254,24 @@ export function MediaUpload({ onUploaded }: { onUploaded: () => void }) {
                     htmlFor={`${prefix}-file`}
                     className="text-sm font-semibold text-foreground"
                   >
-                    Tệp ảnh hoặc âm thanh
+                    {restrictType === 'IMAGE'
+                      ? 'Tệp ảnh bìa / minh họa'
+                      : restrictType === 'AUDIO'
+                        ? 'Tệp âm thanh'
+                        : 'Tệp ảnh hoặc âm thanh'}
                   </Label>
                   <Input
                     ref={fileInput}
                     id={`${prefix}-file`}
                     type="file"
                     className={`${inputClass} file:mr-4 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-primary/10 file:text-primary hover:file:bg-primary/20`}
-                    accept={[...limits.imageTypes, ...limits.audioTypes].join(
-                      ',',
-                    )}
+                    accept={
+                      restrictType === 'IMAGE'
+                        ? limits.imageTypes.join(',')
+                        : restrictType === 'AUDIO'
+                          ? limits.audioTypes.join(',')
+                          : [...limits.imageTypes, ...limits.audioTypes].join(',')
+                    }
                     required={!file}
                     aria-describedby={`${prefix}-limits ${prefix}-feedback`}
                     aria-invalid={!!error}
@@ -261,27 +313,34 @@ export function MediaUpload({ onUploaded }: { onUploaded: () => void }) {
                         name: 'altText',
                         label: 'Mô tả ảnh',
                         max: 255,
-                        required: file?.type.startsWith('image/'),
+                        required:
+                          restrictType === 'IMAGE' ||
+                          file?.type.startsWith('image/'),
                         placeholder: 'VD: Quả táo đỏ tươi trên nền trắng...',
                         helperText:
                           'Mô tả chi tiết nội dung bức ảnh cho người khiếm thị.',
                       },
-                      {
-                        name: 'locale',
-                        label: 'Ngôn ngữ audio',
-                        max: 20,
-                        required: file?.type.startsWith('audio/'),
-                        placeholder: 'VD: en-US, en-GB...',
-                        helperText: 'Mã ngôn ngữ và vùng phát âm.',
-                      },
-                      {
-                        name: 'accent',
-                        label: 'Giọng đọc audio',
-                        max: 60,
-                        required: file?.type.startsWith('audio/'),
-                        placeholder: 'VD: American, British...',
-                        helperText: 'Mô tả đặc trưng ngữ điệu / giọng đọc.',
-                      },
+                      ...(restrictType === 'IMAGE'
+                        ? []
+                        : [
+                            {
+                              name: 'locale',
+                              label: 'Ngôn ngữ audio',
+                              max: 20,
+                              required: file?.type.startsWith('audio/'),
+                              placeholder: 'VD: en-US, en-GB...',
+                              helperText: 'Mã ngôn ngữ và vùng phát âm.',
+                            },
+                            {
+                              name: 'accent',
+                              label: 'Giọng đọc audio',
+                              max: 60,
+                              required: file?.type.startsWith('audio/'),
+                              placeholder: 'VD: American, British...',
+                              helperText:
+                                'Mô tả đặc trưng ngữ điệu / giọng đọc.',
+                            },
+                          ]),
                     ] as const
                   ).map((field) => (
                     <div key={field.name} className="min-w-0 space-y-1.5">

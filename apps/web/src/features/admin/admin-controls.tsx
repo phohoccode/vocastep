@@ -50,6 +50,7 @@ export interface Field {
   nullable?: boolean;
   helperText?: string;
   placeholder?: string;
+  colSpan?: 'full' | 'half' | 'third' | 'quarter';
 }
 
 export const topicFields: Field[] = [
@@ -60,6 +61,7 @@ export const topicFields: Field[] = [
     max: 160,
     placeholder: 'VD: Gia đình & Mái ấm, Everyday Objects...',
     helperText: 'Tên chủ đề ngắn gọn, rõ ràng, thân thiện với học viên.',
+    colSpan: 'half',
   },
   {
     name: 'slug',
@@ -69,6 +71,24 @@ export const topicFields: Field[] = [
     placeholder: 'VD: gia-dinh-mai-am, everyday-objects',
     helperText:
       'Định danh URL (chữ thường không dấu, số, gạch nối). Tự động tạo từ tên.',
+    colSpan: 'half',
+  },
+  {
+    name: 'cefrLevel',
+    label: 'CEFR mục tiêu',
+    kind: 'level',
+    required: true,
+    helperText:
+      'Cấp độ CEFR của chủ đề. Mọi nghĩa liên kết phải cùng cấp độ này.',
+    colSpan: 'half',
+  },
+  {
+    name: 'displayOrder',
+    label: 'Thứ tự hiển thị',
+    kind: 'order',
+    placeholder: 'VD: 1, 2, 3...',
+    helperText: 'Số nguyên (0–100000) xác định vị trí sắp xếp trong danh mục.',
+    colSpan: 'half',
   },
   {
     name: 'description',
@@ -79,21 +99,7 @@ export const topicFields: Field[] = [
     placeholder: 'Mô tả nội dung và mục tiêu từ vựng của chủ đề...',
     helperText:
       'Mô tả hiển thị cho học viên trước khi bắt đầu bài học (tối đa 500 ký tự).',
-  },
-  {
-    name: 'cefrLevel',
-    label: 'CEFR mục tiêu',
-    kind: 'level',
-    required: true,
-    helperText:
-      'Cấp độ CEFR của chủ đề. Mọi nghĩa liên kết phải cùng cấp độ này.',
-  },
-  {
-    name: 'displayOrder',
-    label: 'Thứ tự hiển thị',
-    kind: 'order',
-    placeholder: 'VD: 1, 2, 3...',
-    helperText: 'Số nguyên (0–100000) xác định vị trí sắp xếp trong danh mục.',
+    colSpan: 'full',
   },
 ];
 
@@ -105,6 +111,7 @@ export const entryFields: Field[] = [
     max: 255,
     placeholder: 'VD: apple, get along with, library...',
     helperText: 'Từ hoặc cụm từ tiếng Anh nguyên thể.',
+    colSpan: 'third',
   },
   {
     name: 'ipa',
@@ -112,6 +119,7 @@ export const entryFields: Field[] = [
     max: 120,
     placeholder: 'VD: /ˈæp.əl/',
     helperText: 'Ký âm phiên âm quốc tế chuẩn (tùy chọn).',
+    colSpan: 'third',
   },
 ];
 
@@ -123,6 +131,7 @@ export const senseFields: Field[] = [
     max: 255,
     placeholder: 'VD: quả táo, thư viện...',
     helperText: 'Giải nghĩa tiếng Việt ngắn gọn, đúng ngữ cảnh.',
+    colSpan: 'third',
   },
   {
     name: 'cefrLevel',
@@ -130,6 +139,15 @@ export const senseFields: Field[] = [
     kind: 'level',
     required: true,
     helperText: 'Cấp độ khó của nghĩa từ vựng này theo thang đo CEFR.',
+    colSpan: 'third',
+  },
+  {
+    name: 'partOfSpeech',
+    label: 'Từ loại',
+    max: 60,
+    placeholder: 'noun, verb, adjective...',
+    helperText: 'Từ loại tương ứng với nghĩa này.',
+    colSpan: 'third',
   },
   {
     name: 'definitionEn',
@@ -139,13 +157,7 @@ export const senseFields: Field[] = [
     placeholder:
       'A round fruit with firm, white flesh and a green, red, or yellow skin...',
     helperText: 'Định nghĩa ngắn gọn bằng tiếng Anh (tùy chọn).',
-  },
-  {
-    name: 'partOfSpeech',
-    label: 'Từ loại',
-    max: 60,
-    placeholder: 'noun, verb, adjective...',
-    helperText: 'Từ loại tương ứng với nghĩa này.',
+    colSpan: 'full',
   },
   {
     name: 'exampleSentence',
@@ -154,6 +166,7 @@ export const senseFields: Field[] = [
     kind: 'textarea',
     placeholder: 'She ate a ripe red apple for breakfast.',
     helperText: 'Câu ví dụ tiếng Anh minh họa ngữ cảnh sử dụng.',
+    colSpan: 'full',
   },
   {
     name: 'exampleTranslationVi',
@@ -162,6 +175,7 @@ export const senseFields: Field[] = [
     kind: 'textarea',
     placeholder: 'Cô ấy ăn một quả táo đỏ chín vào bữa sáng.',
     helperText: 'Bản dịch tiếng Việt của câu ví dụ.',
+    colSpan: 'full',
   },
 ];
 
@@ -174,6 +188,7 @@ export const mediaFields: Field[] = [
     placeholder: 'https://...',
     helperText:
       'Đường dẫn HTTPS an toàn tới tệp media (không chứa query hay token).',
+    colSpan: 'full',
   },
   {
     name: 'storageKey',
@@ -181,6 +196,7 @@ export const mediaFields: Field[] = [
     max: 512,
     placeholder: 'vocastep-media/...',
     helperText: 'Khóa định danh nội bộ trong bucket S3 riêng tư.',
+    colSpan: 'half',
   },
   {
     name: 'mimeType',
@@ -188,6 +204,7 @@ export const mediaFields: Field[] = [
     max: 120,
     placeholder: 'image/jpeg, audio/mpeg...',
     helperText: 'Kiểu MIME của tệp (ví dụ: image/png hoặc audio/mpeg).',
+    colSpan: 'half',
   },
   {
     name: 'altText',
@@ -196,6 +213,7 @@ export const mediaFields: Field[] = [
     placeholder: 'Mô tả nội dung hình ảnh...',
     helperText:
       'Bắt buộc với ảnh: mô tả nội dung trực quan cho trợ năng học tập.',
+    colSpan: 'full',
   },
   {
     name: 'locale',
@@ -203,6 +221,7 @@ export const mediaFields: Field[] = [
     max: 20,
     placeholder: 'en-US, en-GB...',
     helperText: 'Mã ngôn ngữ và vùng phát âm (ví dụ: en-US, en-GB).',
+    colSpan: 'half',
   },
   {
     name: 'accent',
@@ -210,6 +229,7 @@ export const mediaFields: Field[] = [
     max: 60,
     placeholder: 'American, British...',
     helperText: 'Mô tả đặc trưng ngữ điệu / giọng đọc.',
+    colSpan: 'half',
   },
   {
     name: 'source',
@@ -217,6 +237,15 @@ export const mediaFields: Field[] = [
     max: 255,
     placeholder: 'Unsplash, Tự sản xuất...',
     helperText: 'Nguồn cung cấp hình ảnh hoặc âm thanh.',
+    colSpan: 'half',
+  },
+  {
+    name: 'license',
+    label: 'Giấy phép / quyền sử dụng',
+    max: 120,
+    placeholder: 'CC0, CC-BY 4.0, Editorial License...',
+    helperText: 'Căn cứ pháp lý cho phép sử dụng trong nền tảng học tập.',
+    colSpan: 'half',
   },
   {
     name: 'attribution',
@@ -225,13 +254,7 @@ export const mediaFields: Field[] = [
     kind: 'textarea',
     placeholder: 'Photo by John Doe on Unsplash...',
     helperText: 'Ghi nhận quyền tác giả theo điều khoản giấy phép.',
-  },
-  {
-    name: 'license',
-    label: 'Giấy phép / quyền sử dụng',
-    max: 120,
-    placeholder: 'CC0, CC-BY 4.0, Editorial License...',
-    helperText: 'Căn cứ pháp lý cho phép sử dụng trong nền tảng học tập.',
+    colSpan: 'full',
   },
 ];
 
@@ -239,19 +262,32 @@ export function safeMediaUrl(value: string | null | undefined): string | null {
   return browserMediaUrl(value);
 }
 
-export function StatusBadge({ status }: { status: string }) {
+export function StatusBadge({
+  status,
+  compact = false,
+}: {
+  status: string;
+  compact?: boolean;
+}) {
   const Icon =
     status === 'DRAFT'
       ? FileText
       : status === 'ARCHIVED'
         ? Archive
         : CheckCircle2;
-  const label: Record<string, string> = {
-    DRAFT: 'DRAFT · Bản nháp / chờ duyệt',
-    PUBLISHED: 'PUBLISHED · Đã xuất bản',
-    APPROVED: 'APPROVED · Đã duyệt',
-    ARCHIVED: 'ARCHIVED · Lưu trữ / từ chối',
-  };
+  const label: Record<string, string> = compact
+    ? {
+        DRAFT: 'Bản nháp',
+        PUBLISHED: 'Đã xuất bản',
+        APPROVED: 'Đã duyệt',
+        ARCHIVED: 'Lưu trữ',
+      }
+    : {
+        DRAFT: 'DRAFT · Bản nháp / chờ duyệt',
+        PUBLISHED: 'PUBLISHED · Đã xuất bản',
+        APPROVED: 'APPROVED · Đã duyệt',
+        ARCHIVED: 'ARCHIVED · Lưu trữ / từ chối',
+      };
 
   const statusStyles: Record<string, string> = {
     DRAFT: 'bg-amber-500/10 text-amber-700 border-amber-300/60',
@@ -263,11 +299,16 @@ export function StatusBadge({ status }: { status: string }) {
   return (
     <Badge
       variant="secondary"
-      className={`inline-flex items-center gap-1.5 h-auto whitespace-normal rounded-lg border px-3 py-1.5 text-xs font-bold ${
-        statusStyles[status] ?? 'bg-muted text-text-muted border-border'
-      }`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border ${
+        compact
+          ? 'h-6 px-2 text-[11px] font-semibold'
+          : 'h-auto whitespace-normal px-3 py-1.5 text-xs font-bold'
+      } ${statusStyles[status] ?? 'bg-muted text-text-muted border-border'}`}
     >
-      <Icon aria-hidden className="size-3.5 shrink-0" />
+      <Icon
+        aria-hidden
+        className={compact ? 'size-3 shrink-0' : 'size-3.5 shrink-0'}
+      />
       <span>{label[status] ?? status}</span>
     </Badge>
   );
@@ -482,6 +523,24 @@ export function ConfirmAction({
   );
 }
 
+export function getFieldColSpanClass(field: Field, totalFields: number): string {
+  if (field.colSpan === 'full') return 'sm:col-span-12';
+  if (field.colSpan === 'half') return 'sm:col-span-6';
+  if (field.colSpan === 'third') return 'sm:col-span-4';
+  if (field.colSpan === 'quarter') return 'sm:col-span-3';
+
+  if (field.kind === 'textarea' || field.kind === 'url') {
+    return 'sm:col-span-12';
+  }
+
+  if (totalFields === 1) {
+    return 'sm:col-span-12';
+  }
+
+  // Balanced 2-column layout (50% each on sm+ screens)
+  return 'sm:col-span-6';
+}
+
 export function EditorForm({
   title,
   fields,
@@ -679,7 +738,7 @@ export function EditorForm({
             )}
           </div>
 
-          <div className="grid min-w-0 gap-5 sm:grid-cols-3">
+          <div className="grid min-w-0 grid-cols-1 gap-5 sm:grid-cols-12">
             {fields.map((field) => {
               const errorDetails =
                 error instanceof ApiClientError
@@ -728,8 +787,11 @@ export function EditorForm({
               };
 
               return (
-                <div key={field.name} className="min-w-0 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
+                <div
+                  key={field.name}
+                  className={`flex flex-col justify-start min-w-0 space-y-1.5 ${getFieldColSpanClass(field, fields.length)}`}
+                >
+                  <div className="flex items-center justify-between gap-2 min-h-6">
                     <Label
                       className="block text-sm font-semibold text-foreground"
                       htmlFor={props.id}
