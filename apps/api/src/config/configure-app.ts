@@ -8,12 +8,13 @@ import { importBodyParser } from '../content-import/import-body-parser';
 export function configureApp(app: INestApplication, config: Environment): void {
   app.setGlobalPrefix('api/v1');
   app.use(requestIdMiddleware);
-  app.use('/api/v1/admin/content-imports', importBodyParser);
   app.enableCors({
     origin: config.WEB_ORIGIN,
     credentials: true,
     exposedHeaders: ['X-Request-ID'],
   });
+  // Parser errors must retain CORS headers so browsers can read the safe envelope.
+  app.use('/api/v1/admin/content-imports', importBodyParser);
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

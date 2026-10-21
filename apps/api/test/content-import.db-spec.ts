@@ -19,6 +19,15 @@ import { editorialTopicInclude } from '../src/admin/publication.service';
 import { decode } from '../src/content-import/import.engine';
 import type { PrismaService } from '../src/prisma/prisma.service';
 import request from 'supertest';
+// Read the actual frontend decoders: this is a cross-app contract acceptance test,
+// not a second copy of the browser response schema.
+import {
+  isImportPreviewResult,
+  isImportBatchCreatedResult,
+  isImportBatchView,
+  isImportPersistedRow,
+  isImportActionResult,
+} from '../../web/src/lib/admin-import-contracts';
 
 type Fixture = Parameters<Parameters<typeof adminFixture>[0]>[0];
 const actor = (f: Fixture) => f.owned.users[0];
@@ -151,6 +160,7 @@ void describe('bulk text import on guarded local database', () => {
           .set('Authorization', 'Bearer ' + f.principals.get('ADMIN')!)
           .set('Origin', 'http://localhost:3000');
       const preview = await send('/preview').send(source).expect(200);
+      assert(isImportPreviewResult((preview.body as { data: unknown }).data));
       assert.equal(
         (preview.body as { data: { summary: { valid: number } } }).data.summary
           .valid,
@@ -161,6 +171,7 @@ void describe('bulk text import on guarded local database', () => {
         .send(source)
         .expect(201);
       const saved = (response.body as { data: Created }).data;
+      assert(isImportBatchCreatedResult(saved));
       const committed = await send(`/${saved.batchId}/commit`)
         .set('Idempotency-Key', randomUUID())
         .send(commitInput(saved))
@@ -169,12 +180,21 @@ void describe('bulk text import on guarded local database', () => {
         (committed.body as { data: Result }).data.status,
         'SUCCEEDED',
       );
+      assert(isImportActionResult((committed.body as { data: unknown }).data));
       const page = await f.call(
         'get',
         `admin/content-imports/${saved.batchId}/rows?limit=1`,
       );
       assert.equal(page.status, 200);
       assert.equal((page.body as { meta: { total: number } }).meta.total, 1);
+      assert(
+        (page.body as { data: unknown[] }).data.every(isImportPersistedRow),
+      );
+      const status = await f.call(
+        'get',
+        `admin/content-imports/${saved.batchId}`,
+      );
+      assert(isImportBatchView((status.body as { data: unknown }).data));
       await f.service.client.user.update({
         where: { id: f.owned.users[2] },
         data: { role: 'ADMIN' },
@@ -201,6 +221,78 @@ void describe('bulk text import on guarded local database', () => {
         ).status,
         404,
       );
+    });
+  });
+  void it('preserves source assertions and exposes every staged row beyond the 50-row create response without domain writes', async () => {
+    await adminFixture(async (f) => {
+      const service = importer(f);
+      const domainCounts = () =>
+        Promise.all([
+          f.service.client.topic.count(),
+          f.service.client.vocabularyEntry.count(),
+          f.service.client.vocabularySense.count(),
+          f.service.client.topicVocabulary.count(),
+        ]);
+      const before = await domainCounts();
+      const source = input(
+        f,
+        'pagination',
+        Array.from({ length: 60 }, (_, index) => ({
+          headword: `${f.namespace} word ${index}`,
+          meaningVi: `nghĩa tự soạn ${index}`,
+          cefrLevel: 'A1',
+        })),
+      );
+      source.sourceDeclaration = {
+        kind: 'SELF_AUTHORED',
+        provider: 'Stage 3 fixture author',
+        attribution: 'Nội dung tự soạn cho kiểm thử',
+      };
+      const preview = await service.preview(source);
+      assert.equal(preview.summary.total, 60);
+      assert.equal(preview.rows.length, 50);
+      assert.equal(preview.truncated, true);
+      assert.deepEqual(await domainCounts(), before);
+      const saved = await create(f, source, service);
+      assert.equal(saved.rows.length, 50);
+      assert.deepEqual(await domainCounts(), before);
+      const persisted =
+        await f.service.client.contentImportBatch.findUniqueOrThrow({
+          where: { id: saved.batchId },
+        });
+      assert.deepEqual(persisted.sourceDeclaration, source.sourceDeclaration);
+      const page1 = await service.rows(actor(f), saved.batchId, {
+        page: 1,
+        limit: 50,
+      });
+      const page2 = await service.rows(actor(f), saved.batchId, {
+        page: 2,
+        limit: 50,
+      });
+      assert.equal(page1.data.length, 50);
+      assert.equal(page2.data.length, 10);
+      assert.equal(page2.meta.total, 60);
+      assert.equal(page2.meta.totalPages, 2);
+      assert(page1.data.every(isImportPersistedRow));
+      assert(page2.data.every(isImportPersistedRow));
+      const allRows = [...page1.data, ...page2.data];
+      assert.equal(new Set(allRows.map((row) => row.id)).size, 60);
+      const result = await commit(
+        f,
+        saved,
+        service,
+        commitInput(
+          saved,
+          allRows.map((row) => decision(row.id)),
+        ),
+      );
+      assert.equal(result.counts.COMMITTED_DRAFT, 60);
+      assert.equal(result.counts.SKIPPED ?? 0, 0);
+      assert(isImportActionResult(result));
+      const after = await f.service.client.contentImportBatch.findUniqueOrThrow(
+        { where: { id: saved.batchId } },
+      );
+      assert.deepEqual(after.sourceDeclaration, source.sourceDeclaration);
     });
   });
   void it('preview and staging never create domain content; commit two senses into one DRAFT entry', async () => {
@@ -332,6 +424,7 @@ void describe('bulk text import on guarded local database', () => {
       repo.failure = 'sense';
       const first = await commit(f, saved, service);
       assert.equal(first.status, 'PARTIAL_FAILED');
+      assert(isImportActionResult(first));
       assert.equal(first.counts.COMMITTED_DRAFT, 1);
       assert.equal(first.counts.FAILED, 1);
       assert.equal(
@@ -349,6 +442,7 @@ void describe('bulk text import on guarded local database', () => {
         await service.retry(actor(f), saved.batchId, retryKey, retryBody),
       );
       assert.equal(retried.status, 'SUCCEEDED');
+      assert(isImportActionResult(retried));
       assert.equal(retried.counts.COMMITTED_DRAFT, 2);
       assert.deepEqual(
         await service.retry(actor(f), saved.batchId, retryKey, retryBody),

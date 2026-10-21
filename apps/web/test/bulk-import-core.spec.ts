@@ -89,7 +89,9 @@ test.describe('Bulk Import Core — Contracts, Validation & Templates', () => {
     // Invalid severity
     expect(isImportDiagnostic({ ...validDiag, severity: 'INFO' })).toBe(false);
     // Missing retryable
-    expect(isImportDiagnostic({ ...validDiag, retryable: undefined })).toBe(false);
+    expect(isImportDiagnostic({ ...validDiag, retryable: undefined })).toBe(
+      false,
+    );
   });
 
   test('isImportSummary validates total, valid, warnings, invalid, and duplicates counts', () => {
@@ -113,7 +115,9 @@ test.describe('Bulk Import Core — Contracts, Validation & Templates', () => {
       status: 'READY' as const,
     };
     expect(isImportPreviewRow(previewRow)).toBe(true);
-    expect(isImportPreviewRow({ ...previewRow, status: 'UNKNOWN' })).toBe(false);
+    expect(isImportPreviewRow({ ...previewRow, status: 'UNKNOWN' })).toBe(
+      false,
+    );
 
     const persistedRow: ImportPersistedRow = {
       id: 'row-1',
@@ -127,7 +131,9 @@ test.describe('Bulk Import Core — Contracts, Validation & Templates', () => {
       retryable: false,
     };
     expect(isImportPersistedRow(persistedRow)).toBe(true);
-    expect(isImportPersistedRow({ ...persistedRow, id: undefined })).toBe(false);
+    expect(isImportPersistedRow({ ...persistedRow, id: undefined })).toBe(
+      false,
+    );
   });
 
   test('isImportPreviewResult validates full preview payload', () => {
@@ -191,7 +197,9 @@ test.describe('Bulk Import Core — Contracts, Validation & Templates', () => {
     expect(isImportPreviewResult(preview)).toBe(true);
 
     // Missing summary makes it false
-    expect(isImportPreviewResult({ ...preview, summary: undefined })).toBe(false);
+    expect(isImportPreviewResult({ ...preview, summary: undefined })).toBe(
+      false,
+    );
   });
 
   test('isImportBatchCreatedResult validates 201 created response', () => {
@@ -208,7 +216,11 @@ test.describe('Bulk Import Core — Contracts, Validation & Templates', () => {
           id: 'server-row-1',
           clientRowId: 'row_1',
           rowNumber: 1,
-          candidate: { headword: 'apple', meaningVi: 'quả táo', cefrLevel: 'A1' },
+          candidate: {
+            headword: 'apple',
+            meaningVi: 'quả táo',
+            cefrLevel: 'A1',
+          },
           diagnostics: [],
           status: 'READY',
         },
@@ -311,13 +323,18 @@ test.describe('Bulk Import Core — Contracts, Validation & Templates', () => {
 
   test('translateAdminError translates validation, conflict and payload errors safely', () => {
     // 400 validation error
-    const err400 = new ApiClientError(400, 'VALIDATION_ERROR', 'Validation failed', [
-      {
-        field: 'input.csv',
-        codes: ['COLUMN_LIMIT'],
-        messages: ['At most nine CSV columns are supported.'],
-      },
-    ]);
+    const err400 = new ApiClientError(
+      400,
+      'VALIDATION_ERROR',
+      'Validation failed',
+      [
+        {
+          field: 'input.csv',
+          codes: ['COLUMN_LIMIT'],
+          messages: ['At most nine CSV columns are supported.'],
+        },
+      ],
+    );
     const res400 = translateAdminError(err400);
     expect(res400.title).toBe('Thông tin chưa hợp lệ');
     expect(res400.fieldErrors['input.csv']).toContain('nine CSV columns');
@@ -332,7 +349,11 @@ test.describe('Bulk Import Core — Contracts, Validation & Templates', () => {
     expect(res409.title).toBe('Xung đột trạng thái nội dung');
 
     // 413 payload too large
-    const err413 = new ApiClientError(413, 'PAYLOAD_TOO_LARGE', 'Payload too large');
+    const err413 = new ApiClientError(
+      413,
+      'PAYLOAD_TOO_LARGE',
+      'Payload too large',
+    );
     const res413 = translateAdminError(err413);
     expect(res413.title).toBeTruthy();
   });

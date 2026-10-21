@@ -148,6 +148,7 @@ export class CommitImportDto {
   @ArrayMinSize(1)
   @ArrayMaxSize(100)
   @ArrayUnique((decision: ImportDecisionDto) => decision.rowId)
+  @IsObject({ each: true })
   @ValidateNested({ each: true })
   @Type(() => ImportDecisionDto)
   decisions!: ImportDecisionDto[];

@@ -4,7 +4,8 @@ export const SAMPLE_TOPICS = [
     title: 'Động vật quen thuộc (Mới)',
     slug: 'dong-vat-quen-thuoc',
     cefrLevel: 'A1',
-    description: 'Bộ từ vựng cơ bản về các con vật quen thuộc trong đời sống thường ngày.',
+    description:
+      'Bộ từ vựng cơ bản về các con vật quen thuộc trong đời sống thường ngày.',
   },
   {
     id: 'topic-2',

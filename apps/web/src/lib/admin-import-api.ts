@@ -35,11 +35,7 @@ export const adminImportApi = {
       token,
     ),
 
-  create: (
-    token: string,
-    input: PreviewImportInput,
-    idempotencyKey: string,
-  ) =>
+  create: (token: string, input: PreviewImportInput, idempotencyKey: string) =>
     request<ImportBatchCreatedResult>(
       '/admin/content-imports',
       isImportBatchCreatedResult,

@@ -108,15 +108,18 @@ describe('text import HTTP boundary (offline)', () => {
         input: { format: 'CSV', csv: 'a'.repeat(4 * 1024 * 1024) },
       })
       .expect(413);
+    expect(response.headers['access-control-allow-origin']).toBe(origin);
+    expect(response.headers['access-control-allow-credentials']).toBe('true');
     expect(response.body).toMatchObject({
       success: false,
       error: { code: 'PAYLOAD_TOO_LARGE', details: [] },
       requestId: 'import-http',
     });
-    await post()
+    const malformed = await post()
       .set('Content-Type', 'application/json')
       .send('{malformed')
       .expect(400);
+    expect(malformed.headers['access-control-allow-origin']).toBe(origin);
     expect(service.preview).not.toHaveBeenCalled();
   });
   it('rejects unsupported transport and encoding', async () => {
@@ -192,6 +195,24 @@ describe('text import HTTP boundary (offline)', () => {
       .expect(403);
     await post().set('Sec-Fetch-Site', 'cross-site').send(payload).expect(403);
   });
+  it.each([null, false, 7, 'invalid', [], {}])(
+    'rejects malformed commit decision items with validation 400: %j',
+    async (item: unknown) => {
+      const response = await post('/batch/commit')
+        .set('Idempotency-Key', randomUUID())
+        .send({
+          expectedRevision: 1,
+          previewHash: 'a'.repeat(64),
+          decisions: [item],
+        })
+        .expect(400);
+      expect(response.body).toMatchObject({
+        success: false,
+        error: { code: 'VALIDATION_ERROR' },
+      });
+      expect(service.commit).not.toHaveBeenCalled();
+    },
+  );
   it('bounds pagination', async () => {
     await request(app.getHttpServer())
       .get('/api/v1/admin/content-imports/batch/rows?limit=51')

@@ -22,11 +22,7 @@ export type {
 export type ImportFormatType = 'CSV' | 'JSON';
 export type ImportTargetType = 'NEW_TOPIC' | 'EXISTING_TOPIC';
 export type RowFilterType =
-  | 'ALL'
-  | 'READY'
-  | 'NEEDS_REVIEW'
-  | 'INVALID'
-  | 'DUPLICATE';
+  'ALL' | 'READY' | 'NEEDS_REVIEW' | 'INVALID' | 'DUPLICATE';
 
 export interface BulkImportState {
   format: ImportFormatType;

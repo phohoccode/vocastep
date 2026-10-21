@@ -5,6 +5,7 @@ import type {
   AdminSense,
   AdminTopic,
 } from '../src/lib/admin-types';
+import type { ImportPersistedRow } from '../src/lib/admin-import-contracts';
 
 // Synthetic browser-only editorial fixtures. These never reach a real API/DB.
 const time = '2026-01-01T00:00:00.000Z';
@@ -131,6 +132,8 @@ export async function mockAdmin(page: Page) {
     reads: [] as string[],
     unexpected: [] as string[],
     publishError: false,
+    importRows: null as ImportPersistedRow[] | null,
+    importBatchStatus: 'SUCCEEDED',
   };
   let revision = 0;
   const stamp = () =>
@@ -170,6 +173,111 @@ export async function mockAdmin(page: Page) {
       if (path === '/vocabulary-entries/entry-1')
         return reply(route, state.entry);
       if (path === '/media-assets') return paged(route, state.media);
+      if (/^\/content-imports\/[a-z0-9-]+\/rows$/.test(path)) {
+        const page = Math.max(1, Number(url.searchParams.get('page') || '1'));
+        const limit = Math.min(
+          50,
+          Math.max(1, Number(url.searchParams.get('limit') || '20')),
+        );
+        const allRows = state.importRows?.length
+          ? state.importRows
+          : [
+              {
+                id: 'row-server-1',
+                clientRowId: 'row_1',
+                rowNumber: 1,
+                revision: 1,
+                candidate: {
+                  headword: 'apple',
+                  meaningVi: 'quả táo',
+                  cefrLevel: 'A1',
+                  ipa: '/ˈæp.əl/',
+                  partOfSpeech: 'noun',
+                },
+                diagnostics: [],
+                status: 'READY',
+                attempts: 0,
+                retryable: false,
+              },
+              {
+                id: 'row-server-2',
+                clientRowId: 'row_2',
+                rowNumber: 2,
+                revision: 1,
+                candidate: {
+                  headword: 'banana',
+                  meaningVi: 'quả chuối',
+                  cefrLevel: 'A1',
+                  ipa: '/bəˈnæn.ə/',
+                  partOfSpeech: 'noun',
+                },
+                diagnostics: [],
+                status: 'READY',
+                attempts: 0,
+                retryable: false,
+              },
+              {
+                id: 'row-server-3',
+                clientRowId: 'row_3',
+                rowNumber: 3,
+                revision: 1,
+                candidate: {
+                  headword: 'cat',
+                  meaningVi: 'con mèo',
+                  cefrLevel: 'C2',
+                },
+                diagnostics: [
+                  {
+                    field: 'cefrLevel',
+                    code: 'CEFR_MISMATCH',
+                    message: 'The sense level must match the target topic.',
+                    severity: 'ERROR',
+                    stage: 'VALIDATE',
+                    retryable: false,
+                  },
+                ],
+                status: 'INVALID',
+                attempts: 0,
+                retryable: false,
+              },
+            ];
+        const startIndex = (page - 1) * limit;
+        const pageRows = allRows.slice(startIndex, startIndex + limit);
+        return route.fulfill({
+          json: envelope(pageRows, {
+            page,
+            limit,
+            total: allRows.length,
+            totalPages: Math.max(1, Math.ceil(allRows.length / limit)),
+          }),
+        });
+      }
+      if (/^\/content-imports\/[a-z0-9-]+$/.test(path)) {
+        const total = state.importRows?.length || 3;
+        const invalid =
+          state.importRows?.filter((r) => r.status === 'INVALID').length || 1;
+        const valid = total - invalid;
+        return reply(route, {
+          batchId: 'batch-test-1',
+          status: state.importBatchStatus || 'SUCCEEDED',
+          phase: 'COMMIT',
+          revision: 2,
+          previewHash: 'hash-preview-mock',
+          policyVersion: 'text-import-v1',
+          counts: {
+            totalRows: total,
+            COMMITTED_DRAFT: valid,
+            SKIPPED: invalid,
+            FAILED: 0,
+          },
+          progress: { selectedRows: valid, settledRows: total },
+          topicId: 'topic-1',
+          mediaStatus: 'NOT_REQUESTED',
+          allowedActions: [],
+          createdAt: time,
+          updatedAt: stamp(),
+        });
+      }
     } else {
       const body = req.postData()
         ? (req.postDataJSON() as Record<string, unknown>)
@@ -325,7 +433,13 @@ export async function mockAdmin(page: Page) {
           inputHash: 'hash-input-mock',
           previewHash: 'hash-preview-mock',
           policyVersion: 'text-import-v1',
-          summary: { total: 3, valid: 2, warnings: 1, invalid: 1, duplicates: 0 },
+          summary: {
+            total: 3,
+            valid: 2,
+            warnings: 1,
+            invalid: 1,
+            duplicates: 0,
+          },
           rows: [
             {
               clientRowId: 'row_1',
@@ -365,7 +479,11 @@ export async function mockAdmin(page: Page) {
             {
               clientRowId: 'row_3',
               rowNumber: 3,
-              candidate: { headword: 'cat', meaningVi: 'con mèo', cefrLevel: 'C2' },
+              candidate: {
+                headword: 'cat',
+                meaningVi: 'con mèo',
+                cefrLevel: 'C2',
+              },
               diagnostics: [
                 {
                   field: 'cefrLevel',
@@ -384,16 +502,13 @@ export async function mockAdmin(page: Page) {
         });
       }
       if (path === '/content-imports' && method === 'POST') {
-        return reply(
-          route,
-          {
-            batchId: 'batch-test-1',
-            revision: 1,
-            inputHash: 'hash-input-mock',
-            previewHash: 'hash-preview-mock',
-            policyVersion: 'text-import-v1',
-            summary: { total: 3, valid: 2, warnings: 1, invalid: 1, duplicates: 0 },
-            rows: [
+        const total = state.importRows?.length || 3;
+        const invalid =
+          state.importRows?.filter((r) => r.status === 'INVALID').length || 1;
+        const valid = total - invalid;
+        const rows = state.importRows?.length
+          ? state.importRows.slice(0, 50)
+          : [
               {
                 id: 'row-server-1',
                 clientRowId: 'row_1',
@@ -426,7 +541,11 @@ export async function mockAdmin(page: Page) {
                 id: 'row-server-3',
                 clientRowId: 'row_3',
                 rowNumber: 3,
-                candidate: { headword: 'cat', meaningVi: 'con mèo', cefrLevel: 'C2' },
+                candidate: {
+                  headword: 'cat',
+                  meaningVi: 'con mèo',
+                  cefrLevel: 'C2',
+                },
                 diagnostics: [
                   {
                     field: 'cefrLevel',
@@ -439,35 +558,82 @@ export async function mockAdmin(page: Page) {
                 ],
                 status: 'INVALID',
               },
-            ],
-            truncated: false,
+            ];
+
+        return reply(
+          route,
+          {
+            batchId: 'batch-test-1',
+            revision: 1,
+            inputHash: 'hash-input-mock',
+            previewHash: 'hash-preview-mock',
+            policyVersion: 'text-import-v1',
+            summary: { total, valid, warnings: 1, invalid, duplicates: 0 },
+            rows,
+            truncated: total > 50,
             statusUrl: '/api/v1/admin/content-imports/batch-test-1',
             status: 'NEEDS_REVIEW',
           },
           201,
         );
       }
-      if (/^\/content-imports\/[a-z0-9-]+$/.test(path) && method === 'GET') {
-        return reply(route, {
-          batchId: 'batch-test-1',
-          status: 'SUCCEEDED',
-          phase: 'COMMIT',
-          revision: 2,
-          previewHash: 'hash-preview-mock',
-          policyVersion: 'text-import-v1',
-          counts: { totalRows: 3, COMMITTED_DRAFT: 2, SKIPPED: 1, FAILED: 0 },
-          progress: { selectedRows: 2, settledRows: 2 },
-          topicId: 'topic-1',
-          mediaStatus: 'NOT_REQUESTED',
-          allowedActions: [],
-          createdAt: time,
-          updatedAt: stamp(),
-        });
-      }
       if (
         /^\/content-imports\/[a-z0-9-]+\/commit$/.test(path) &&
         method === 'POST'
       ) {
+        const total = state.importRows?.length || 3;
+        const invalid =
+          state.importRows?.filter((r) => r.status === 'INVALID').length || 1;
+        const valid = total - invalid;
+        const rows = state.importRows?.length
+          ? state.importRows.map((r) => ({
+              id: r.id,
+              rowNumber: r.rowNumber,
+              status: r.status === 'INVALID' ? 'SKIPPED' : 'COMMITTED_DRAFT',
+              diagnostics: r.diagnostics,
+              result:
+                r.status !== 'INVALID'
+                  ? {
+                      entryId: 'entry-' + r.rowNumber,
+                      senseId: 'sense-' + r.rowNumber,
+                      topicId: 'topic-1',
+                      entryCreated: true,
+                    }
+                  : undefined,
+            }))
+          : [
+              {
+                id: 'row-server-1',
+                rowNumber: 1,
+                status: 'COMMITTED_DRAFT',
+                diagnostics: [],
+                result: {
+                  entryId: 'entry-apple',
+                  senseId: 'sense-apple',
+                  topicId: 'topic-1',
+                  entryCreated: true,
+                },
+              },
+              {
+                id: 'row-server-2',
+                rowNumber: 2,
+                status: 'COMMITTED_DRAFT',
+                diagnostics: [],
+                result: {
+                  entryId: 'entry-banana',
+                  senseId: 'sense-banana',
+                  topicId: 'topic-1',
+                  entryCreated: true,
+                },
+              },
+              {
+                id: 'row-server-3',
+                rowNumber: 3,
+                status: 'SKIPPED',
+                diagnostics: [],
+              },
+            ];
+
         return reply(route, {
           batchId: 'batch-test-1',
           status: 'SUCCEEDED',
@@ -475,45 +641,19 @@ export async function mockAdmin(page: Page) {
           revision: 2,
           previewHash: 'hash-preview-mock',
           policyVersion: 'text-import-v1',
-          counts: { totalRows: 3, COMMITTED_DRAFT: 2, SKIPPED: 1, FAILED: 0 },
-          progress: { selectedRows: 2, settledRows: 2 },
+          counts: {
+            totalRows: total,
+            COMMITTED_DRAFT: valid,
+            SKIPPED: invalid,
+            FAILED: 0,
+          },
+          progress: { selectedRows: valid, settledRows: total },
           topicId: 'topic-1',
           mediaStatus: 'NOT_REQUESTED',
           allowedActions: [],
           createdAt: time,
           updatedAt: stamp(),
-          rows: [
-            {
-              id: 'row-server-1',
-              rowNumber: 1,
-              status: 'COMMITTED_DRAFT',
-              diagnostics: [],
-              result: {
-                entryId: 'entry-apple',
-                senseId: 'sense-apple',
-                topicId: 'topic-1',
-                entryCreated: true,
-              },
-            },
-            {
-              id: 'row-server-2',
-              rowNumber: 2,
-              status: 'COMMITTED_DRAFT',
-              diagnostics: [],
-              result: {
-                entryId: 'entry-banana',
-                senseId: 'sense-banana',
-                topicId: 'topic-1',
-                entryCreated: true,
-              },
-            },
-            {
-              id: 'row-server-3',
-              rowNumber: 3,
-              status: 'SKIPPED',
-              diagnostics: [],
-            },
-          ],
+          rows,
         });
       }
       if (

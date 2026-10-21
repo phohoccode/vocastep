@@ -14,7 +14,9 @@ test.describe('Bulk Content Studio — Full Import Journey & Verification', () =
 
       // 1. Navigate from Content Studio to Bulk Import
       await page.goto('/admin/content');
-      const importLink = page.getByRole('link', { name: /Nhập hàng loạt/ }).first();
+      const importLink = page
+        .getByRole('link', { name: /Nhập hàng loạt/ })
+        .first();
       await expect(importLink).toBeVisible();
       await importLink.click();
 
@@ -46,25 +48,31 @@ test.describe('Bulk Content Studio — Full Import Journey & Verification', () =
       await previewBtn.click();
 
       // 4. Verify Step 2 Preview & Validation Feedback
-      await expect(
-        page.getByText('Tổng số dòng').first(),
-      ).toBeVisible();
+      await expect(page.getByText('Tổng số dòng').first()).toBeVisible();
       await expect(page.getByText('Hợp lệ (Ready)').first()).toBeVisible();
       await expect(page.getByText('Cảnh báo (Warnings)').first()).toBeVisible();
-      await expect(page.getByText('Lỗi chặn nạp (Invalid)').first()).toBeVisible();
+      await expect(
+        page.getByText('Lỗi chặn nạp (Invalid)').first(),
+      ).toBeVisible();
 
       // Verify row diagnostics rendered
       await expect(page.getByText(/\[MEDIA_MISSING\]/).first()).toBeVisible();
       await expect(page.getByText(/\[CEFR_MISMATCH\]/).first()).toBeVisible();
 
       // Test filter pills
-      await page.getByRole('button', { name: /Hợp lệ/ }).first().click();
+      await page
+        .getByRole('button', { name: /Hợp lệ/ })
+        .first()
+        .click();
       await expect(page.getByText('apple', { exact: true })).toBeVisible();
 
       await page.getByRole('button', { name: /Lỗi/ }).first().click();
       await expect(page.getByText('cat', { exact: true })).toBeVisible();
 
-      await page.getByRole('button', { name: /Tất cả/ }).first().click();
+      await page
+        .getByRole('button', { name: /Tất cả/ })
+        .first()
+        .click();
 
       // 5. Proceed to Commit confirmation dialog
       const proceedBtn = page.getByRole('button', {
@@ -228,14 +236,14 @@ test.describe('Bulk Content Studio — Full Import Journey & Verification', () =
       .click();
     await page.getByRole('button', { name: 'Kiểm tra xem trước' }).click();
 
-    await page
-      .getByRole('button', { name: /Tiến hành xác nhận nạp/ })
-      .click();
+    await page.getByRole('button', { name: /Tiến hành xác nhận nạp/ }).click();
 
     const dialog = page.getByRole('dialog');
     await dialog.locator('#confirm-source-rights-checkbox').check();
     await dialog.locator('#confirm-cefr-checkbox').check();
-    await dialog.getByRole('button', { name: 'Xác nhận & Nạp dữ liệu' }).click();
+    await dialog
+      .getByRole('button', { name: 'Xác nhận & Nạp dữ liệu' })
+      .click();
 
     // Verify Partial Success Banner
     await expect(
@@ -265,5 +273,163 @@ test.describe('Bulk Content Studio — Full Import Journey & Verification', () =
     await expect(
       page.getByRole('heading', { name: /Nhập từ vựng hàng loạt/i }),
     ).not.toBeVisible();
+  });
+
+  test('handles 60 rows across pages with pagination, diagnostic field, and decision persistence (FE-01)', async ({
+    page,
+  }) => {
+    await auth(page, 'ADMIN');
+    const state = await mockAdmin(page);
+
+    // Prepare 60 mock rows
+    const sixtyRows = Array.from({ length: 60 }, (_, i) => ({
+      id: `row-server-${i + 1}`,
+      clientRowId: `row_${i + 1}`,
+      rowNumber: i + 1,
+      revision: 1,
+      candidate: {
+        headword: `word_${i + 1}`,
+        meaningVi: `nghĩa ${i + 1}`,
+        cefrLevel: 'A1',
+      },
+      diagnostics:
+        i === 54
+          ? [
+              {
+                field: 'meaningVi',
+                code: 'INVALID_FIELD',
+                message: 'Check Vietnamese translation.',
+                severity: 'WARNING' as const,
+                stage: 'VALIDATE' as const,
+                retryable: false,
+              },
+            ]
+          : [],
+      status: 'READY' as const,
+      attempts: 0,
+      retryable: false,
+    }));
+    state.importRows = sixtyRows;
+
+    // Override preview route for 60 rows
+    await page.route('**/api/v1/admin/content-imports/preview', (route) =>
+      route.fulfill({
+        json: envelope({
+          inputHash: 'hash-input-60',
+          previewHash: 'hash-preview-60',
+          policyVersion: 'text-import-v1',
+          summary: {
+            total: 60,
+            valid: 60,
+            warnings: 1,
+            invalid: 0,
+            duplicates: 0,
+          },
+          rows: sixtyRows.slice(0, 50),
+          truncated: true,
+          status: 'PREVIEW_READY',
+        }),
+      }),
+    );
+
+    await page.goto('/admin/content/bulk-import');
+    await page
+      .getByRole('button', { name: 'Nạp dữ liệu mẫu thử nghiệm' })
+      .click();
+    await page.getByRole('button', { name: 'Kiểm tra xem trước' }).click();
+
+    // Verify pagination controls appear
+    await expect(page.getByText('Trang 1 / 2')).toBeVisible();
+    await expect(page.getByText('word_1', { exact: true })).toBeVisible();
+    await expect(page.getByText('word_55')).not.toBeVisible();
+
+    // Click Next Page
+    await page.getByRole('button', { name: 'Trang sau' }).click();
+    await expect(page.getByText('Trang 2 / 2')).toBeVisible();
+    await expect(page.getByText('word_55', { exact: true })).toBeVisible();
+
+    // Verify diagnostic field is displayed: [meaningVi] [INVALID_FIELD]
+    await expect(page.getByText(/\[meaningVi\]/)).toBeVisible();
+    await expect(page.getByText(/\[INVALID_FIELD\]/)).toBeVisible();
+
+    // Change decision on row 55 to SKIP
+    const selects = page.locator('select');
+    await selects.nth(4).selectOption('SKIP'); // 55th row is index 4 on page 2 (51, 52, 53, 54, 55)
+
+    // Navigate back to Page 1 and then to Page 2
+    await page.getByRole('button', { name: 'Trang trước' }).click();
+    await expect(page.getByText('Trang 1 / 2')).toBeVisible();
+    await page.getByRole('button', { name: 'Trang sau' }).click();
+    await expect(page.getByText('Trang 2 / 2')).toBeVisible();
+
+    // Decision persists
+    await expect(selects.nth(4)).toHaveValue('SKIP');
+
+    // Proceed to commit dialog
+    await page.getByRole('button', { name: /Tiến hành xác nhận nạp/ }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByText('59 dòng')).toBeVisible(); // 59 CREATE
+    await expect(dialog.getByText('1 dòng')).toBeVisible(); // 1 SKIP
+
+    await dialog.locator('#confirm-source-rights-checkbox').check();
+    await dialog.locator('#confirm-cefr-checkbox').check();
+    await dialog
+      .getByRole('button', { name: 'Xác nhận & Nạp dữ liệu' })
+      .click();
+
+    // Step 4 verification
+    await expect(
+      page.getByText('Nhập dữ liệu thành công hoàn toàn!'),
+    ).toBeVisible();
+  });
+
+  test('recovers safely from lost HTTP response and reconciles status without duplicate (FE-02)', async ({
+    page,
+  }) => {
+    await auth(page, 'ADMIN');
+    await mockAdmin(page);
+
+    let commitAttempt = 0;
+    let savedCommitKey = '';
+
+    // Mock commit: first call aborts to simulate lost response, records key
+    await page.route('**/api/v1/admin/content-imports/*/commit', (route) => {
+      commitAttempt++;
+      savedCommitKey = route.request().headers()['idempotency-key'] || '';
+      return route.abort('failed');
+    });
+
+    await page.goto('/admin/content/bulk-import');
+    await page
+      .getByRole('button', { name: 'Nạp dữ liệu mẫu thử nghiệm' })
+      .click();
+    await page.getByRole('button', { name: 'Kiểm tra xem trước' }).click();
+    await page.getByRole('button', { name: /Tiến hành xác nhận nạp/ }).click();
+
+    const dialog = page.getByRole('dialog');
+    await dialog.locator('#confirm-source-rights-checkbox').check();
+    await dialog.locator('#confirm-cefr-checkbox').check();
+    await dialog
+      .getByRole('button', { name: 'Xác nhận & Nạp dữ liệu' })
+      .click();
+
+    // Verify recovery banner appears
+    await expect(
+      page.getByText(
+        'Phát hiện giao dịch chưa xác nhận kết quả (Pending / Lost Response)',
+      ),
+    ).toBeVisible();
+
+    // Click "Đối soát trạng thái máy chủ"
+    await page
+      .getByRole('button', { name: 'Đối soát trạng thái máy chủ' })
+      .click();
+
+    // Should transition to Step 4 results view
+    await expect(
+      page.getByText('Nhập dữ liệu thành công hoàn toàn!'),
+    ).toBeVisible();
+    expect(commitAttempt).toBe(1);
+    expect(savedCommitKey).toBeTruthy();
   });
 });
