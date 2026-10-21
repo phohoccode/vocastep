@@ -34,6 +34,7 @@ test('student and teacher identities receive a clear forbidden state with no adm
     await page.goto('/admin/content');
     await expect(page.getByRole('heading', { name: /403/ })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Tạo chủ đề' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Tạo chủ đề' })).toHaveCount(0);
     await page.reload();
   }
 });

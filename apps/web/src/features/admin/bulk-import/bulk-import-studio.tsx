@@ -1051,9 +1051,7 @@ export function BulkImportStudio() {
                 >
                   {item.step}
                 </span>
-                <span className="truncate">
-                  {item.step}. {item.label}
-                </span>
+                <span className="truncate">{item.label}</span>
               </li>
             );
           })}

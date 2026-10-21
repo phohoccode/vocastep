@@ -15,16 +15,19 @@ import {
   ImagePlay,
   Pencil,
   ArrowLeft,
+  ArrowRight,
   CheckCircle2,
   CircleAlert,
   UploadCloud,
   Sparkles,
   BookOpen,
+  X,
 } from 'lucide-react';
 import { BulkImportStudio } from './bulk-import/bulk-import-studio';
 import { EnrichmentModal } from './enrichment/enrichment-modal';
 import { TopicCoverManager } from './topic-cover-manager';
 import { TopicSensePickerModal } from './topic-sense-picker-modal';
+import { TopicCreateModal } from './topic-create-modal';
 import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/components/auth-provider';
 import {
@@ -92,7 +95,8 @@ function ResourceState({
 }
 
 export function AdminStudio({ path }: { path: string[] }) {
-  if (path.length === 0) return <Topics />;
+  if (path.length === 0 || (path.length === 1 && path[0] === 'topics'))
+    return <Topics />;
   if (path.length === 2 && path[0] === 'topics')
     return <TopicEditor id={path[1]} />;
   if (path.length === 1 && path[0] === 'entries') return <Entries />;
@@ -118,6 +122,12 @@ export function AdminStudio({ path }: { path: string[] }) {
 
 function Topics() {
   const call = useAdmin();
+  const router = useRouter();
+  const [createOpen, setCreateOpen] = useState(false);
+  const [feedback, setFeedback] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
   const [query, setQuery] = useState({
     search: '',
     level: '',
@@ -148,15 +158,50 @@ function Topics() {
             <UploadCloud aria-hidden className="size-4 text-primary" />
             <span>Nhập hàng loạt</span>
           </Link>
-          <Link
-            className={`${primaryButton} gap-2 shadow-xs`}
-            href="/admin/content/topics/new"
+          <Button
+            type="button"
+            className={`${primaryButton} gap-2 shadow-xs cursor-pointer`}
+            onClick={() => setCreateOpen(true)}
           >
             <FolderPlus aria-hidden className="size-4" />
             <span>Tạo chủ đề</span>
-          </Link>
+          </Button>
         </div>
       </div>
+
+      {feedback && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-success/30 bg-success/10 p-4 text-sm font-semibold text-success shadow-2xs"
+        >
+          <div className="flex items-center gap-2.5">
+            <CheckCircle2
+              aria-hidden
+              className="size-5 shrink-0 text-success"
+            />
+            <span>
+              Đã tạo chủ đề <strong>{feedback.title}</strong> thành công!
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Link
+              href={`/admin/content/topics/${encodeURIComponent(feedback.id)}`}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-success/20 px-3.5 py-1.5 text-xs font-bold text-success hover:bg-success/30 transition-colors"
+            >
+              <span>Biên tập chủ đề</span>
+              <ArrowRight aria-hidden className="size-3.5" />
+            </Link>
+            <button
+              type="button"
+              onClick={() => setFeedback(null)}
+              className="text-success/70 hover:text-success p-1 rounded-md cursor-pointer"
+              aria-label="Đóng thông báo"
+            >
+              <X aria-hidden className="size-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Filter Toolbar */}
       <Card asChild>
@@ -266,6 +311,21 @@ function Topics() {
         API lưu audit cho các thao tác, nhưng chưa có endpoint đọc lịch sử
         audit. Danh sách không cung cấp chỉ số sẵn sàng media.
       </p>
+
+      <TopicCreateModal
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        onSuccess={(createdTopic, mode) => {
+          if (mode === 'edit') {
+            router.push(
+              `/admin/content/topics/${encodeURIComponent(createdTopic.id)}`,
+            );
+          } else {
+            result.retry();
+            setFeedback({ id: createdTopic.id, title: createdTopic.title });
+          }
+        }}
+      />
     </div>
   );
 }
@@ -1105,8 +1165,7 @@ function SenseForm({
               mediaType: 'IMAGE',
               mediaTitle: 'Hình ảnh minh họa nét nghĩa',
               mediaPickerTitle: 'Chọn hình minh họa nghĩa',
-              mediaDescription:
-                `Hình ảnh cần mô tả phù hợp nét nghĩa cụ thể "${sense.meaningVi}", không đơn thuần khớp headword.`,
+              mediaDescription: `Hình ảnh cần mô tả phù hợp nét nghĩa cụ thể "${sense.meaningVi}", không đơn thuần khớp headword.`,
               mediaContextHint: `Minh họa cho nét nghĩa: ${sense.meaningVi}`,
               nullable: true,
               colSpan: 'full',
