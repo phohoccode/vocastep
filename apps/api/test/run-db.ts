@@ -12,3 +12,4 @@ import './assignment.db-spec';
 import './attendance.db-spec';
 import './reports.db-spec';
 import './content-import.db-spec';
+import './enrichment.db-spec';

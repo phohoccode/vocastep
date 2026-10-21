@@ -30,10 +30,11 @@ export async function authApp(
   config: Environment,
   repository?: MemoryAuthRepository,
   prisma?: PrismaService,
+  overrides: Record<string, unknown> = {},
 ): Promise<INestApplication<App>> {
   const builder = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(ConfigService)
-    .useValue(new ConfigService<Environment, true>(config));
+    .useValue(new ConfigService({ ...config, ...overrides }));
   if (repository) builder.overrideProvider(AuthRepository).useValue(repository);
   if (prisma) builder.overrideProvider(PrismaService).useValue(prisma);
   const module = await builder.compile();

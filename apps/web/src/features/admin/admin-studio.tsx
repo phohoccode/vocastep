@@ -18,8 +18,10 @@ import {
   CheckCircle2,
   CircleAlert,
   UploadCloud,
+  Sparkles,
 } from 'lucide-react';
 import { BulkImportStudio } from './bulk-import/bulk-import-studio';
+import { EnrichmentModal } from './enrichment/enrichment-modal';
 import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/components/auth-provider';
 import {
@@ -910,6 +912,10 @@ function EntryForms({
   action: (operation: () => Promise<unknown>) => Promise<void>;
 }) {
   const call = useAdmin();
+  const [enrichmentOpen, setEnrichmentOpen] = useState(false);
+  const [enrichmentSenseId, setEnrichmentSenseId] = useState<
+    string | undefined
+  >();
   const defaultCefr = entry.senses?.length
     ? entry.senses[0].cefrLevel
     : undefined;
@@ -924,6 +930,19 @@ function EntryForms({
               ID từ: {entry.id}
             </span>
           </div>
+
+          <Button
+            type="button"
+            className={`${secondaryButton} gap-2 text-xs font-semibold shadow-xs`}
+            onClick={() => {
+              setEnrichmentSenseId(undefined);
+              setEnrichmentOpen(true);
+            }}
+            disabled={busy}
+          >
+            <Sparkles aria-hidden className="size-4 text-primary" />
+            <span>Tra cứu từ điển & CEFR</span>
+          </Button>
         </div>
 
         <EditorForm
@@ -991,9 +1010,21 @@ function EntryForms({
             sense={sense}
             busy={busy}
             action={action}
+            onEnrich={(senseId) => {
+              setEnrichmentSenseId(senseId);
+              setEnrichmentOpen(true);
+            }}
           />
         ))}
       </div>
+
+      <EnrichmentModal
+        open={enrichmentOpen}
+        onOpenChange={setEnrichmentOpen}
+        entry={entry}
+        initialSenseId={enrichmentSenseId}
+        onSuccess={() => action(async () => {})}
+      />
     </div>
   );
 }
@@ -1002,10 +1033,12 @@ function SenseForm({
   sense,
   busy,
   action,
+  onEnrich,
 }: {
   sense: AdminSense;
   busy: boolean;
   action: (operation: () => Promise<unknown>) => Promise<void>;
+  onEnrich: (senseId: string) => void;
 }) {
   const call = useAdmin();
 
@@ -1013,10 +1046,22 @@ function SenseForm({
     <Card asChild>
       <section className="space-y-4 rounded-2xl border border-border/80 bg-surface p-6 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/40 pb-3">
-          <StatusBadge status={sense.status} />
-          <span className="font-mono text-xs text-text-muted">
-            ID nghĩa: {sense.id}
-          </span>
+          <div className="flex items-center gap-3">
+            <StatusBadge status={sense.status} />
+            <span className="font-mono text-xs text-text-muted">
+              ID nghĩa: {sense.id}
+            </span>
+          </div>
+
+          <Button
+            type="button"
+            className={`${secondaryButton} gap-1.5 text-xs font-semibold shadow-xs`}
+            onClick={() => onEnrich(sense.id)}
+            disabled={busy}
+          >
+            <Sparkles aria-hidden className="size-3.5 text-primary" />
+            <span>Làm giàu nghĩa này</span>
+          </Button>
         </div>
 
         <p className="break-all font-mono text-xs text-text-muted">

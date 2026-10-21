@@ -83,6 +83,26 @@ const canonical = (sql) =>
     .join('\n');
 const isImport = (s) =>
   /^(?:CREATE|ALTER) TABLE `ContentImport(?:Batch|Row|Action)`/.test(s);
+const isEnrichment = (s) =>
+  /^(?:CREATE|ALTER) TABLE `Enrichment(?:Suggestion|Decision)`/.test(s);
+const enrichmentColumn =
+  '    `syntheticOnly` BOOLEAN NOT NULL DEFAULT false,\n';
+const enrichmentMigration = readFileSync(
+  path.join(root, 'prisma/migrations/20261021000000_enrichment/migration.sql'),
+  'utf8',
+);
+const enrichmentExpected =
+  statements(result.stdout).filter(isEnrichment).join(';') +
+  ';ALTER TABLE `VocabularyEntry` ADD COLUMN `syntheticOnly` BOOLEAN NOT NULL DEFAULT false;';
+if (canonical(enrichmentMigration) !== canonical(enrichmentExpected)) {
+  console.error('Enrichment migration drift.');
+  process.exit(1);
+}
+result.stdout = result.stdout.replace(enrichmentColumn, '');
+result.stdout =
+  statements(result.stdout)
+    .filter((s) => !isEnrichment(s))
+    .join(';\n') + ';';
 const importMigration = readFileSync(
   path.join(
     root,
@@ -323,5 +343,5 @@ if (
   process.exit(1);
 }
 console.log(
-  'PASS: all ten reviewed migrations and expression CHECKs match the schema (offline).',
+  'PASS: all eleven reviewed migrations and expression CHECKs match the schema (offline).',
 );

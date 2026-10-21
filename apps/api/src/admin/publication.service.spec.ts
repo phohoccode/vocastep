@@ -65,6 +65,7 @@ function topic(): EditorialTopic {
           id: 'entry' + i,
           headword: 'word' + i,
           normalizedHeadword: 'word' + i,
+          syntheticOnly: false,
           status: 'DRAFT',
           ipa: null,
           pronunciationAudioId: 'audio',

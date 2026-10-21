@@ -7,6 +7,7 @@ import { getRequestId, type CorrelatedRequest } from './request-id.middleware';
 import { RequestValidationException } from './validation.exception';
 import { ContentConflictException } from '../../admin/content-errors';
 import { MediaStorageException } from '../../media/media-error';
+import { EnrichmentException } from '../../enrichment/enrichment.error';
 
 const httpErrors: Record<number, readonly [string, string]> = {
   400: ['BAD_REQUEST', 'Bad request'],
@@ -35,7 +36,8 @@ export class ApiExceptionFilter implements ExceptionFilter<unknown> {
     const statusCode = status >= 400 && status <= 599 ? status : 500;
     const validation = exception instanceof RequestValidationException;
     const [code, message] =
-      exception instanceof MediaStorageException
+      exception instanceof MediaStorageException ||
+      exception instanceof EnrichmentException
         ? [exception.code, exception.message]
         : validation
           ? ['VALIDATION_ERROR', 'Request validation failed']

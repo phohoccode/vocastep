@@ -150,6 +150,12 @@ export class PublicationService {
     for (const [i, link] of topic.vocabulary.entries()) {
       const field = `vocabulary.${i}`;
       const sense = link.vocabularySense;
+      if (sense.entry.syntheticOnly)
+        add(
+          field,
+          'syntheticContent',
+          'Synthetic test content cannot be published.',
+        );
       if (senses.has(sense.id))
         add(field, 'duplicateSense', 'Each sense may be attached only once.');
       senses.add(sense.id);

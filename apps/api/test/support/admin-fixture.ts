@@ -23,8 +23,9 @@ export async function adminFixture(
   run: (
     fixture: Awaited<ReturnType<typeof createAdminFixture>>,
   ) => Promise<void>,
+  enrichment = false,
 ): Promise<void> {
-  const fixture = await createAdminFixture();
+  const fixture = await createAdminFixture(enrichment);
   try {
     await run(fixture);
   } catch (error) {
@@ -42,7 +43,7 @@ export async function adminFixture(
     });
   }
 }
-async function createAdminFixture() {
+async function createAdminFixture(enrichment: boolean) {
   const service = await verifiedTestDatabaseService();
   const config = authEnvironment();
   const namespace = 'adm-' + randomBytes(6).toString('hex');
@@ -57,7 +58,18 @@ async function createAdminFixture() {
     attendance: [] as string[],
   };
   const principals = new Map<string, string>();
-  const app = await authApp(config, undefined, service);
+  const app = await authApp(
+    config,
+    undefined,
+    service,
+    enrichment
+      ? {
+          ENRICHMENT_ENABLED: 'true',
+          ENRICHMENT_SYNTHETIC_ENABLED: 'true',
+          DATABASE_URL: `mysql://127.0.0.1:3306/${process.env.VOCASTEP_LEARNING_TEST_DATABASE ?? 'disabled'}`,
+        }
+      : {},
+  );
   const cleanup = async () => {
     try {
       // Import effects and their mapping are atomic; recover exact fixture IDs even
@@ -96,6 +108,12 @@ async function createAdminFixture() {
         select: { id: true },
       });
       await service.client.$transaction([
+        service.client.enrichmentDecision.deleteMany({
+          where: { suggestion: { ownerId: { in: owned.users } } },
+        }),
+        service.client.enrichmentSuggestion.deleteMany({
+          where: { ownerId: { in: owned.users } },
+        }),
         service.client.contentImportAction.deleteMany({
           where: { batchId: { in: imports.map((batch) => batch.id) } },
         }),

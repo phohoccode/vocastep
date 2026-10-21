@@ -685,6 +685,123 @@ export async function mockAdmin(page: Page) {
           ],
         });
       }
+      if (path === '/enrichments/capabilities' && method === 'GET') {
+        return reply(route, {
+          enabled: true,
+          mode: 'SYNTHETIC_TEST_ONLY',
+          fields: [
+            'headword',
+            'ipa',
+            'partOfSpeech',
+            'definitionEn',
+            'meaningVi',
+            'exampleSentence',
+            'cefrLevel',
+          ],
+          providers: [
+            { id: 'SYNTHETIC', approved: true, reason: 'MOCK_ONLY' },
+            {
+              id: 'FREE_DICTIONARY',
+              approved: false,
+              reason: 'PROVIDER_NOT_APPROVED',
+            },
+            { id: 'OXFORD', approved: false, reason: 'PROVIDER_NOT_APPROVED' },
+          ],
+        });
+      }
+      if (path === '/enrichments/lookup' && method === 'POST') {
+        return reply(route, {
+          id: 'proposal-mock-1',
+          provider: 'SYNTHETIC',
+          mode: 'SYNTHETIC_TEST_ONLY',
+          target: body?.target ?? { topicId: 'topic-1', entryId: 'entry-1' },
+          targetHash: 'b'.repeat(64),
+          revision: 1,
+          status: 'CANDIDATES_AVAILABLE',
+          expired: false,
+          failureCode: null,
+          candidates: [
+            {
+              id: 'sense-mock-1',
+              providerSenseId: 'sense-mock-1',
+              values: {
+                headword: 'bank',
+                partOfSpeech: 'noun',
+                definitionEn:
+                  'An institution where people invest or borrow money.',
+                ipa: '/bæŋk/',
+                cefrLevel: 'A1',
+                exampleSentence: 'She deposited cash into her bank account.',
+              },
+              unavailable: ['meaningVi'],
+              provenance: {
+                definitionEn: {
+                  provider: 'SYNTHETIC',
+                  dataset: 'vocastep-authored-fixtures-v1',
+                  sourceRef: 'fixture:bank:definitionEn',
+                  fetchedAt: '2026-10-21T00:00:00.000Z',
+                  rights: {
+                    verification: 'APPROVED',
+                    display: true,
+                    persist: true,
+                    redistribute: true,
+                    commercial: false,
+                    attribution: 'SYNTHETIC_TEST_ONLY',
+                  },
+                  kind: 'provider_evidence',
+                  evidence: 'Synthetic test candidate',
+                },
+              },
+              review: 'NEEDS_REVIEW',
+            },
+            {
+              id: 'sense-mock-unverified',
+              providerSenseId: 'sense-mock-unverified',
+              values: {
+                headword: 'bank',
+                partOfSpeech: 'noun',
+                definitionEn: 'A financial establishment.',
+              },
+              unavailable: ['ipa', 'meaningVi', 'cefrLevel'],
+              provenance: {
+                definitionEn: {
+                  provider: 'FREE_DICTIONARY',
+                  dataset: 'free-dictionary-v1',
+                  sourceRef: 'free:bank:1',
+                  fetchedAt: '2026-10-21T00:00:00.000Z',
+                  rights: {
+                    verification: 'UNVERIFIED',
+                    display: true,
+                    persist: false,
+                    redistribute: false,
+                    commercial: false,
+                    attribution: 'UNVERIFIED',
+                  },
+                  kind: 'heuristic_unverified',
+                  evidence: 'Unverified license',
+                },
+              },
+              review: 'NEEDS_REVIEW',
+            },
+          ],
+          expiresAt: '2026-10-28T00:00:00.000Z',
+          decisions: [],
+        });
+      }
+      if (
+        /^\/enrichments\/[a-z0-9-]+\/decide$/.test(path) &&
+        method === 'POST'
+      ) {
+        return reply(route, {
+          suggestionId: 'proposal-mock-1',
+          status: body?.action === 'REJECT' ? 'REJECTED' : 'ACCEPTED',
+          revision: 2,
+          entryId: 'entry-1',
+          senseId: 'sense-1',
+          appliedFields: body?.fields ?? [],
+          mode: 'SYNTHETIC_TEST_ONLY',
+        });
+      }
     }
     state.unexpected.push(method + ' ' + path);
     return route.fulfill({ status: 404, json: failure(404) });

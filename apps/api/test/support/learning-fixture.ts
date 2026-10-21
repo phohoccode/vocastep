@@ -67,6 +67,7 @@ export function learningTopic(): EditorialTopic {
               id: 'entry' + i,
               headword,
               normalizedHeadword: headword,
+              syntheticOnly: false,
               status: 'PUBLISHED',
               ipa: null,
               pronunciationAudioId: audio.id,

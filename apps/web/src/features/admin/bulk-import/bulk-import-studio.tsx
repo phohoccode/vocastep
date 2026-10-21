@@ -1144,7 +1144,7 @@ export function BulkImportStudio() {
                   <Button
                     type="button"
                     variant={format === 'CSV' ? 'default' : 'outline'}
-                    className={`justify-start gap-2.5 h-11 text-xs font-semibold ${
+                    className={`justify-center gap-2.5 h-11 text-xs font-semibold ${
                       format === 'CSV'
                         ? 'border-primary bg-primary text-primary-foreground shadow-xs'
                         : 'border-border hover:bg-muted/30'
@@ -1152,13 +1152,13 @@ export function BulkImportStudio() {
                     onClick={() => setFormat('CSV')}
                   >
                     <FileSpreadsheet className="size-4" />
-                    <span>CSV (Dấu phẩy / UTF-8)</span>
+                    <span>CSV</span>
                   </Button>
 
                   <Button
                     type="button"
                     variant={format === 'JSON' ? 'default' : 'outline'}
-                    className={`justify-start gap-2.5 h-11 text-xs font-semibold ${
+                    className={`justify-center gap-2.5 h-11 text-xs font-semibold ${
                       format === 'JSON'
                         ? 'border-primary bg-primary text-primary-foreground shadow-xs'
                         : 'border-border hover:bg-muted/30'
@@ -1166,7 +1166,7 @@ export function BulkImportStudio() {
                     onClick={() => setFormat('JSON')}
                   >
                     <FileText className="size-4" />
-                    <span>JSON (Mảng từ vựng)</span>
+                    <span>JSON</span>
                   </Button>
                 </div>
               </div>
@@ -1180,7 +1180,7 @@ export function BulkImportStudio() {
                   <Button
                     type="button"
                     variant={targetType === 'NEW_TOPIC' ? 'default' : 'outline'}
-                    className={`justify-start gap-2.5 h-11 text-xs font-semibold ${
+                    className={`justify-center gap-2.5 h-11 text-xs font-semibold ${
                       targetType === 'NEW_TOPIC'
                         ? 'border-primary bg-primary text-primary-foreground shadow-xs'
                         : 'border-border hover:bg-muted/30'
@@ -1196,7 +1196,7 @@ export function BulkImportStudio() {
                     variant={
                       targetType === 'EXISTING_TOPIC' ? 'default' : 'outline'
                     }
-                    className={`justify-start gap-2.5 h-11 text-xs font-semibold ${
+                    className={`justify-center gap-2.5 h-11 text-xs font-semibold ${
                       targetType === 'EXISTING_TOPIC'
                         ? 'border-primary bg-primary text-primary-foreground shadow-xs'
                         : 'border-border hover:bg-muted/30'
