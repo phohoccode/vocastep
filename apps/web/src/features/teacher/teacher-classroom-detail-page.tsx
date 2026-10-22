@@ -84,6 +84,25 @@ export function TeacherClassroomDetailPage({
 
   const classroom = localClassroom ?? resource.data;
 
+  const handleClassroomUpdate = useCallback((updated: ClassroomTeacherView) => {
+    setLocalClassroom(updated);
+  }, []);
+
+  const handleMemberCountChange = useCallback((newCount: number) => {
+    setLocalClassroom((prev) => {
+      if (!prev || prev._count?.memberships === newCount) {
+        return prev;
+      }
+      return {
+        ...prev,
+        _count: {
+          ...prev._count,
+          memberships: newCount,
+        },
+      };
+    });
+  }, []);
+
   async function handleArchive() {
     if (!session || !classroom || lifecycleBusy) return;
     setLifecycleBusy(true);
@@ -292,23 +311,14 @@ export function TeacherClassroomDetailPage({
       {/* Join Code Panel */}
       <JoinCodePanel
         classroom={classroom}
-        onClassroomUpdate={(updated) => setLocalClassroom(updated)}
+        onClassroomUpdate={handleClassroomUpdate}
       />
 
       {/* Student Roster Panel */}
       <RosterPanel
         classroomId={classroom.id}
         isArchived={isArchived}
-        onMemberCountChange={(newCount) => {
-          setLocalClassroom((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  _count: { memberships: newCount },
-                }
-              : null,
-          );
-        }}
+        onMemberCountChange={handleMemberCountChange}
       />
 
       {/* Attendance Sessions Panel */}

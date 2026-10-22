@@ -60,4 +60,13 @@ export class ContractFixtureController {
       'SELECT passwordHash FROM users; token=do-not-expose mysql://private-host',
     );
   }
+
+  @Get('untrusted-status/:kind')
+  untrustedStatus(@Param('kind') kind: string): never {
+    throw Object.assign(new Error('private-error-do-not-echo'), {
+      name: kind === 'name' ? 'PayloadTooLargeError' : 'Error',
+      status: 413,
+      type: kind === 'name' ? 'unrelated.provider.error' : 'entity.too.large',
+    });
+  }
 }

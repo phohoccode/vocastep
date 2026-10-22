@@ -39,6 +39,47 @@ fields are rejected. Collection results use one transaction for count/page.
 
 ## Request DTOs and validation
 
+### Teacher topic picker (07I-A integration clarification)
+
+Reuse `GET /api/v1/topics?page=1&limit=50`; this is the existing public catalogue,
+also available to Teachers. Do not call `/admin/topics` as a Teacher. No new route
+or role grant is required. Optional `level` filters the seven product enum values;
+**omit it to browse all levels**. Do not send an empty/null level or `status`.
+Optional trimmed `search` (max 100) matches literal title/description substrings.
+Pagination is page 1–100000, limit 1–50 (defaults 1/20). Continue through
+`meta.totalPages`, or expose server paging/search; page 1 is not the full catalogue.
+Order is displayOrder ASC, title ASC, id ASC, with count/page in one transaction.
+
+The response uses `{success:true,message:"Topics retrieved",data:[...],meta}`.
+Each topic has `id,slug,title,description,level,publishedAt,cover`; `level` is
+`{code,label,sortOrder,description}` derived from persisted `Topic.cefrLevel`.
+Use selected `topic.level.code` as `targetCefrLevel` in the assignment body.
+Before a topic is selected, CEFR is unset in the UI; never invent A1. A Topic and
+VocabularySense each have a required, non-null CEFR enum. Different senses of an
+entry can have different levels, but publishing a Topic requires every linked
+sense to match that Topic's single level. There is no ambiguous-level response
+state in this schema. Assignment views use `topic.cefrLevel` instead of the
+catalogue's `level.code`; these are intentionally different DTOs for the same value.
+
+The catalogue contains only PUBLISHED Topics with non-null, nonfuture publishedAt.
+It does **not** promise current publication quality or five-activity readiness,
+and has no `status`, `canPublish` or `learningReady` response field. An empty
+`200` with `data:[]`/`total:0` means no published Topics match the query; it does
+not prove the whole editorial database is empty. Drafts remain allowed by the
+existing assignment create/edit policy when their ID is known, but are not
+exposed by this public catalogue. Publishing assignments still revalidates the
+editorial gate; starting learning additionally checks safe activity generation.
+Do not auto-publish, approve media, or relax these gates to populate a picker.
+
+Client loading, empty and error states must be separate. Clear loading after both
+success and failure, display an explicit no-match/empty message for successful
+empty pages, preserve API failures for retry, and do not label an error as loading.
+Catalogue query errors return 400 VALIDATION_ERROR (including limit=100); database
+errors remain sanitized 500 rather than an invented empty success. The catalogue
+requires no auth; protected assignment/classroom reads still require active Teacher
+identity and writes require trusted Origin. Failure of a classroom request joined
+with the catalogue request must not be misreported as the catalogue loading forever.
+
 CreateAssignmentDto:
 
 | Field | Rule |

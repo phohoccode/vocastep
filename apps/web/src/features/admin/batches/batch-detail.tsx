@@ -210,11 +210,11 @@ export function BatchDetail({ batchId }: { batchId: string }) {
       );
       setServerRetryableRowIds(ids);
     } catch {
-      // Fallback to currently loaded retryable rows if listing fails
-      const fallbackIds = rows
-        .filter((r) => r.retryable && r.status === 'FAILED' && r.attempts < 3)
-        .map((r) => r.id);
-      setServerRetryableRowIds(fallbackIds);
+      // Fail closed: do not silently fall back to visible page rows for a whole-batch retry
+      setBatchRetryMessage(
+        'Không thể tải danh sách dòng lỗi từ máy chủ để chạy lại toàn bộ đợt. Vui lòng tải lại trang hoặc kiểm tra kết nối mạng.',
+      );
+      setServerRetryableRowIds([]);
     } finally {
       setIsLoadingRetryableIds(false);
     }
@@ -235,7 +235,7 @@ export function BatchDetail({ batchId }: { batchId: string }) {
     };
 
     try {
-      await session.authenticated((token) =>
+      const res = await session.authenticated((token) =>
         adminImportApi.retry(
           token,
           batchId,
@@ -246,7 +246,15 @@ export function BatchDetail({ batchId }: { batchId: string }) {
           op.idempotencyKey,
         ),
       );
-      setRowRetryFeedback('Đã thử lại dòng thành công!');
+      if (res.data.status === 'SUCCEEDED') {
+        setRowRetryFeedback('Đã thử lại dòng thành công!');
+      } else if (res.data.status === 'PARTIAL_FAILED') {
+        setRowRetryFeedback(
+          'Thử lại hoàn tất một phần (PARTIAL_FAILED): Dòng vẫn còn lỗi chẩn đoán.',
+        );
+      } else {
+        setRowRetryFeedback(`Kết quả thử lại dòng: ${res.data.status}.`);
+      }
       setLostOperation(null);
       await loadBatchData();
     } catch (err: unknown) {
@@ -365,7 +373,7 @@ export function BatchDetail({ batchId }: { batchId: string }) {
     if (!lostOperation) return;
     setIsBatchRetrying(true);
     try {
-      await session.authenticated((token) =>
+      const res = await session.authenticated((token) =>
         adminImportApi.retry(
           token,
           lostOperation.batchId,
@@ -376,7 +384,19 @@ export function BatchDetail({ batchId }: { batchId: string }) {
           lostOperation.idempotencyKey,
         ),
       );
-      setBatchRetryMessage('Đã nhận phản hồi và đối soát biên nhận thành công!');
+      if (res.data.status === 'SUCCEEDED') {
+        setBatchRetryMessage(
+          'Đã nhận phản hồi và đối soát biên nhận thành công!',
+        );
+      } else if (res.data.status === 'PARTIAL_FAILED') {
+        setBatchRetryMessage(
+          'Biên nhận đối soát: Đợt chạy hoàn tất một phần (PARTIAL_FAILED). Một số dòng vẫn còn lỗi.',
+        );
+      } else {
+        setBatchRetryMessage(
+          `Biên nhận đối soát: Trạng thái ${res.data.status}.`,
+        );
+      }
       setLostOperation(null);
       await loadBatchData();
     } catch (err: unknown) {
@@ -766,8 +786,12 @@ export function BatchDetail({ batchId }: { batchId: string }) {
                 }}
                 className="h-8 text-xs rounded-xl border-border/80"
               >
-                <option value="ALL">Tất cả các dòng ({batch.counts.totalRows})</option>
-                <option value="COMMITTED">Đã ghi thành công (COMMITTED/REUSED)</option>
+                <option value="ALL">
+                  Tất cả các dòng ({batch.counts.totalRows})
+                </option>
+                <option value="COMMITTED">
+                  Đã ghi thành công (COMMITTED/REUSED)
+                </option>
                 <option value="FAILED">Thất bại / Lỗi (FAILED/INVALID)</option>
                 <option value="WARNING">Có cảnh báo (NEEDS_REVIEW)</option>
                 <option value="SKIPPED">Đã bỏ qua (SKIPPED)</option>
@@ -775,8 +799,8 @@ export function BatchDetail({ batchId }: { batchId: string }) {
             </div>
 
             <div className="text-xs text-text-muted">
-              Hiển thị: <strong>{rows.length}</strong> / {totalRows} dòng
-              (Trang {page}/{totalPages})
+              Hiển thị: <strong>{rows.length}</strong> / {totalRows} dòng (Trang{' '}
+              {page}/{totalPages})
             </div>
           </Card>
 
@@ -787,7 +811,8 @@ export function BatchDetail({ batchId }: { batchId: string }) {
                 Không có dòng nào phù hợp
               </p>
               <p className="text-xs text-text-muted mt-1">
-                Không có bản ghi nào khớp với tiêu chí lọc dòng hiện tại từ máy chủ.
+                Không có bản ghi nào khớp với tiêu chí lọc dòng hiện tại từ máy
+                chủ.
               </p>
             </EmptyState>
           ) : (
@@ -836,23 +861,25 @@ export function BatchDetail({ batchId }: { batchId: string }) {
 
                       <div className="flex items-center gap-2">
                         {renderStatusBadge(row.status)}
-                        {row.retryable && row.status === 'FAILED' && row.attempts < 3 && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            disabled={retryingRowId === row.id}
-                            onClick={() => void handleRetrySingleRow(row.id)}
-                            className="h-7 text-xs px-2.5 rounded-lg border-primary/30 text-primary hover:bg-primary/10 gap-1.5"
-                          >
-                            <RotateCcw
-                              className={`size-3 ${
-                                retryingRowId === row.id ? 'animate-spin' : ''
-                              }`}
-                            />
-                            <span>Thử lại dòng</span>
-                          </Button>
-                        )}
+                        {row.retryable &&
+                          row.status === 'FAILED' &&
+                          row.attempts < 3 && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={retryingRowId === row.id}
+                              onClick={() => void handleRetrySingleRow(row.id)}
+                              className="h-7 text-xs px-2.5 rounded-lg border-primary/30 text-primary hover:bg-primary/10 gap-1.5"
+                            >
+                              <RotateCcw
+                                className={`size-3 ${
+                                  retryingRowId === row.id ? 'animate-spin' : ''
+                                }`}
+                              />
+                              <span>Thử lại dòng</span>
+                            </Button>
+                          )}
                       </div>
                     </div>
 
@@ -935,7 +962,9 @@ export function BatchDetail({ batchId }: { batchId: string }) {
                               <strong className="font-semibold">
                                 {translateDiagnosticCode(diag.code)}
                               </strong>{' '}
-                              <span className="opacity-90">({diag.field}): </span>
+                              <span className="opacity-90">
+                                ({diag.field}):{' '}
+                              </span>
                               <span>{diag.message}</span>
                             </div>
                           </div>
@@ -951,7 +980,9 @@ export function BatchDetail({ batchId }: { batchId: string }) {
                               <strong className="font-semibold">
                                 {translateDiagnosticCode(diag.code)}
                               </strong>{' '}
-                              <span className="opacity-90">({diag.field}): </span>
+                              <span className="opacity-90">
+                                ({diag.field}):{' '}
+                              </span>
                               <span>{diag.message}</span>
                             </div>
                           </div>
@@ -1007,16 +1038,29 @@ export function BatchDetail({ batchId }: { batchId: string }) {
             </DialogTitle>
             <DialogDescription className="text-xs text-text-muted mt-1 leading-relaxed">
               Thao tác này sẽ quét toàn bộ các trang trên máy chủ và thử lại cho{' '}
-              tất cả các dòng bị lỗi tạm thời (attempts &lt; 3). Các dòng đã hoàn
-              thành thành công hoặc bị bỏ qua sẽ được giữ nguyên an toàn, không tạo dữ
-              liệu trùng lặp.
+              tất cả các dòng bị lỗi tạm thời (attempts &lt; 3). Các dòng đã
+              hoàn thành thành công hoặc bị bỏ qua sẽ được giữ nguyên an toàn,
+              không tạo dữ liệu trùng lặp.
             </DialogDescription>
           </DialogHeader>
 
+          {batchRetryMessage && (
+            <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive flex items-start gap-2">
+              <AlertTriangle
+                className="size-4 shrink-0 mt-0.5 text-destructive"
+                aria-hidden
+              />
+              <span>{batchRetryMessage}</span>
+            </div>
+          )}
+
           <div className="rounded-xl border border-border/60 bg-muted/30 p-3 text-xs space-y-1">
-            <p className="font-semibold text-foreground">Chi tiết lệnh Retry:</p>
+            <p className="font-semibold text-foreground">
+              Chi tiết lệnh Retry:
+            </p>
             <p className="text-text-muted">
-              • Đợt nhập: <strong className="font-mono">{batch?.batchId}</strong>
+              • Đợt nhập:{' '}
+              <strong className="font-mono">{batch?.batchId}</strong>
             </p>
             <p className="text-text-muted">
               • Phiên bản kỳ vọng: <strong>r{batch?.revision}</strong>

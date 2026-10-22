@@ -43,6 +43,7 @@ const fake = () => {
       vocabulary: [],
     }),
     entryByHeadword: jest.fn().mockResolvedValue(null),
+    entriesByHeadwords: jest.fn().mockResolvedValue(new Map()),
     senseByIdentity: jest.fn().mockResolvedValue(null),
     createEntry: jest.fn().mockResolvedValue({
       id: 'entry',
@@ -59,14 +60,60 @@ const fake = () => {
   return { unit, port: unit as unknown as ImportUnitOfWork };
 };
 describe('text import row business rules', () => {
-  it('preview distinguishes existing entry/sense, emits row errors and never writes', async () => {
+  it('07C: keeps101 preview rows ordered with one deduplicated lookup and existing sense diagnostics', async () => {
     const { unit, port } = fake();
-    unit.entryByHeadword.mockResolvedValue({
-      id: 'entry',
+    const existing = {
+      id: 'existing',
+      normalizedHeadword: 'term 0',
       status: 'DRAFT',
       ipa: null,
-      senses: [{ id: 'sense', meaningVi: 'quả táo', cefrLevel: 'A1' }],
-    });
+      senses: [{ id: 'sense', meaningVi: 'meaning 0', cefrLevel: 'A1' }],
+    };
+    unit.entriesByHeadwords.mockResolvedValue(new Map([['term 0', existing]]));
+    unit.entryByHeadword.mockImplementation((headword: string) =>
+      Promise.resolve(headword === 'term 0' ? existing : null),
+    );
+    const rows = await inspectRows(
+      port,
+      parseImport({
+        format: 'JSON',
+        rows: Array.from({ length: 101 }, (_, i) => ({
+          headword: i === 100 ? ' TERM 0 ' : `term ${i}`,
+          meaningVi: `meaning ${i}`,
+          cefrLevel: 'A1',
+        })),
+      }),
+      'A1',
+    );
+    expect(rows.map((row) => row.rowNumber)).toEqual(
+      Array.from({ length: 101 }, (_, i) => i + 1),
+    );
+    expect(rows[0].existing?.senseIds).toEqual(['sense']);
+    expect(rows[100].existing?.senseIds).toEqual([]);
+    expect(rows[50].status).toBe('READY');
+    expect(unit.entriesByHeadwords).toHaveBeenCalledTimes(1);
+    expect(unit.entriesByHeadwords).toHaveBeenCalledWith(
+      Array.from({ length: 100 }, (_, i) => `term ${i}`),
+    );
+    expect(unit.entryByHeadword).not.toHaveBeenCalled();
+    expect(unit.createEntry).not.toHaveBeenCalled();
+    expect(unit.createSense).not.toHaveBeenCalled();
+  });
+  it('preview distinguishes existing entry/sense, emits row errors and never writes', async () => {
+    const { unit, port } = fake();
+    unit.entriesByHeadwords.mockResolvedValue(
+      new Map([
+        [
+          'apple',
+          {
+            id: 'entry',
+            status: 'DRAFT',
+            ipa: null,
+            senses: [{ id: 'sense', meaningVi: 'quả táo', cefrLevel: 'A1' }],
+          },
+        ],
+      ]),
+    );
     const rows = await inspectRows(
       port,
       parseImport({

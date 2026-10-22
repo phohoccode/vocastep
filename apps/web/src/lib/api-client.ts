@@ -97,7 +97,7 @@ import {
 } from './report-contracts';
 
 const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3001/api/v1'
+  process.env.NEXT_PUBLIC_API_BASE_URL?.trim() ?? 'http://localhost:3001/api/v1'
 ).replace(/\/$/, '');
 
 export class ApiClientError extends Error {
@@ -341,14 +341,71 @@ export const api = {
   levels() {
     return request<CefrLevel[]>('/cefr-levels', arrayOf(isLevel));
   },
-  topics(level: string, page = 1, limit = 12, search?: string) {
+  topics(level?: string, page = 1, limit = 12, search?: string) {
+    const safeLimit = Math.min(Math.max(limit, 1), 50);
+    const safePage = Math.max(page, 1);
     const params = new URLSearchParams({
-      level,
-      page: String(page),
-      limit: String(limit),
+      page: String(safePage),
+      limit: String(safeLimit),
     });
-    if (search?.trim()) params.set('search', search.trim().slice(0, 100));
+    if (level && level.trim()) {
+      params.set('level', level.trim());
+    }
+    if (search && search.trim()) {
+      params.set('search', search.trim().slice(0, 100));
+    }
     return request<Topic[]>(`/topics?${params.toString()}`, arrayOf(isTopic));
+  },
+  async allTopics(
+    options: { level?: string; search?: string; maxPages?: number } = {},
+  ): Promise<{
+    data: Topic[];
+    meta: {
+      total: number;
+      totalPages: number;
+      pagesLoaded: number;
+      hasMore: boolean;
+    };
+  }> {
+    const limit = 50;
+    const maxPages = options.maxPages ?? 10;
+    const firstPage = await api.topics(options.level, 1, limit, options.search);
+    const serverTotalPages = firstPage.meta?.totalPages || 1;
+    const totalPagesToFetch = Math.min(serverTotalPages, maxPages);
+
+    if (totalPagesToFetch <= 1) {
+      return {
+        data: firstPage.data,
+        meta: {
+          total: firstPage.meta?.total ?? firstPage.data.length,
+          totalPages: serverTotalPages,
+          pagesLoaded: 1,
+          hasMore: serverTotalPages > 1,
+        },
+      };
+    }
+
+    const remainingPages = await Promise.all(
+      Array.from({ length: totalPagesToFetch - 1 }, (_, i) =>
+        api.topics(options.level, i + 2, limit, options.search),
+      ),
+    );
+
+    const all = [...firstPage.data];
+    for (const pageRes of remainingPages) {
+      all.push(...pageRes.data);
+    }
+
+    const deduped = Array.from(new Map(all.map((t) => [t.id, t])).values());
+    return {
+      data: deduped,
+      meta: {
+        total: firstPage.meta?.total ?? deduped.length,
+        totalPages: serverTotalPages,
+        pagesLoaded: totalPagesToFetch,
+        hasMore: serverTotalPages > totalPagesToFetch,
+      },
+    };
   },
   topic(slug: string) {
     return request<TopicDetail>(

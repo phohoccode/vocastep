@@ -1,5 +1,5 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
-import type { Prisma } from '../generated/prisma/client';
+import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AdminUnitOfWork } from '../admin/admin.repository';
 import { NotFoundException } from '@nestjs/common';
@@ -8,6 +8,9 @@ import type { ImportRowsQueryDto } from './import.dto';
 export const importInclude = {
   rows: { orderBy: { rowNumber: 'asc' as const } },
 };
+type ImportEntry = Prisma.VocabularyEntryGetPayload<{
+  include: { senses: true };
+}>;
 export class ImportUnitOfWork extends AdminUnitOfWork {
   constructor(private readonly client: Prisma.TransactionClient) {
     super(client);
@@ -65,6 +68,42 @@ export class ImportUnitOfWork extends AdminUnitOfWork {
       where: { normalizedHeadword },
       include: { senses: true },
     });
+  }
+  async entriesByHeadwords(
+    headwords: string[],
+  ): Promise<Map<string, ImportEntry>> {
+    const result = new Map<string, ImportEntry>();
+    if (!headwords.length) return result;
+    if (headwords.length === 1) {
+      const entry = await this.entryByHeadword(headwords[0]);
+      if (entry) result.set(headwords[0], entry);
+      return result;
+    }
+    // Preserve the reviewed schema's unicode_ci equality (e.g. cafe/café).
+    // A JS map keyed only by the stored spelling would miss collation aliases.
+    const matches = await this.client.$queryRaw<
+      { headword: string; entryId: string }[]
+    >(Prisma.sql`
+      SELECT requested.headword, entry.id AS entryId
+      FROM (${Prisma.join(
+        headwords.map((headword) => Prisma.sql`SELECT ${headword} AS headword`),
+        ' UNION ALL ',
+      )}) AS requested
+      JOIN VocabularyEntry AS entry ON entry.normalizedHeadword =
+        CONVERT(requested.headword USING utf8mb4) COLLATE utf8mb4_unicode_ci`);
+    if (!matches.length) return result;
+    const entries = await this.client.vocabularyEntry.findMany({
+      where: {
+        id: { in: [...new Set(matches.map((match) => match.entryId))] },
+      },
+      include: { senses: true },
+    });
+    const byId = new Map(entries.map((entry) => [entry.id, entry]));
+    for (const match of matches) {
+      const entry = byId.get(match.entryId);
+      if (entry) result.set(match.headword, entry);
+    }
+    return result;
   }
   topicBySlug(slug: string) {
     return this.client.topic.findUnique({ where: { slug } });

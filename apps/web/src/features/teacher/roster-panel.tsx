@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/components/auth-provider';
 import { api, ApiClientError } from '@/lib/api-client';
 import { useResource } from '@/lib/use-resource';
@@ -56,6 +56,14 @@ export function RosterPanel({
   const [removing, setRemoving] = useState(false);
   const [removalError, setRemovalError] = useState<string | null>(null);
 
+  // Stabilize onMemberCountChange callback via ref to prevent query feedback loop
+  const onMemberCountChangeRef = useRef(onMemberCountChange);
+  useEffect(() => {
+    onMemberCountChangeRef.current = onMemberCountChange;
+  }, [onMemberCountChange]);
+
+  const lastReportedCountRef = useRef<number | null>(null);
+
   function formatDate(iso: string | null | undefined): string {
     if (!iso) return '—';
     try {
@@ -78,15 +86,16 @@ export function RosterPanel({
         page,
         20,
       );
-      if (res.meta) {
-        onMemberCountChange?.(res.meta.total);
+      if (res.meta && lastReportedCountRef.current !== res.meta.total) {
+        lastReportedCountRef.current = res.meta.total;
+        onMemberCountChangeRef.current?.(res.meta.total);
       }
       return {
         members: res.data,
         meta: res.meta ?? null,
       };
     });
-  }, [session, classroomId, page, onMemberCountChange]);
+  }, [session, classroomId, page]);
 
   const resource = useResource(
     load,

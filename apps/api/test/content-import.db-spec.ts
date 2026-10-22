@@ -147,6 +147,95 @@ class FaultRepository extends ImportRepository {
 }
 
 void describe('bulk text import on guarded local database', () => {
+  void it('07C: default parser rejects oversized JSON413 without domain, receipt or audit effects', () =>
+    adminFixture(async (f) => {
+      const response = await request(f.app.getHttpServer())
+        .post('/api/v1/admin/topics')
+        .set('Origin', 'http://localhost:3000')
+        .set('Authorization', 'Bearer ' + f.principals.get('ADMIN')!)
+        .set('X-Request-ID', '07c-db-limit')
+        .send({ title: 'private-marker', padding: 'x'.repeat(150 * 1024) });
+      assert.equal(response.status, 413);
+      assert.deepEqual(response.body as unknown, {
+        success: false,
+        message: 'Request payload is too large',
+        error: { code: 'PAYLOAD_TOO_LARGE', details: [] },
+        requestId: '07c-db-limit',
+      });
+      assert.equal(response.headers['x-request-id'], '07c-db-limit');
+      assert.equal(
+        response.headers['access-control-allow-origin'],
+        'http://localhost:3000',
+      );
+      assert.equal(await f.service.client.topic.count(), 0);
+      assert.equal(await f.service.client.vocabularyEntry.count(), 0);
+      assert.equal(await f.service.client.mediaAsset.count(), 0);
+      assert.equal(await f.service.client.contentImportBatch.count(), 0);
+      assert.equal(await f.service.client.contentImportAction.count(), 0);
+      assert.equal(await f.service.client.auditLog.count(), 0);
+    }));
+
+  void it('07C: preview keeps database collation aliases, sense warnings,101 rows and hash stable without staging', () =>
+    adminFixture(async (f) => {
+      const entry = await f.createEntry('café');
+      const sense = await f.createSense(entry.id);
+      const source = input(
+        f,
+        'collation',
+        Array.from({ length: 101 }, (_, i) => ({
+          headword:
+            i === 0
+              ? `${f.namespace} cafe`
+              : i === 1
+                ? `${f.namespace} CAFÉ`.normalize('NFD')
+                : `${f.namespace} word ${i}`,
+          meaningVi: i === 0 ? 'nghĩa minh họa' : `self-authored ${i}`,
+          cefrLevel: 'A1',
+        })),
+      );
+      const preview = async () => {
+        const r = await f.call('post', 'admin/content-imports/preview', source);
+        assert.equal(r.status, 200);
+        return r.body as {
+          data: {
+            previewHash: string;
+            summary: { total: number };
+            rows: {
+              rowNumber: number;
+              existing: { entryId: string; senseIds: string[] } | null;
+              diagnostics: { code: string }[];
+            }[];
+          };
+        };
+      };
+      const first = await preview();
+      assert.equal(first.data.summary.total, 101);
+      assert.deepEqual(
+        first.data.rows.map((row) => row.rowNumber),
+        Array.from({ length: 50 }, (_, i) => i + 1),
+      );
+      assert.deepEqual(first.data.rows[0].existing, {
+        entryId: entry.id,
+        senseIds: [sense.id],
+      });
+      assert.deepEqual(first.data.rows[1].existing, {
+        entryId: entry.id,
+        senseIds: [],
+      });
+      assert(
+        first.data.rows[0].diagnostics.some((d) => d.code === 'SENSE_EXISTS'),
+      );
+      assert(
+        first.data.rows[1].diagnostics.some((d) => d.code === 'ENTRY_EXISTS'),
+      );
+      assert.equal((await preview()).data.previewHash, first.data.previewHash);
+      assert.equal(await f.service.client.contentImportBatch.count(), 0);
+      assert.equal(await f.service.client.contentImportAction.count(), 0);
+      assert.equal(await f.service.client.topic.count(), 0);
+      assert.equal(await f.service.client.vocabularyEntry.count(), 1);
+      assert.equal(await f.service.client.vocabularySense.count(), 1);
+    }));
+
   void it('04N: rejects an oversized 453 CREATE / 47 SKIP plan, then commits an explicitly reduced valid plan once as DRAFT', async () => {
     await adminFixture(async (f) => {
       const source = input(

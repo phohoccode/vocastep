@@ -71,6 +71,7 @@ describe('public content HTTP contract (offline)', () => {
     'page=1.5',
     'page=',
     'limit=51',
+    'limit=100',
     'limit=0',
     'page=100001',
     'search=' + 'a'.repeat(101),
@@ -111,6 +112,18 @@ describe('public content HTTP contract (offline)', () => {
       success: true,
       data: [],
       meta: { page: 2, limit: 5, total: 0, totalPages: 0 },
+    });
+  });
+  it('allows an unfiltered topic picker and returns the persisted CEFR without an A1 default', async () => {
+    repository.list.mockResolvedValue({ topics: [topic], total: 1 });
+    const r = await request(app.getHttpServer())
+      .get('/api/v1/topics?page=1&limit=50')
+      .expect(200);
+    expect(repository.list).toHaveBeenCalledWith({ page: 1, limit: 50 });
+    expect(r.body).toMatchObject({
+      success: true,
+      data: [{ id: 'topic', title: 'Published', level: { code: 'B1' } }],
+      meta: { page: 1, limit: 50, total: 1, totalPages: 1 },
     });
   });
   it.each(['unknown', 'draft', 'archived'])(

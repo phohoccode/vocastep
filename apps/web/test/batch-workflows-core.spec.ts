@@ -201,9 +201,7 @@ test.describe('Stage 6: Admin Batch Workflows — Contracts, Diagnostics, Safe R
       idempotencyKey,
     );
 
-    expect(capturedUrl).toContain(
-      '/admin/content-imports/batch-999/retry',
-    );
+    expect(capturedUrl).toContain('/admin/content-imports/batch-999/retry');
     expect(capturedMethod).toBe('POST');
     expect(capturedBody).toEqual({
       expectedRevision: 3,
@@ -233,10 +231,15 @@ test.describe('Stage 6: Admin Batch Workflows — Contracts, Diagnostics, Safe R
     };
 
     const idempotencyKey = 'idemp-batch-retry-999';
-    const result = await adminImportApi.retry('token-123', 'batch-999', {
-      expectedRevision: 5,
-      rowIds: ['row-3', 'row-4'],
-    }, idempotencyKey);
+    const result = await adminImportApi.retry(
+      'token-123',
+      'batch-999',
+      {
+        expectedRevision: 5,
+        rowIds: ['row-3', 'row-4'],
+      },
+      idempotencyKey,
+    );
 
     expect(capturedUrl).toContain('/admin/content-imports/batch-999/retry');
     expect(capturedMethod).toBe('POST');
@@ -424,7 +427,9 @@ test.describe('Stage 6: Admin Batch Workflows — Contracts, Diagnostics, Safe R
           JSON.stringify({
             success: true,
             message: 'OK',
-            data: Array.from({ length: 50 }, (_, i) => makeRow(`row-${i + 1}`, i + 1)),
+            data: Array.from({ length: 50 }, (_, i) =>
+              makeRow(`row-${i + 1}`, i + 1),
+            ),
             meta: { page: 1, limit: 50, total: 101, totalPages: 3 },
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -434,7 +439,9 @@ test.describe('Stage 6: Admin Batch Workflows — Contracts, Diagnostics, Safe R
           JSON.stringify({
             success: true,
             message: 'OK',
-            data: Array.from({ length: 50 }, (_, i) => makeRow(`row-${i + 51}`, i + 51)),
+            data: Array.from({ length: 50 }, (_, i) =>
+              makeRow(`row-${i + 51}`, i + 51),
+            ),
             meta: { page: 2, limit: 50, total: 101, totalPages: 3 },
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -452,7 +459,10 @@ test.describe('Stage 6: Admin Batch Workflows — Contracts, Diagnostics, Safe R
       }
     };
 
-    const rowIds = await adminImportApi.fetchAllRetryableRowIds('token-123', 'batch-101');
+    const rowIds = await adminImportApi.fetchAllRetryableRowIds(
+      'token-123',
+      'batch-101',
+    );
     expect(urlsCalled.length).toBe(3);
     expect(rowIds.length).toBe(101);
     expect(rowIds[0]).toBe('row-1');
@@ -511,7 +521,9 @@ test.describe('Stage 6: Admin Batch Workflows — Contracts, Diagnostics, Safe R
     };
 
     const res = await adminApi.retryMediaOperation('token-123', 'op-456');
-    expect(capturedUrl).toContain('/admin/media-enrichment/operations/op-456/retry');
+    expect(capturedUrl).toContain(
+      '/admin/media-enrichment/operations/op-456/retry',
+    );
     expect(capturedMethod).toBe('POST');
     expect(res.data.status).toBe('RUNNING');
   });
@@ -530,19 +542,13 @@ test.describe('Stage 6: Admin Batch Workflows — Contracts, Diagnostics, Safe R
           success: true,
           message: 'Decision recorded',
           data: {
-            id: 'enrich-1',
-            ownerId: 'admin-1',
-            provider: 'oxford',
+            suggestionId: 'enrich-1',
             status: 'ACCEPTED',
-            createdAt: '2026-10-22T00:00:00.000Z',
-            updatedAt: '2026-10-22T00:00:00.000Z',
-            topicId: null,
+            revision: 3,
             entryId: null,
             senseId: null,
-            revision: 3,
-            targetHash: 'b'.repeat(64),
-            applyAllowed: true,
-            expiresAt: null,
+            appliedFields: ['definitionEn'],
+            mode: 'LIVE',
           },
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -561,7 +567,11 @@ test.describe('Stage 6: Admin Batch Workflows — Contracts, Diagnostics, Safe R
       confirmCefr: true as const,
     };
 
-    const res = await adminApi.decideEnrichment('token-123', 'enrich-1', payload);
+    const res = await adminApi.decideEnrichment(
+      'token-123',
+      'enrich-1',
+      payload,
+    );
     expect(capturedUrl).toContain('/admin/enrichments/enrich-1/decide');
     expect(capturedMethod).toBe('POST');
     expect(capturedBody).toEqual(payload);
@@ -604,7 +614,11 @@ test.describe('Stage 6: Admin Batch Workflows — Contracts, Diagnostics, Safe R
       'key-retry-1',
     );
 
-    expect(capturedUrls[0]).toContain('/admin/batches/IMPORT/batch-strict-1/commit');
-    expect(capturedUrls[1]).toContain('/admin/batches/IMPORT/batch-strict-1/retry');
+    expect(capturedUrls[0]).toContain(
+      '/admin/batches/IMPORT/batch-strict-1/commit',
+    );
+    expect(capturedUrls[1]).toContain(
+      '/admin/batches/IMPORT/batch-strict-1/retry',
+    );
   });
 });

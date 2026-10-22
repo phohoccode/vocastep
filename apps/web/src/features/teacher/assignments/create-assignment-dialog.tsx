@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@/components/auth-provider';
 import { api, ApiClientError } from '@/lib/api-client';
+import { cn } from '@/lib/utils';
 import type {
   CefrCode,
   ClassroomTeacherView,
@@ -29,6 +30,7 @@ import {
   Check,
   ClipboardList,
   GraduationCap,
+  RotateCcw,
   Users,
 } from 'lucide-react';
 
@@ -55,7 +57,7 @@ export function CreateAssignmentDialog({
   const [title, setTitle] = useState('');
   const [instructions, setInstructions] = useState('');
   const [selectedTopicId, setSelectedTopicId] = useState('');
-  const [targetCefrLevel, setTargetCefrLevel] = useState<CefrCode>('A1');
+  const [targetCefrLevel, setTargetCefrLevel] = useState<CefrCode | null>(null);
   const [dueDateLocal, setDueDateLocal] = useState('');
   const [maxRuns, setMaxRuns] = useState<number>(1);
   const [passPercent, setPassPercent] = useState<string>('');
@@ -64,97 +66,112 @@ export function CreateAssignmentDialog({
   );
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
 
-  // Async dependencies
+  // Topic async dependencies
   const [topics, setTopics] = useState<Topic[]>([]);
+  const [loadingTopics, setLoadingTopics] = useState(false);
+  const [topicError, setTopicError] = useState<string | null>(null);
+
+  // Classroom & Student async dependencies
   const [classrooms, setClassrooms] = useState<ClassroomTeacherView[]>([]);
   const [students, setStudents] = useState<StudentOption[]>([]);
-  const [loadingDependencies, setLoadingDependencies] = useState(false);
+  const [loadingClassrooms, setLoadingClassrooms] = useState(false);
+  const [classroomError, setClassroomError] = useState<string | null>(null);
 
   // Submission state
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Load real topics and teacher classrooms when dialog opens
+  // Load published topics from catalogue without implicit A1 filter
+  const loadTopics = useCallback(async () => {
+    setLoadingTopics(true);
+    setTopicError(null);
+    try {
+      const res = await api.allTopics();
+      setTopics(res.data);
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        if (err.status === 400) {
+          setTopicError('Yêu cầu danh mục chủ đề không hợp lệ.');
+        } else if (err.status === 403) {
+          setTopicError('Tài khoản không có quyền truy cập danh mục chủ đề.');
+        } else {
+          setTopicError(err.message || 'Không thể tải danh sách chủ đề.');
+        }
+      } else {
+        setTopicError('Lỗi kết nối khi tải danh mục chủ đề từ máy chủ.');
+      }
+      setTopics([]);
+    } finally {
+      setLoadingTopics(false);
+    }
+  }, []);
+
+  // Load active teacher classrooms & rosters
+  const loadClassrooms = useCallback(async () => {
+    if (!session) return;
+    setLoadingClassrooms(true);
+    setClassroomError(null);
+    try {
+      const classroomsRes = await session.authenticated((token) =>
+        api.teacherClassrooms(token, {
+          status: 'ACTIVE',
+          page: 1,
+          limit: 50,
+        }),
+      );
+      setClassrooms(classroomsRes.data);
+
+      // Fetch students from active classrooms
+      const studentMap = new Map<string, StudentOption>();
+      for (const cls of classroomsRes.data) {
+        try {
+          const rosterRes = await session.authenticated((token) =>
+            api.teacherClassroomRoster(token, cls.id, 1, 50),
+          );
+          for (const member of rosterRes.data) {
+            if (!studentMap.has(member.student.id)) {
+              studentMap.set(member.student.id, {
+                id: member.student.id,
+                displayName: member.student.displayName,
+                classroomName: cls.name,
+              });
+            }
+          }
+        } catch {
+          // Ignore individual roster errors to allow partial progress
+        }
+      }
+      setStudents(Array.from(studentMap.values()));
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setClassroomError(err.message || 'Không thể tải danh sách lớp học.');
+      } else {
+        setClassroomError('Lỗi kết nối khi tải danh sách lớp học.');
+      }
+    } finally {
+      setLoadingClassrooms(false);
+    }
+  }, [session]);
+
+  // Initial load when dialog opens
   useEffect(() => {
     if (!open || !session) return;
-
-    let active = true;
-
-    async function loadData() {
-      try {
-        const [topicsRes, classroomsRes] = await Promise.all([
-          api.topics(targetCefrLevel, 1, 50),
-          session!.authenticated((token) =>
-            api.teacherClassrooms(token, {
-              status: 'ACTIVE',
-              page: 1,
-              limit: 50,
-            }),
-          ),
-        ]);
-
-        if (!active) return;
-        setTopics(topicsRes.data);
-        setClassrooms(classroomsRes.data);
-
-        // Pre-select first topic if available
-        if (topicsRes.data.length > 0 && !selectedTopicId) {
-          setSelectedTopicId(topicsRes.data[0].id);
-          setTargetCefrLevel(topicsRes.data[0].level.code);
-        }
-
-        // Fetch students from all active classrooms
-        const studentMap = new Map<string, StudentOption>();
-        for (const cls of classroomsRes.data) {
-          try {
-            const rosterRes = await session!.authenticated((token) =>
-              api.teacherClassroomRoster(token, cls.id, 1, 50),
-            );
-            for (const member of rosterRes.data) {
-              if (!studentMap.has(member.student.id)) {
-                studentMap.set(member.student.id, {
-                  id: member.student.id,
-                  displayName: member.student.displayName,
-                  classroomName: cls.name,
-                });
-              }
-            }
-          } catch {
-            // Ignore individual roster errors to allow partial progress
-          }
-        }
-
-        if (active) {
-          setStudents(Array.from(studentMap.values()));
-        }
-      } catch (err) {
-        if (active) {
-          if (err instanceof ApiClientError) {
-            setError(
-              err.message || 'Không thể tải danh sách lớp học và chủ đề.',
-            );
-          } else {
-            setError('Lỗi kết nối khi tải danh sách chủ đề và lớp học.');
-          }
-        }
-      } finally {
-        if (active) setLoadingDependencies(false);
-      }
-    }
-
-    void loadData();
-
-    return () => {
-      active = false;
-    };
-  }, [open, session, selectedTopicId, targetCefrLevel]);
+    void loadTopics();
+    void loadClassrooms();
+  }, [open, session, loadTopics, loadClassrooms]);
 
   function handleTopicChange(e: React.ChangeEvent<HTMLSelectElement>) {
     const topicId = e.target.value;
     setSelectedTopicId(topicId);
+    if (!topicId) {
+      setTargetCefrLevel(null);
+      return;
+    }
     const found = topics.find((t) => t.id === topicId);
-    if (found) {
+    if (found?.level?.code) {
       setTargetCefrLevel(found.level.code);
+    } else {
+      setTargetCefrLevel(null);
     }
   }
 
@@ -173,12 +190,16 @@ export function CreateAssignmentDialog({
   function resetForm() {
     setTitle('');
     setInstructions('');
+    setSelectedTopicId('');
+    setTargetCefrLevel(null);
     setDueDateLocal('');
     setMaxRuns(1);
     setPassPercent('');
     setSelectedClassroomIds([]);
     setSelectedStudentIds([]);
     setError(null);
+    setTopicError(null);
+    setClassroomError(null);
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -196,8 +217,8 @@ export function CreateAssignmentDialog({
       return;
     }
 
-    if (!selectedTopicId) {
-      setError('Vui lòng chọn một chủ đề từ vựng.');
+    if (!selectedTopicId || !targetCefrLevel) {
+      setError('Vui lòng chọn một chủ đề từ vựng hợp lệ.');
       return;
     }
 
@@ -264,22 +285,22 @@ export function CreateAssignmentDialog({
     }
   }
 
+  const selectedTopic = topics.find((t) => t.id === selectedTopicId) ?? null;
+  const loadingDependencies = loadingTopics || loadingClassrooms;
+
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
         if (!submitting) {
-          if (next) {
-            setLoadingDependencies(true);
-            setError(null);
-          } else {
+          if (!next) {
             resetForm();
           }
           onOpenChange(next);
         }
       }}
     >
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto">
         <form onSubmit={handleSubmit} className="space-y-5">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-xl font-bold">
@@ -308,7 +329,7 @@ export function CreateAssignmentDialog({
             </Label>
             <Input
               id="assignment-title"
-              placeholder="VD: Ôn tập từ vựng chủ đề Thực phẩm A1"
+              placeholder="VD: Ôn tập từ vựng chủ đề Thực phẩm"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               disabled={submitting}
@@ -319,46 +340,135 @@ export function CreateAssignmentDialog({
 
           {/* Topic & Target CEFR */}
           <div className="grid gap-4 sm:grid-cols-2">
+            {/* Column 1: Topic */}
             <div className="space-y-1.5">
-              <Label
-                htmlFor="assignment-topic"
-                className="text-sm font-semibold"
-              >
-                Chủ đề từ vựng <span className="text-destructive">*</span>
-              </Label>
+              <div className="flex h-5 items-center justify-between">
+                <Label
+                  htmlFor="assignment-topic"
+                  className="text-sm font-semibold"
+                >
+                  Chủ đề từ vựng <span className="text-destructive">*</span>
+                </Label>
+                {topics.length > 0 && (
+                  <span className="text-[11px] text-text-muted">
+                    ({topics.length} chủ đề)
+                  </span>
+                )}
+              </div>
+
               <NativeSelect
                 id="assignment-topic"
                 aria-label="Chủ đề từ vựng"
                 value={selectedTopicId}
                 onChange={handleTopicChange}
                 disabled={
-                  submitting || loadingDependencies || topics.length === 0
+                  submitting ||
+                  loadingTopics ||
+                  (topics.length === 0 && !topicError)
                 }
                 required
+                className="h-11 min-h-11 w-full"
               >
-                {topics.length === 0 ? (
+                {loadingTopics ? (
                   <option value="">Đang tải danh sách chủ đề…</option>
+                ) : topicError ? (
+                  <option value="">Lỗi tải danh mục chủ đề</option>
+                ) : topics.length === 0 ? (
+                  <option value="">Chưa có chủ đề nào được xuất bản</option>
                 ) : (
-                  topics.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.title} ({t.level.code})
+                  <>
+                    <option value="">
+                      -- Chọn chủ đề từ vựng ({topics.length} chủ đề) --
                     </option>
-                  ))
+                    {topics.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.title} ({t.level.code})
+                      </option>
+                    ))}
+                  </>
                 )}
               </NativeSelect>
+
+              {topicError ? (
+                <div className="flex items-center justify-between rounded-md border border-destructive/30 bg-destructive/10 px-2 py-1 text-[11px] text-destructive">
+                  <span className="truncate">{topicError}</span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => void loadTopics()}
+                    className="h-5 px-1.5 text-[11px] gap-1 hover:bg-destructive/20 text-destructive"
+                  >
+                    <RotateCcw className="size-3" />
+                    <span>Thử lại</span>
+                  </Button>
+                </div>
+              ) : (
+                <p className="text-[11px] text-text-muted truncate">
+                  Chọn 1 chủ đề từ danh mục để tạo bài tập.
+                </p>
+              )}
             </div>
 
+            {/* Column 2: Target CEFR */}
             <div className="space-y-1.5">
-              <Label className="text-sm font-semibold">
-                Trình độ CEFR mục tiêu
-              </Label>
-              <div className="flex h-11 min-h-11 items-center gap-2 rounded-control border border-border bg-muted/30 px-3.5 text-sm font-medium text-foreground">
-                <GraduationCap aria-hidden className="size-4 text-primary" />
-                <span>Trình độ {targetCefrLevel}</span>
-                <span className="text-xs text-text-muted">
-                  (Theo chủ đề đã chọn)
+              <div className="flex h-5 items-center justify-between">
+                <Label
+                  htmlFor="assignment-cefr-display"
+                  className="text-sm font-semibold"
+                >
+                  Trình độ CEFR mục tiêu
+                </Label>
+                <span className="text-[11px] text-text-muted">
+                  {targetCefrLevel ? 'Đã liên kết' : 'Tự động xác định'}
                 </span>
               </div>
+
+              <div
+                id="assignment-cefr-display"
+                className={cn(
+                  'flex h-11 min-h-11 w-full items-center justify-between rounded-control border px-3 text-sm font-medium transition-colors',
+                  targetCefrLevel
+                    ? 'border-primary/40 bg-primary/5 text-foreground'
+                    : 'border-dashed border-border/80 bg-muted/20 text-text-muted',
+                )}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <GraduationCap
+                    aria-hidden
+                    className={cn(
+                      'size-4 shrink-0',
+                      targetCefrLevel ? 'text-primary' : 'text-text-muted',
+                    )}
+                  />
+                  {targetCefrLevel && selectedTopic ? (
+                    <div className="flex items-center gap-1.5 truncate">
+                      <span className="font-semibold text-foreground">
+                        Trình độ {targetCefrLevel}
+                      </span>
+                      <span className="text-xs text-text-muted truncate">
+                        (Theo chủ đề: {selectedTopic.title})
+                      </span>
+                    </div>
+                  ) : (
+                    <span className="text-xs text-text-muted">
+                      Chọn chủ đề để xác định trình độ
+                    </span>
+                  )}
+                </div>
+
+                {targetCefrLevel && (
+                  <span className="shrink-0 rounded-md bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
+                    {targetCefrLevel}
+                  </span>
+                )}
+              </div>
+
+              <p className="text-[11px] text-text-muted truncate">
+                {targetCefrLevel && selectedTopic
+                  ? `Tự động áp dụng theo trình độ của "${selectedTopic.title}".`
+                  : 'Trình độ CEFR sẽ tự động cập nhật khi bạn chọn chủ đề.'}
+              </p>
             </div>
           </div>
 
@@ -458,9 +568,25 @@ export function CreateAssignmentDialog({
                 Giao cho Lớp học ({selectedClassroomIds.length} lớp đã chọn)
               </Label>
             </div>
-            {classrooms.length === 0 ? (
+            {classroomError ? (
+              <div className="flex items-center justify-between rounded-lg border border-destructive/30 bg-destructive/10 p-2 text-xs text-destructive">
+                <span>{classroomError}</span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void loadClassrooms()}
+                  className="h-6 px-2 text-[11px] gap-1"
+                >
+                  <RotateCcw className="size-3" />
+                  <span>Thử lại</span>
+                </Button>
+              </div>
+            ) : classrooms.length === 0 ? (
               <p className="text-xs text-text-muted italic">
-                Bạn chưa có lớp học nào đang hoạt động.
+                {loadingClassrooms
+                  ? 'Đang tải danh sách lớp học…'
+                  : 'Bạn chưa có lớp học nào đang hoạt động.'}
               </p>
             ) : (
               <div className="flex flex-wrap gap-2 pt-1 max-h-36 overflow-y-auto p-1">

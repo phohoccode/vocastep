@@ -9,12 +9,14 @@ import {
   isAdminAssociation,
   isTopicReadinessResult,
   isEnrichmentSuggestionDetail,
+  isEnrichmentDecisionResult,
   type AdminTopic,
   type AdminEntrySummary,
   type AdminMedia,
   type AdminSense,
   type AdminPage,
   type TopicReadinessResult,
+  type EnrichmentDecisionResult,
 } from './admin-types';
 
 export type AdminInput = Record<string, string | number | null>;
@@ -97,7 +99,11 @@ export const adminApi = {
     };
   }> => {
     const limit = 50;
-    const firstPage = await adminApi.topics(token, { ...query, page: 1, limit });
+    const firstPage = await adminApi.topics(token, {
+      ...query,
+      page: 1,
+      limit,
+    });
     const serverTotalPages = firstPage.meta.totalPages || 1;
     const totalPagesToFetch = Math.min(serverTotalPages, maxPages);
 
@@ -271,10 +277,10 @@ export const adminApi = {
     value: string,
     decision: Record<string, unknown>,
   ) =>
-    mutation(
+    mutation<EnrichmentDecisionResult>(
       token,
       `enrichments/${id(value)}/decide`,
-      isEnrichmentSuggestionDetail,
+      isEnrichmentDecisionResult,
       decision as AdminInput,
     ),
   mediaOperation: (token: string, value: string) =>

@@ -25,6 +25,16 @@ const httpErrors: Record<number, readonly [string, string]> = {
   503: ['SERVICE_UNAVAILABLE', 'Service is unavailable'],
 };
 
+// Express body-parser errors are not Nest HttpExceptions. Recognize only its
+// specific size-limit error; arbitrary objects carrying a status still fail500.
+const bodyLimitError = (error: unknown): boolean =>
+  error instanceof Error &&
+  error.name === 'PayloadTooLargeError' &&
+  'type' in error &&
+  error.type === 'entity.too.large' &&
+  'status' in error &&
+  error.status === 413;
+
 @Catch()
 export class ApiExceptionFilter implements ExceptionFilter<unknown> {
   private readonly logger = new Logger(ApiExceptionFilter.name);
@@ -34,7 +44,11 @@ export class ApiExceptionFilter implements ExceptionFilter<unknown> {
     const requestId = getRequestId(http.getRequest<CorrelatedRequest>());
     const response = http.getResponse<Response>();
     const status =
-      exception instanceof HttpException ? exception.getStatus() : 500;
+      exception instanceof HttpException
+        ? exception.getStatus()
+        : bodyLimitError(exception)
+          ? 413
+          : 500;
     const statusCode = status >= 400 && status <= 599 ? status : 500;
     const validation = exception instanceof RequestValidationException;
     const [code, message] =

@@ -59,10 +59,16 @@ export async function inspectRows(
   rows: ParsedRow[],
   level: string,
 ) {
-  const entries = new Map<
-    string,
-    Awaited<ReturnType<ImportUnitOfWork['entryByHeadword']>>
-  >();
+  const headwords = [
+    ...new Set(
+      rows.flatMap((row) =>
+        row.candidate.headword
+          ? [canonicalHeadword(row.candidate.headword)]
+          : [],
+      ),
+    ),
+  ];
+  const entries = await unit.entriesByHeadwords(headwords);
   const pronunciations = new Map<string, string>();
   const output = [];
   for (const row of rows) {
@@ -79,8 +85,6 @@ export async function inspectRows(
     let existing: { entryId: string; senseIds: string[] } | null = null;
     if (headword) {
       const lookup = canonicalHeadword(headword);
-      if (!entries.has(lookup))
-        entries.set(lookup, await unit.entryByHeadword(lookup));
       const entry = entries.get(lookup);
       if (entry) {
         const senses = entry.senses.filter(

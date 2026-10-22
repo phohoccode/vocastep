@@ -114,6 +114,37 @@ describe('Assignments HTTP auth/validation/Swagger (offline service double)', ()
     for (const role of ['TEACHER', 'ADMIN'])
       await call(method, path, role).expect(403);
   });
+  it.each(['inactive', 'deleted'] as const)(
+    'rejects a %s Teacher even with a signed access token',
+    async (state) => {
+      const id = ids.get('TEACHER')!;
+      const user = auth.users.get(id)!;
+      try {
+        if (state === 'inactive') user.status = 'INACTIVE';
+        else auth.users.delete(id);
+        await call('get', 'teacher/assignments').expect(401);
+        await call('post', 'teacher/assignments').send({}).expect(401);
+        expect(methods.list).not.toHaveBeenCalled();
+        expect(methods.create).not.toHaveBeenCalled();
+      } finally {
+        user.status = 'ACTIVE';
+        auth.users.set(id, user);
+      }
+    },
+  );
+  it.each(['title', 'topicId', 'targetCefrLevel'])(
+    'requires create field %s',
+    async (field) => {
+      const body: Record<string, unknown> = {
+        title: 'Task',
+        topicId: 'topic1',
+        targetCefrLevel: 'A1',
+      };
+      delete body[field];
+      await call('post', 'teacher/assignments').send(body).expect(400);
+      expect(methods.create).not.toHaveBeenCalled();
+    },
+  );
   it.each([
     { title: '' },
     { title: ' '.repeat(2) },

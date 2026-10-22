@@ -100,6 +100,45 @@ describe('API HTTP contract', () => {
     });
   });
 
+  it('07C: maps the default JSON parser size limit to safe413 with correlation and CORS', async () => {
+    const response = await request(app.getHttpServer())
+      .post('/api/v1/_contract-test')
+      .set('Origin', 'http://localhost:3000')
+      .set('X-Request-ID', '07c-default-parser')
+      .send({ label: 'private-do-not-echo', padding: 'x'.repeat(150 * 1024) })
+      .expect(413);
+    expect(response.body as ErrorResponse).toEqual({
+      success: false,
+      message: 'Request payload is too large',
+      error: { code: 'PAYLOAD_TOO_LARGE', details: [] },
+      requestId: '07c-default-parser',
+    });
+    expect(response.headers['x-request-id']).toBe('07c-default-parser');
+    expect(response.headers['access-control-allow-origin']).toBe(
+      'http://localhost:3000',
+    );
+    expect(JSON.stringify(response.body)).not.toContain('private-do-not-echo');
+  });
+
+  it.each(['name', 'type'])(
+    '07C: does not trust arbitrary status413 with only a matching parser %s',
+    async (kind) => {
+      const log = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+      try {
+        const response = await request(app.getHttpServer())
+          .get(`/api/v1/_contract-test/untrusted-status/${kind}`)
+          .expect(500);
+        expect(response.body as ErrorResponse).toMatchObject({
+          success: false,
+          error: { code: 'INTERNAL_SERVER_ERROR', details: [] },
+        });
+        expect(JSON.stringify(response.body)).not.toContain('private-error');
+      } finally {
+        log.mockRestore();
+      }
+    },
+  );
+
   it.each([
     [400, 'BAD_REQUEST'],
     [401, 'UNAUTHORIZED'],

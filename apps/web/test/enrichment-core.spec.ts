@@ -16,6 +16,10 @@ import {
 } from '../src/lib/admin-enrichment-contracts';
 import { SYNTHETIC_CANDIDATES } from './fixtures/synthetic-fixtures';
 import type { AdminEntry, AdminSense } from '../src/lib/admin-types';
+import {
+  isEnrichmentSuggestionDetail,
+  isEnrichmentDecisionResult,
+} from '../src/lib/admin-types';
 
 test.describe('Enrichment Core — Contracts, Validation & License Policies', () => {
   test('validates extended CEFR levels including UNKNOWN and all 7 CEFR codes', () => {
@@ -374,5 +378,101 @@ test.describe('Enrichment Core — Contracts, Validation & License Policies', ()
 
     expect(canDirectlyApply(draftEntry)).toBe(true);
     expect(canDirectlyApply(publishedEntry)).toBe(false);
+  });
+
+  test('S7A-09 regression: isEnrichmentSuggestionDetail accepts real backend API shape with nested target and without ownerId/createdAt', () => {
+    // Exact response shape from backend GET /admin/enrichments/:id (enrichment.service.ts:349-383)
+    const backendResponse = {
+      id: 'sug-test-12345',
+      provider: 'MANUAL',
+      mode: 'MANUAL',
+      providerId: 'manual',
+      licenseStatus: 'APPROVED_TEST_ONLY',
+      applyAllowed: true,
+      transient: false,
+      target: {
+        topicId: 'top-123',
+        entryId: 'ent-456',
+        senseId: 'sen-789',
+      },
+      targetHash: 'hash-abc-123',
+      revision: 0,
+      status: 'CANDIDATES_AVAILABLE',
+      expired: false,
+      failureCode: null,
+      candidates: [
+        {
+          id: 'manual',
+          providerSenseId: 'manual',
+          values: {
+            definitionEn: 'A manual definition.',
+            ipa: '/mæn.ju.əl/',
+          },
+          provenance: {
+            definitionEn: {
+              sourceRef: 'manual-input',
+              fetchedAt: '2026-10-22T00:00:00.000Z',
+            },
+          },
+          unavailable: [],
+          review: 'NEEDS_REVIEW',
+        },
+      ],
+      expiresAt: null,
+      decisions: [],
+      comparison: null,
+    };
+
+    expect(isEnrichmentSuggestionDetail(backendResponse)).toBe(true);
+
+    // Rejects missing id, target or revision
+    expect(
+      isEnrichmentSuggestionDetail({ ...backendResponse, id: undefined }),
+    ).toBe(false);
+    expect(
+      isEnrichmentSuggestionDetail({ ...backendResponse, target: null }),
+    ).toBe(false);
+    expect(
+      isEnrichmentSuggestionDetail({ ...backendResponse, revision: '0' }),
+    ).toBe(false);
+  });
+
+  test('S7A-09 regression: isEnrichmentDecisionResult accepts real backend decide result', () => {
+    // Exact response shape from backend POST /admin/enrichments/:id/decide (enrichment.service.ts:640-653)
+    const backendDecideResult = {
+      suggestionId: 'sug-test-12345',
+      status: 'REJECTED',
+      revision: 1,
+      entryId: 'ent-456',
+      senseId: null,
+      appliedFields: [],
+      mode: 'MANUAL',
+    };
+
+    expect(isEnrichmentDecisionResult(backendDecideResult)).toBe(true);
+
+    const backendAcceptResult = {
+      suggestionId: 'sug-test-12345',
+      status: 'ACCEPTED',
+      revision: 1,
+      entryId: 'ent-456',
+      senseId: 'sen-789',
+      appliedFields: ['definitionEn'],
+      mode: 'MANUAL',
+    };
+
+    expect(isEnrichmentDecisionResult(backendAcceptResult)).toBe(true);
+
+    // Rejects invalid decide shapes
+    expect(
+      isEnrichmentDecisionResult({ status: 'REJECTED', revision: 1 }),
+    ).toBe(false);
+    expect(
+      isEnrichmentDecisionResult({
+        suggestionId: 'sug-1',
+        status: 123,
+        revision: 1,
+      }),
+    ).toBe(false);
   });
 });

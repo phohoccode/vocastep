@@ -61,14 +61,20 @@ export function ReviewQueue() {
   const { session } = useAuth();
 
   // Active review tab: 'TOPICS' | 'MEDIA' | 'ENTRIES'
-  const [activeTab, setActiveTab] = useState<'TOPICS' | 'MEDIA' | 'ENTRIES'>('TOPICS');
+  const [activeTab, setActiveTab] = useState<'TOPICS' | 'MEDIA' | 'ENTRIES'>(
+    'TOPICS',
+  );
 
   // Tab 1: Draft Topics state
   const [topics, setTopics] = useState<AdminTopic[]>([]);
   const [isLoadingTopics, setIsLoadingTopics] = useState(false);
   const [topicsError, setTopicsError] = useState<string | null>(null);
-  const [serverReadiness, setServerReadiness] = useState<Record<string, TopicReadinessResult>>({});
-  const [loadingReadinessId, setLoadingReadinessId] = useState<string | null>(null);
+  const [serverReadiness, setServerReadiness] = useState<
+    Record<string, TopicReadinessResult>
+  >({});
+  const [loadingReadinessId, setLoadingReadinessId] = useState<string | null>(
+    null,
+  );
 
   // Tab 2: Media Review Queue state
   const [mediaList, setMediaList] = useState<AdminMedia[]>([]);
@@ -87,7 +93,9 @@ export function ReviewQueue() {
   const [mediaOperations, setMediaOperations] = useState<BatchSummary[]>([]);
   const [isLoadingMediaOps, setIsLoadingMediaOps] = useState(false);
   const [mediaOpsError, setMediaOpsError] = useState<string | null>(null);
-  const [retryingMediaOpId, setRetryingMediaOpId] = useState<string | null>(null);
+  const [retryingMediaOpId, setRetryingMediaOpId] = useState<string | null>(
+    null,
+  );
 
   // Tab 3: Dictionary Enrichment state
   const [entries, setEntries] = useState<AdminEntrySummary[]>([]);
@@ -95,22 +103,37 @@ export function ReviewQueue() {
   const [entriesError, setEntriesError] = useState<string | null>(null);
   const [selectedEntryForEnrichment, setSelectedEntryForEnrichment] =
     useState<AdminEntry | null>(null);
-  const [isOpeningEnrichment, setIsOpeningEnrichment] = useState<string | null>(null);
+  const [isOpeningEnrichment, setIsOpeningEnrichment] = useState<string | null>(
+    null,
+  );
 
   // Saved Enrichment Proposal Queue (ISSUE-03)
-  const [savedEnrichmentBatches, setSavedEnrichmentBatches] = useState<BatchSummary[]>([]);
-  const [isLoadingSavedEnrichments, setIsLoadingSavedEnrichments] = useState(false);
-  const [savedEnrichmentsError, setSavedEnrichmentsError] = useState<string | null>(null);
+  const [savedEnrichmentBatches, setSavedEnrichmentBatches] = useState<
+    BatchSummary[]
+  >([]);
+  const [isLoadingSavedEnrichments, setIsLoadingSavedEnrichments] =
+    useState(false);
+  const [savedEnrichmentsError, setSavedEnrichmentsError] = useState<
+    string | null
+  >(null);
 
   // Saved Enrichment Detail & Single-item Decision Dialog
-  const [activeEnrichmentBatchId, setActiveEnrichmentBatchId] = useState<string | null>(null);
-  const [enrichmentDetail, setEnrichmentDetail] = useState<EnrichmentSuggestionDetail | null>(null);
-  const [isLoadingEnrichmentDetail, setIsLoadingEnrichmentDetail] = useState(false);
-  const [enrichmentDetailError, setEnrichmentDetailError] = useState<string | null>(null);
+  const [activeEnrichmentBatchId, setActiveEnrichmentBatchId] = useState<
+    string | null
+  >(null);
+  const [enrichmentDetail, setEnrichmentDetail] =
+    useState<EnrichmentSuggestionDetail | null>(null);
+  const [isLoadingEnrichmentDetail, setIsLoadingEnrichmentDetail] =
+    useState(false);
+  const [enrichmentDetailError, setEnrichmentDetailError] = useState<
+    string | null
+  >(null);
   const [confirmSourceRights, setConfirmSourceRights] = useState(false);
   const [confirmCefr, setConfirmCefr] = useState(false);
   const [isDecidingEnrichment, setIsDecidingEnrichment] = useState(false);
-  const [enrichmentDecisionError, setEnrichmentDecisionError] = useState<string | null>(null);
+  const [enrichmentDecisionError, setEnrichmentDecisionError] = useState<
+    string | null
+  >(null);
 
   // Fetch Draft Topics
   const loadDraftTopics = useCallback(async () => {
@@ -184,7 +207,9 @@ export function ReviewQueue() {
       setMediaOperations(res.data);
     } catch (err: unknown) {
       if (err instanceof ApiClientError) {
-        setMediaOpsError(err.message || 'Lỗi khi tải danh sách tiến trình media');
+        setMediaOpsError(
+          err.message || 'Lỗi khi tải danh sách tiến trình media',
+        );
       } else {
         setMediaOpsError('Không thể kết nối máy chủ để tải tiến trình media');
       }
@@ -228,9 +253,13 @@ export function ReviewQueue() {
       setSavedEnrichmentBatches(res.data);
     } catch (err: unknown) {
       if (err instanceof ApiClientError) {
-        setSavedEnrichmentsError(err.message || 'Lỗi khi tải hàng đợi đề xuất từ điển');
+        setSavedEnrichmentsError(
+          err.message || 'Lỗi khi tải hàng đợi đề xuất từ điển',
+        );
       } else {
-        setSavedEnrichmentsError('Không thể kết nối máy chủ để tải hàng đợi đề xuất');
+        setSavedEnrichmentsError(
+          'Không thể kết nối máy chủ để tải hàng đợi đề xuất',
+        );
       }
     } finally {
       setIsLoadingSavedEnrichments(false);
@@ -300,12 +329,16 @@ export function ReviewQueue() {
       await session.authenticated((token) =>
         adminApi.rejectMedia(token, rejectingMedia.id, trimmed),
       );
-      setMediaFeedback(`Đã từ chối tài nguyên media ${rejectingMedia.id} thành công.`);
+      setMediaFeedback(
+        `Đã từ chối tài nguyên media ${rejectingMedia.id} thành công.`,
+      );
       setRejectingMedia(null);
       await loadDraftMedia();
     } catch (err: unknown) {
       if (err instanceof ApiClientError) {
-        setRejectError(err.message || 'Lỗi từ chối tài nguyên media từ máy chủ.');
+        setRejectError(
+          err.message || 'Lỗi từ chối tài nguyên media từ máy chủ.',
+        );
       } else {
         setRejectError('Lỗi kết nối máy chủ khi gửi lý do từ chối.');
       }
@@ -322,13 +355,19 @@ export function ReviewQueue() {
       await session.authenticated((token) =>
         adminApi.retryMediaOperation(token, operationId),
       );
-      setMediaFeedback(`Đã kích hoạt thử lại an toàn cho tiến trình media ${operationId}.`);
+      setMediaFeedback(
+        `Đã kích hoạt thử lại an toàn cho tiến trình media ${operationId}.`,
+      );
       await loadMediaOperations();
     } catch (err: unknown) {
       if (err instanceof ApiClientError) {
-        setMediaFeedback(`Lỗi thử lại: ${err.message || 'Thao tác không được phép'}`);
+        setMediaFeedback(
+          `Lỗi thử lại: ${err.message || 'Thao tác không được phép'}`,
+        );
       } else {
-        setMediaFeedback('Lỗi kết nối khi gửi yêu cầu thử lại tiến trình media.');
+        setMediaFeedback(
+          'Lỗi kết nối khi gửi yêu cầu thử lại tiến trình media.',
+        );
       }
     } finally {
       setRetryingMediaOpId(null);
@@ -370,7 +409,9 @@ export function ReviewQueue() {
   ) => {
     if (!activeEnrichmentBatchId || !enrichmentDetail) return;
     if (action === 'ACCEPT' && !confirmSourceRights) {
-      setEnrichmentDecisionError('Bạn phải xác nhận tính hợp lệ của quyền nguồn dữ liệu.');
+      setEnrichmentDecisionError(
+        'Bạn phải xác nhận tính hợp lệ của quyền nguồn dữ liệu.',
+      );
       return;
     }
 
@@ -383,9 +424,16 @@ export function ReviewQueue() {
       expectedRevision: enrichmentDetail.revision,
       expectedTargetHash: enrichmentDetail.targetHash,
       action,
-      candidateId: action === 'ACCEPT' ? (candidateId || enrichmentDetail.candidates?.[0]?.id) : undefined,
-      fields: (action === 'ACCEPT' ? ['definitionEn'] : []) as ('definitionEn' | 'ipa' | 'collocations' | 'morphology')[],
-      overwriteFields: [] as ('definitionEn' | 'ipa' | 'collocations' | 'morphology')[],
+      candidateId:
+        action === 'ACCEPT'
+          ? candidateId || enrichmentDetail.candidates?.[0]?.id
+          : undefined,
+      fields: (action === 'ACCEPT' ? ['definitionEn'] : []) as (
+        'definitionEn' | 'ipa' | 'collocations' | 'morphology'
+      )[],
+      overwriteFields: [] as (
+        'definitionEn' | 'ipa' | 'collocations' | 'morphology'
+      )[],
       confirmSourceRights: true as const,
       confirmCefr: confirmCefr ? (true as const) : undefined,
     };
@@ -531,11 +579,12 @@ export function ReviewQueue() {
       {activeTab === 'TOPICS' && (
         <div className="space-y-4">
           <div className="rounded-2xl border border-border/70 bg-surface/90 p-4 text-xs text-text-muted leading-relaxed">
-            <strong className="text-foreground">Nguyên tắc xuất bản:</strong> Mỗi chủ
-            đề chỉ được phép xuất bản khi thỏa mãn đầy đủ 5 tiêu chí: Thông tin cơ
-            bản, tối thiểu 5 nghĩa từ vựng, cấp độ CEFR đồng nhất, ảnh minh họa
-            được duyệt (APPROVED), và phát âm audio được duyệt (APPROVED). Đánh giá
-            thực tế được xác thực trực tiếp qua máy chủ (`/admin/topics/:id/readiness`).
+            <strong className="text-foreground">Nguyên tắc xuất bản:</strong>{' '}
+            Mỗi chủ đề chỉ được phép xuất bản khi thỏa mãn đầy đủ 5 tiêu chí:
+            Thông tin cơ bản, tối thiểu 5 nghĩa từ vựng, cấp độ CEFR đồng nhất,
+            ảnh minh họa được duyệt (APPROVED), và phát âm audio được duyệt
+            (APPROVED). Đánh giá thực tế được xác thực trực tiếp qua máy chủ
+            (`/admin/topics/:id/readiness`).
           </div>
 
           {isLoadingTopics ? (
@@ -550,7 +599,8 @@ export function ReviewQueue() {
                 Không có chủ đề DRAFT nào
               </p>
               <p className="text-xs text-text-muted mt-1">
-                Tất cả các chủ đề hiện tại đã được xuất bản hoặc chưa có chủ đề nào trong cơ sở dữ liệu.
+                Tất cả các chủ đề hiện tại đã được xuất bản hoặc chưa có chủ đề
+                nào trong cơ sở dữ liệu.
               </p>
             </EmptyState>
           ) : (
@@ -655,12 +705,14 @@ export function ReviewQueue() {
                                   : 'Chưa đủ điều kiện'}
                               </strong>
                             </p>
-                            {serverReadiness[t.id].publicationIssues.length > 0 && (
+                            {serverReadiness[t.id].publicationIssues.length >
+                              0 && (
                               <ul className="list-disc list-inside text-destructive space-y-0.5">
                                 {serverReadiness[t.id].publicationIssues.map(
                                   (issue, idx) => (
                                     <li key={idx}>
-                                      {issue.messages.join(', ')} ({issue.field})
+                                      {issue.messages.join(', ')} ({issue.field}
+                                      )
                                     </li>
                                   ),
                                 )}
@@ -716,13 +768,16 @@ export function ReviewQueue() {
           <div className="rounded-2xl border border-amber-300/40 bg-amber-500/10 p-4 text-xs text-amber-900 dark:text-amber-300 leading-relaxed space-y-1">
             <p className="font-bold flex items-center gap-1.5">
               <ShieldAlert className="size-4 text-amber-700" />
-              <span>Thẩm định bản quyền, tính an toàn và chi phí tài nguyên media</span>
+              <span>
+                Thẩm định bản quyền, tính an toàn và chi phí tài nguyên media
+              </span>
             </p>
             <p className="text-text-muted">
-              Quản trị viên cần kiểm tra kỹ nguồn gốc (provenance), giấy phép (license),
-              và tính an toàn. Hệ thống không duyệt mù quáng hàng loạt. Với tiến trình TTS
-              hoặc AI media, hệ thống tuân thủ nghiêm ngặt chính sách phòng tránh chi phí
-              bằng cơ chế không tự động tạo lại byte khi chưa xác thực.
+              Quản trị viên cần kiểm tra kỹ nguồn gốc (provenance), giấy phép
+              (license), và tính an toàn. Hệ thống không duyệt mù quáng hàng
+              loạt. Với tiến trình TTS hoặc AI media, hệ thống tuân thủ nghiêm
+              ngặt chính sách phòng tránh chi phí bằng cơ chế không tự động tạo
+              lại byte khi chưa xác thực.
             </p>
           </div>
 
@@ -750,7 +805,8 @@ export function ReviewQueue() {
                   Không có media nào đang chờ duyệt
                 </p>
                 <p className="text-xs text-text-muted mt-1">
-                  Tất cả các tệp hình ảnh và âm thanh hiện đã được phê duyệt (APPROVED) hoặc lưu trữ.
+                  Tất cả các tệp hình ảnh và âm thanh hiện đã được phê duyệt
+                  (APPROVED) hoặc lưu trữ.
                 </p>
               </EmptyState>
             ) : (
@@ -831,7 +887,9 @@ export function ReviewQueue() {
                           type="button"
                           variant="outline"
                           size="sm"
-                          disabled={approvingMediaId === m.id || isSubmittingReject}
+                          disabled={
+                            approvingMediaId === m.id || isSubmittingReject
+                          }
                           onClick={() => handleOpenRejectDialog(m)}
                           className="h-8 text-xs px-2.5 text-destructive hover:bg-destructive/10 border-destructive/30"
                         >
@@ -842,13 +900,17 @@ export function ReviewQueue() {
                         <Button
                           type="button"
                           size="sm"
-                          disabled={approvingMediaId === m.id || isSubmittingReject}
+                          disabled={
+                            approvingMediaId === m.id || isSubmittingReject
+                          }
                           onClick={() => void handleApproveMedia(m.id)}
                           className={`${primaryButton} h-8 text-xs px-3 gap-1`}
                         >
                           <ShieldCheck className="size-3.5" />
                           <span>
-                            {approvingMediaId === m.id ? 'Đang duyệt…' : 'Phê duyệt'}
+                            {approvingMediaId === m.id
+                              ? 'Đang duyệt…'
+                              : 'Phê duyệt'}
                           </span>
                         </Button>
                       </div>
@@ -891,8 +953,11 @@ export function ReviewQueue() {
             ) : (
               <div className="space-y-3">
                 {mediaOperations.map((op) => {
-                  const isAmbiguous = op.status === 'UNKNOWN' || op.status === 'FAILED';
-                  const canRecover = op.commands?.some((c) => c.action === 'RECOVER');
+                  const isAmbiguous =
+                    op.status === 'UNKNOWN' || op.status === 'FAILED';
+                  const canRecover = op.commands?.some(
+                    (c) => c.action === 'RECOVER',
+                  );
 
                   return (
                     <Card
@@ -927,7 +992,8 @@ export function ReviewQueue() {
                         </div>
 
                         <span className="text-text-muted text-[11px]">
-                          Tạo lúc: {new Date(op.createdAt).toLocaleString('vi-VN')}
+                          Tạo lúc:{' '}
+                          {new Date(op.createdAt).toLocaleString('vi-VN')}
                         </span>
                       </div>
 
@@ -946,7 +1012,9 @@ export function ReviewQueue() {
                           </strong>
                         </div>
                         <div>
-                          <span className="text-text-muted">Có thể thử lại: </span>
+                          <span className="text-text-muted">
+                            Có thể thử lại:{' '}
+                          </span>
                           <strong className="text-amber-700 dark:text-amber-300 font-mono">
                             {op.counts.retryable}
                           </strong>
@@ -968,9 +1036,11 @@ export function ReviewQueue() {
                               Cảnh báo chi phí & bảo toàn tài nguyên:
                             </p>
                             <p className="text-text-muted">
-                              Trạng thái {op.status} không tự động tái tạo TTS hoặc
-                              gọi provider bên ngoài để tránh phát sinh chi phí lặp lại.
-                              Hệ thống chỉ cho phép khôi phục qua biên nhận byte đã tồn tại (`FINALIZE_EXISTING_BYTES_ONLY`).
+                              Trạng thái {op.status} không tự động tái tạo TTS
+                              hoặc gọi provider bên ngoài để tránh phát sinh chi
+                              phí lặp lại. Hệ thống chỉ cho phép khôi phục qua
+                              biên nhận byte đã tồn tại
+                              (`FINALIZE_EXISTING_BYTES_ONLY`).
                             </p>
                           </div>
                         </div>
@@ -984,7 +1054,9 @@ export function ReviewQueue() {
                             size="sm"
                             variant="outline"
                             disabled={retryingMediaOpId === op.id}
-                            onClick={() => void handleRetryMediaOperation(op.id)}
+                            onClick={() =>
+                              void handleRetryMediaOperation(op.id)
+                            }
                             className="h-7 text-xs gap-1 border-amber-500/40 text-amber-900 dark:text-amber-300 hover:bg-amber-500/10"
                           >
                             <RotateCcw className="size-3" />
@@ -1009,10 +1081,11 @@ export function ReviewQueue() {
       {activeTab === 'ENTRIES' && (
         <div className="space-y-6">
           <div className="rounded-2xl border border-border/70 bg-surface/90 p-4 text-xs text-text-muted leading-relaxed">
-            <strong className="text-foreground">Làm giàu từ điển:</strong> Thẩm định
-            hàng đợi đề xuất từ điển đã lưu (`CANDIDATES_AVAILABLE`) hoặc tra cứu đối
-            chiếu độc lập. Mọi quyết định áp dụng vào từ điển đều yêu cầu xác thực
-            quyền tác giả nguồn và kiểm tra hạn sử dụng của bản đề xuất.
+            <strong className="text-foreground">Làm giàu từ điển:</strong> Thẩm
+            định hàng đợi đề xuất từ điển đã lưu (`CANDIDATES_AVAILABLE`) hoặc
+            tra cứu đối chiếu độc lập. Mọi quyết định áp dụng vào từ điển đều
+            yêu cầu xác thực quyền tác giả nguồn và kiểm tra hạn sử dụng của bản
+            đề xuất.
           </div>
 
           {/* Section 1: Saved Enrichment Proposal Queue (ISSUE-03) */}
@@ -1020,7 +1093,9 @@ export function ReviewQueue() {
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
                 <Sparkles className="size-4 text-primary" />
-                <span>Hàng đợi Đề xuất Từ điển đã lưu (Saved Enrichment Queue)</span>
+                <span>
+                  Hàng đợi Đề xuất Từ điển đã lưu (Saved Enrichment Queue)
+                </span>
                 {savedEnrichmentBatches.length > 0 && (
                   <Badge variant="outline" className="text-xs">
                     {savedEnrichmentBatches.length} đề xuất
@@ -1047,7 +1122,8 @@ export function ReviewQueue() {
               </Card>
             ) : savedEnrichmentBatches.length === 0 ? (
               <Card className="p-4 text-center text-xs text-text-muted border-border/60">
-                Không có đề xuất từ điển nào đang chờ duyệt trong hàng đợi persisted (`CANDIDATES_AVAILABLE`).
+                Không có đề xuất từ điển nào đang chờ duyệt trong hàng đợi
+                persisted (`CANDIDATES_AVAILABLE`).
               </Card>
             ) : (
               <div className="grid gap-3 sm:grid-cols-2">
@@ -1073,14 +1149,26 @@ export function ReviewQueue() {
 
                         <div className="text-[11px] text-text-muted space-y-1">
                           <p>
-                            Số ứng viên: <strong>{batch.counts.succeeded || batch.counts.total} ứng viên</strong>
+                            Số ứng viên:{' '}
+                            <strong>
+                              {batch.counts.succeeded || batch.counts.total} ứng
+                              viên
+                            </strong>
                           </p>
                           {batch.expiresAt && (
                             <p className="flex items-center gap-1">
                               <Clock className="size-3 text-text-muted" />
-                              <span>Hết hạn: {new Date(batch.expiresAt).toLocaleString('vi-VN')}</span>
+                              <span>
+                                Hết hạn:{' '}
+                                {new Date(batch.expiresAt).toLocaleString(
+                                  'vi-VN',
+                                )}
+                              </span>
                               {isExpired && (
-                                <Badge variant="destructive" className="text-[9px] py-0 px-1">
+                                <Badge
+                                  variant="destructive"
+                                  className="text-[9px] py-0 px-1"
+                                >
                                   Hết hạn
                                 </Badge>
                               )}
@@ -1096,7 +1184,9 @@ export function ReviewQueue() {
                         <Button
                           type="button"
                           size="sm"
-                          onClick={() => void handleOpenSavedEnrichmentDetail(batch.id)}
+                          onClick={() =>
+                            void handleOpenSavedEnrichmentDetail(batch.id)
+                          }
                           className={`${primaryButton} h-7 text-xs px-2.5`}
                         >
                           <span>Thẩm định đề xuất</span>
@@ -1114,7 +1204,9 @@ export function ReviewQueue() {
           <div className="space-y-3 border-t border-border/50 pt-5">
             <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
               <BookOpen className="size-4 text-primary" />
-              <span>Tra cứu từ điển độc lập (Live Lookup & Entry Enrichment)</span>
+              <span>
+                Tra cứu từ điển độc lập (Live Lookup & Entry Enrichment)
+              </span>
             </h3>
 
             {isLoadingEntries ? (
@@ -1151,7 +1243,8 @@ export function ReviewQueue() {
                         )}
                       </div>
                       <p className="text-xs text-text-muted">
-                        Số nghĩa: <strong>{entry.senses?.length || 0} nghĩa</strong>
+                        Số nghĩa:{' '}
+                        <strong>{entry.senses?.length || 0} nghĩa</strong>
                       </p>
                     </div>
 
@@ -1197,8 +1290,8 @@ export function ReviewQueue() {
               <span>Từ chối tài nguyên Media</span>
             </DialogTitle>
             <DialogDescription className="text-xs text-text-muted">
-              Nhập lý do từ chối để thông báo cho người tải lên và lưu vết kiểm duyệt
-              vào hệ thống. Lý do là bắt buộc (1 - 500 ký tự).
+              Nhập lý do từ chối để thông báo cho người tải lên và lưu vết kiểm
+              duyệt vào hệ thống. Lý do là bắt buộc (1 - 500 ký tự).
             </DialogDescription>
           </DialogHeader>
 
@@ -1206,7 +1299,10 @@ export function ReviewQueue() {
             {rejectingMedia && (
               <div className="rounded-lg bg-muted/40 p-2.5 space-y-1 border border-border/60">
                 <p>
-                  ID: <span className="font-mono font-bold">{rejectingMedia.id}</span>
+                  ID:{' '}
+                  <span className="font-mono font-bold">
+                    {rejectingMedia.id}
+                  </span>
                 </p>
                 <p>
                   Mô tả: {rejectingMedia.altText || '(Không có alt)'} · Loại:{' '}
@@ -1216,7 +1312,10 @@ export function ReviewQueue() {
             )}
 
             <div className="space-y-1">
-              <label htmlFor="reject-reason-input" className="font-semibold text-foreground">
+              <label
+                htmlFor="reject-reason-input"
+                className="font-semibold text-foreground"
+              >
                 Lý do từ chối <span className="text-destructive">*</span>
               </label>
               <Textarea
@@ -1229,7 +1328,13 @@ export function ReviewQueue() {
               />
               <div className="flex justify-between text-[11px] text-text-muted">
                 <span>Tối thiểu 1 ký tự</span>
-                <span className={rejectReason.length > 500 ? 'text-destructive font-bold' : ''}>
+                <span
+                  className={
+                    rejectReason.length > 500
+                      ? 'text-destructive font-bold'
+                      : ''
+                  }
+                >
                   {rejectReason.length}/500 ký tự
                 </span>
               </div>
@@ -1297,8 +1402,9 @@ export function ReviewQueue() {
               <span>Thẩm định Đề xuất Làm giàu Từ điển</span>
             </DialogTitle>
             <DialogDescription className="text-xs text-text-muted">
-              Đề xuất được đối soát authoritative từ máy chủ (`/admin/enrichments/:id`).
-              Thao tác thẩm định được thực hiện cho từng bản ghi riêng biệt.
+              Đề xuất được đối soát authoritative từ máy chủ
+              (`/admin/enrichments/:id`). Thao tác thẩm định được thực hiện cho
+              từng bản ghi riêng biệt.
             </DialogDescription>
           </DialogHeader>
 
@@ -1329,27 +1435,37 @@ export function ReviewQueue() {
                           : 'bg-destructive/15 text-destructive text-[10px]'
                       }
                     >
-                      {enrichmentDetail.applyAllowed ? 'Cho phép áp dụng' : 'Khóa áp dụng'}
+                      {enrichmentDetail.applyAllowed
+                        ? 'Cho phép áp dụng'
+                        : 'Khóa áp dụng'}
                     </Badge>
                   </div>
                 </div>
                 <p className="text-text-muted">
-                  Nguồn/Chế độ: <strong>{enrichmentDetail.mode}</strong> · Bản quyền:{' '}
-                  <strong>{enrichmentDetail.licenseStatus}</strong>
+                  Nguồn/Chế độ: <strong>{enrichmentDetail.mode}</strong> · Bản
+                  quyền: <strong>{enrichmentDetail.licenseStatus}</strong>
                 </p>
                 {enrichmentDetail.expiresAt && (
                   <p className="text-text-muted">
                     Hạn thẩm định:{' '}
-                    <strong>{new Date(enrichmentDetail.expiresAt).toLocaleString('vi-VN')}</strong>
+                    <strong>
+                      {new Date(enrichmentDetail.expiresAt).toLocaleString(
+                        'vi-VN',
+                      )}
+                    </strong>
                   </p>
                 )}
               </div>
 
               {/* Candidates list */}
               <div className="space-y-2">
-                <h4 className="font-bold text-foreground">Ứng viên đề xuất ({enrichmentDetail.candidates?.length || 0}):</h4>
+                <h4 className="font-bold text-foreground">
+                  Ứng viên đề xuất ({enrichmentDetail.candidates?.length || 0}):
+                </h4>
                 {enrichmentDetail.candidates?.length === 0 ? (
-                  <p className="text-text-muted italic">Không tìm thấy ứng viên đề xuất nào trong bản ghi này.</p>
+                  <p className="text-text-muted italic">
+                    Không tìm thấy ứng viên đề xuất nào trong bản ghi này.
+                  </p>
                 ) : (
                   <div className="space-y-2">
                     {enrichmentDetail.candidates?.map((c, idx) => (
@@ -1359,22 +1475,59 @@ export function ReviewQueue() {
                       >
                         <div className="flex items-center justify-between">
                           <span className="font-bold text-sm text-foreground">
-                            {c.headword}
+                            {c.headword ||
+                              (c.values as Record<string, string> | undefined)
+                                ?.headword ||
+                              (c.values as Record<string, string> | undefined)
+                                ?.definitionEn ||
+                              'Ứng viên đề xuất'}
                           </span>
-                          {c.pos && (
+                          {(c.pos ||
+                            (c.values as Record<string, string> | undefined)
+                              ?.partOfSpeech) && (
                             <Badge variant="outline" className="text-[10px]">
-                              {c.pos}
+                              {c.pos ||
+                                (c.values as Record<string, string> | undefined)
+                                  ?.partOfSpeech}
                             </Badge>
                           )}
                         </div>
-                        {c.ipa && (
-                          <p className="font-mono text-text-muted text-[11px]">IPA: {c.ipa}</p>
+                        {(c.ipa ||
+                          (c.values as Record<string, string> | undefined)
+                            ?.ipa) && (
+                          <p className="font-mono text-text-muted text-[11px]">
+                            IPA:{' '}
+                            {c.ipa ||
+                              (c.values as Record<string, string> | undefined)
+                                ?.ipa}
+                          </p>
                         )}
-                        {c.definitionEn && (
-                          <p className="text-foreground">Định nghĩa EN: {c.definitionEn}</p>
+                        {(c.definitionEn ||
+                          (c.values as Record<string, string> | undefined)
+                            ?.definitionEn) && (
+                          <p className="text-foreground">
+                            Định nghĩa EN:{' '}
+                            {c.definitionEn ||
+                              (c.values as Record<string, string> | undefined)
+                                ?.definitionEn}
+                          </p>
                         )}
-                        {c.source && (
-                          <p className="text-text-muted text-[11px]">Nguồn: {c.source}</p>
+                        {Boolean(
+                          c.source ||
+                          (
+                            c.provenance as
+                              Record<string, { sourceRef?: string }> | undefined
+                          )?.definitionEn?.sourceRef,
+                        ) && (
+                          <p className="text-text-muted text-[11px]">
+                            Nguồn:{' '}
+                            {c.source ||
+                              (
+                                c.provenance as
+                                  | Record<string, { sourceRef?: string }>
+                                  | undefined
+                              )?.definitionEn?.sourceRef}
+                          </p>
                         )}
                       </div>
                     ))}
@@ -1396,7 +1549,8 @@ export function ReviewQueue() {
                     className="mt-0.5"
                   />
                   <span>
-                    Tôi xác nhận nội dung đề xuất tuân thủ đúng quyền tác giả và chính sách giấy phép nguồn dữ liệu (confirmSourceRights).
+                    Tôi xác nhận nội dung đề xuất tuân thủ đúng quyền tác giả và
+                    chính sách giấy phép nguồn dữ liệu (confirmSourceRights).
                   </span>
                 </label>
                 <label className="flex items-start gap-2 cursor-pointer">
@@ -1407,7 +1561,8 @@ export function ReviewQueue() {
                     className="mt-0.5"
                   />
                   <span>
-                    Tôi xác nhận cấp độ CEFR phù hợp với chương trình học (confirmCefr).
+                    Tôi xác nhận cấp độ CEFR phù hợp với chương trình học
+                    (confirmCefr).
                   </span>
                 </label>
               </div>
@@ -1445,7 +1600,11 @@ export function ReviewQueue() {
                 </Button>
                 <Button
                   type="button"
-                  disabled={isDecidingEnrichment || !confirmSourceRights || !enrichmentDetail.applyAllowed}
+                  disabled={
+                    isDecidingEnrichment ||
+                    !confirmSourceRights ||
+                    !enrichmentDetail.applyAllowed
+                  }
                   onClick={() => void handleDecideSavedEnrichment('ACCEPT')}
                   className={`${primaryButton} text-xs gap-1.5`}
                 >

@@ -199,6 +199,74 @@ describe('Classroom real HTTP guards/DTOs/envelopes (offline repository double)'
       .send({ name: 'Class' })
       .expect(403);
   });
+  it('returns a stable empty roster envelope without invoking mutation transactions', async () => {
+    const body = {
+      success: true,
+      message: 'Request completed successfully',
+      data: [],
+      meta: { page: 1, limit: 20, total: 0, totalPages: 0 },
+    };
+    for (let i = 0; i < 5; i++) {
+      const response = await call(
+        'get',
+        'classrooms/class1/members?page=1&limit=20',
+      ).expect(200);
+      expect(response.body).toEqual(body);
+      expect(response.headers['cache-control']).toBe('no-store');
+      expect(response.headers.location).toBeUndefined();
+    }
+    expect(repo.roster).toHaveBeenCalledTimes(5);
+    expect(repo.roster).toHaveBeenLastCalledWith(ids.get('TEACHER'), 'class1', {
+      page: 1,
+      limit: 20,
+    });
+    expect(tx.owned).not.toHaveBeenCalled();
+    expect(tx.update).not.toHaveBeenCalled();
+    expect(tx.audit).not.toHaveBeenCalled();
+    expect(tx.eligibleCode).not.toHaveBeenCalled();
+  });
+  it.each(['limit=100', 'page=0', 'status=ACTIVE'])(
+    'rejects invalid roster query %s before reading persistence',
+    async (query) => {
+      await call('get', `classrooms/class1/members?${query}`).expect(400);
+      expect(repo.roster).not.toHaveBeenCalled();
+    },
+  );
+  it('preserves a database failure as sanitized500 instead of a successful empty roster', async () => {
+    repo.roster.mockRejectedValueOnce(
+      new Error('private-roster-driver-marker'),
+    );
+    const response = await call(
+      'get',
+      'classrooms/class1/members?page=1&limit=20',
+    ).expect(500);
+    expect(response.body).toMatchObject({
+      success: false,
+      error: { code: 'INTERNAL_SERVER_ERROR' },
+      requestId: 'classroom-http',
+    });
+    expect(JSON.stringify(response.body)).not.toContain(
+      'private-roster-driver-marker',
+    );
+    expect(response.body).not.toHaveProperty('meta');
+    expect(tx.update).not.toHaveBeenCalled();
+    expect(tx.audit).not.toHaveBeenCalled();
+  });
+  it.each(['rotate', 'disable'])(
+    'protects join-code %s from untrusted Origin and Fetch Metadata',
+    async (action) => {
+      await call('post', `classrooms/class1/join-code/${action}`)
+        .set('Origin', 'https://foreign.example.invalid')
+        .send({})
+        .expect(403);
+      await call('post', `classrooms/class1/join-code/${action}`)
+        .set('Sec-Fetch-Site', 'cross-site')
+        .send({})
+        .expect(403);
+      expect(tx.update).not.toHaveBeenCalled();
+      expect(tx.audit).not.toHaveBeenCalled();
+    },
+  );
   it.each(
     teacherRoutes.filter(
       ([, path]) => path.includes('/class1') && !path.endsWith('/members'),

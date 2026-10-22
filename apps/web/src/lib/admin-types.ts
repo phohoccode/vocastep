@@ -328,7 +328,9 @@ export interface BatchSummary {
   policyCheckRequired: boolean;
 }
 
-export const isBatchCounts: Guard<BatchCounts> = (value): value is BatchCounts =>
+export const isBatchCounts: Guard<BatchCounts> = (
+  value,
+): value is BatchCounts =>
   record(value) &&
   typeof value.total === 'number' &&
   typeof value.processed === 'number' &&
@@ -382,24 +384,41 @@ export interface EnrichmentProposalCandidate {
   [key: string]: unknown;
 }
 
+export interface EnrichmentTarget {
+  topicId?: string | null;
+  entryId?: string | null;
+  senseId?: string | null;
+}
+
 export interface EnrichmentSuggestionDetail {
   id: string;
-  ownerId: string;
   provider: string;
   status: string;
   mode?: string;
+  providerId?: string;
   licenseStatus?: string;
-  createdAt: string;
-  updatedAt: string;
-  topicId: string | null;
-  entryId: string | null;
-  senseId: string | null;
-  revision: number;
-  targetHash: string;
-  candidates?: EnrichmentProposalCandidate[];
-  expiresAt: string | null;
-  failureCode?: string | null;
   applyAllowed?: boolean;
+  transient?: boolean;
+  target: EnrichmentTarget;
+  targetHash: string;
+  revision: number;
+  expired?: boolean;
+  failureCode?: string | null;
+  candidates?: EnrichmentProposalCandidate[];
+  expiresAt?: string | null;
+  decisions?: Array<{
+    id: string;
+    provenance: unknown;
+    result: unknown;
+    createdAt: string;
+  }>;
+  comparison?: unknown;
+  ownerId?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  topicId?: string | null;
+  entryId?: string | null;
+  senseId?: string | null;
 }
 
 export const isEnrichmentSuggestionDetail: Guard<EnrichmentSuggestionDetail> = (
@@ -407,11 +426,35 @@ export const isEnrichmentSuggestionDetail: Guard<EnrichmentSuggestionDetail> = (
 ): value is EnrichmentSuggestionDetail =>
   record(value) &&
   typeof value.id === 'string' &&
-  typeof value.ownerId === 'string' &&
   typeof value.provider === 'string' &&
   typeof value.status === 'string' &&
-  typeof value.createdAt === 'string' &&
-  typeof value.updatedAt === 'string' &&
   typeof value.revision === 'number' &&
-  typeof value.targetHash === 'string';
+  typeof value.targetHash === 'string' &&
+  record(value.target) &&
+  (value.target.topicId === null ||
+    typeof value.target.topicId === 'string' ||
+    value.target.topicId === undefined) &&
+  (value.target.entryId === null ||
+    typeof value.target.entryId === 'string' ||
+    value.target.entryId === undefined) &&
+  (value.target.senseId === null ||
+    typeof value.target.senseId === 'string' ||
+    value.target.senseId === undefined);
 
+export interface EnrichmentDecisionResult {
+  suggestionId: string;
+  status: string;
+  revision: number;
+  entryId?: string | null;
+  senseId?: string | null;
+  appliedFields?: string[];
+  mode?: string;
+}
+
+export const isEnrichmentDecisionResult: Guard<EnrichmentDecisionResult> = (
+  value,
+): value is EnrichmentDecisionResult =>
+  record(value) &&
+  typeof value.suggestionId === 'string' &&
+  typeof value.status === 'string' &&
+  typeof value.revision === 'number';

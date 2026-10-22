@@ -65,8 +65,10 @@ export function JoinCodePanel({
     mountTime > new Date(classroom.joinCodeExpiresAt).getTime(),
   );
 
+  const isBusy = rotating || disabling || isArchived;
+
   async function handleRotateCode() {
-    if (!session || rotating || isArchived) return;
+    if (!session || isBusy) return;
     setRotating(true);
     setError(null);
     setCopied(false);
@@ -96,7 +98,7 @@ export function JoinCodePanel({
   }
 
   async function handleDisableCode() {
-    if (!session || disabling || isArchived) return;
+    if (!session || isBusy) return;
     setDisabling(true);
     setError(null);
 
@@ -282,7 +284,7 @@ export function JoinCodePanel({
             type="button"
             variant="default"
             onClick={handleRotateCode}
-            disabled={rotating || isArchived}
+            disabled={isBusy}
             className="gap-2"
           >
             <RotateCw
@@ -303,7 +305,7 @@ export function JoinCodePanel({
               type="button"
               variant="outline"
               onClick={handleDisableCode}
-              disabled={disabling || isArchived}
+              disabled={isBusy}
               className="gap-2 border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
             >
               <PowerOff aria-hidden className="size-4" />

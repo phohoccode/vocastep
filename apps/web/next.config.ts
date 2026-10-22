@@ -37,6 +37,40 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  async redirects() {
+    return [
+      {
+        source: '/admin/batches',
+        destination: '/admin/content/batches',
+        permanent: false,
+      },
+      {
+        source: '/admin/batches/:path*',
+        destination: '/admin/content/batches/:path*',
+        permanent: false,
+      },
+      {
+        source: '/admin/review',
+        destination: '/admin/content/review',
+        permanent: false,
+      },
+      {
+        source: '/admin/review-queue',
+        destination: '/admin/content/review',
+        permanent: false,
+      },
+      {
+        source: '/admin/bulk-import',
+        destination: '/admin/content/bulk-import',
+        permanent: false,
+      },
+      {
+        source: '/admin/media',
+        destination: '/admin/content/media',
+        permanent: false,
+      },
+    ];
+  },
 };
 
 export default nextConfig;

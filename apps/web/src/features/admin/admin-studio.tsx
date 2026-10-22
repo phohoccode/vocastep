@@ -1223,7 +1223,7 @@ function TopicVocabulary({
           className={`${primaryButton} gap-2 text-xs font-semibold shadow-xs`}
         >
           <FolderPlus className="size-4" aria-hidden />
-          <span>+ Thêm từ / nghĩa vào chủ đề</span>
+          <span>Thêm từ / nghĩa vào chủ đề</span>
         </Button>
       </div>
 
@@ -1307,7 +1307,7 @@ function TopicVocabulary({
               <button
                 type="button"
                 onClick={() => setViewMode('table')}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
                   viewMode === 'table'
                     ? 'bg-primary text-primary-foreground shadow-2xs'
                     : 'text-text-muted hover:text-foreground'
@@ -1320,7 +1320,7 @@ function TopicVocabulary({
               <button
                 type="button"
                 onClick={() => setViewMode('cards')}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
                   viewMode === 'cards'
                     ? 'bg-primary text-primary-foreground shadow-2xs'
                     : 'text-text-muted hover:text-foreground'
