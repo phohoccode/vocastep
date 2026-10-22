@@ -73,36 +73,50 @@ export class GoogleTtsProvider {
       enrichmentError('GOOGLE_TTS_NOT_CONFIGURED', 503);
     return s;
   }
+  private async signingIdentity() {
+    const s = this.settings();
+    if ((await stat(s.googleCredentialsFile)).size > 65536)
+      enrichmentError('GOOGLE_TTS_NOT_CONFIGURED', 503);
+    const credentials = record(
+      JSON.parse(await readFile(s.googleCredentialsFile, 'utf8')) as unknown,
+    );
+    if (
+      credentials.type !== 'service_account' ||
+      typeof credentials.client_email !== 'string' ||
+      !/^[a-zA-Z0-9._-]+@[a-zA-Z0-9-]+\.iam\.gserviceaccount\.com$/.test(
+        credentials.client_email,
+      ) ||
+      typeof credentials.private_key !== 'string'
+    )
+      enrichmentError('GOOGLE_TTS_NOT_CONFIGURED', 503);
+    const key = createPrivateKey(credentials.private_key);
+    if (
+      key.asymmetricKeyType !== 'rsa' ||
+      (key.asymmetricKeyDetails?.modulusLength ?? 0) < 2048
+    )
+      enrichmentError('GOOGLE_TTS_NOT_CONFIGURED', 503);
+    return { email: credentials.client_email, key };
+  }
+  /** Local validation only: never requests a token, lists voices or synthesizes. */
+  async credentialsConfigured(): Promise<boolean> {
+    try {
+      await this.signingIdentity();
+      return true;
+    } catch {
+      return false;
+    }
+  }
   private async issueToken(): Promise<string> {
     const s = this.settings();
     try {
-      if ((await stat(s.googleCredentialsFile)).size > 65536)
-        enrichmentError('GOOGLE_TTS_NOT_CONFIGURED', 503);
-      const credentials = record(
-        JSON.parse(await readFile(s.googleCredentialsFile, 'utf8')) as unknown,
-      );
-      if (
-        credentials.type !== 'service_account' ||
-        typeof credentials.client_email !== 'string' ||
-        !/^[a-zA-Z0-9._-]+@[a-zA-Z0-9-]+\.iam\.gserviceaccount\.com$/.test(
-          credentials.client_email,
-        ) ||
-        typeof credentials.private_key !== 'string'
-      )
-        enrichmentError('GOOGLE_TTS_NOT_CONFIGURED', 503);
-      const key = createPrivateKey(credentials.private_key);
-      if (
-        key.asymmetricKeyType !== 'rsa' ||
-        (key.asymmetricKeyDetails?.modulusLength ?? 0) < 2048
-      )
-        enrichmentError('GOOGLE_TTS_NOT_CONFIGURED', 503);
+      const { email, key } = await this.signingIdentity();
       const now = Math.floor(Date.now() / 1000);
       const header = Buffer.from(
         JSON.stringify({ alg: 'RS256', typ: 'JWT' }),
       ).toString('base64url');
       const claims = Buffer.from(
         JSON.stringify({
-          iss: credentials.client_email,
+          iss: email,
           scope: 'https://www.googleapis.com/auth/cloud-platform',
           aud: 'https://oauth2.googleapis.com/token',
           iat: now,

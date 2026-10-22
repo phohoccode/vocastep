@@ -10,7 +10,7 @@ import {
 import { EnrichmentService } from '../src/enrichment/enrichment.service';
 import { EnrichmentSettings } from '../src/enrichment/enrichment.settings';
 import { ProviderRunner } from '../src/enrichment/provider.runner';
-import { SyntheticProvider } from '../src/enrichment/synthetic.provider';
+import { SyntheticProvider } from './support/synthetic.provider';
 import type { Candidate } from '../src/enrichment/enrichment.types';
 import type {
   EnrichmentDecisionDto,
@@ -107,6 +107,7 @@ const settings = () =>
       ENRICHMENT_SYNTHETIC_ENABLED: 'true',
       DATABASE_URL: `mysql://127.0.0.1:3306/${process.env.VOCASTEP_LEARNING_TEST_DATABASE}`,
     }),
+    new SyntheticProvider(),
   );
 
 class FailingRepository extends EnrichmentRepository {

@@ -57,12 +57,20 @@ export class MediaEnrichmentService {
   ) {}
   private settings(kind?: 'IMAGE' | 'TTS') {
     const s = this.config.get('MEDIA_ENRICHMENT', { infer: true });
+
+    console.log('MEDIA_ENRICHMENT SETTINGS:', s);
+    console.log('MEDIA_ENRICHMENT SETTINGS (kind):', kind);
+
     if (!s?.enabled) enrichmentError('MEDIA_ENRICHMENT_DISABLED', 503);
     if (
       (kind === 'IMAGE' && !s.wikimediaEnabled) ||
       (kind === 'TTS' && !s.googleEnabled)
-    )
+    ) {
       enrichmentError('PROVIDER_NOT_CONFIGURED', 503);
+    }
+
+    console.log('MEDIA_ENRICHMENT SETTINGS (after checks):', s);
+
     return s;
   }
   capabilities() {

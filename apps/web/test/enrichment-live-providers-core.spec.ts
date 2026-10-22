@@ -338,26 +338,92 @@ test.describe('Enrichment Live Providers — Capabilities, Non-Fallback & Securi
   });
 
   test('10. Decoupled Topic Context: Allows dictionary lookup without topicId for read-only preview', async () => {
-    // Missing topicId: Synthetic lookup succeeds without requiring topic context
-    const syntheticResult = await adminEnrichmentApi.lookup('mock-token', {
-      headword: 'bank',
-      entryId: 'cmvfgoor0003lhgu1yh6fkh1x',
-      senseId: 'cmvfgoora003nhgu19cpegg04',
-      provider: 'SYNTHETIC',
-    });
-    expect(syntheticResult.query).toBe('bank');
-    expect(syntheticResult.candidates.length).toBeGreaterThanOrEqual(1);
+    const originalFetch = global.fetch;
+    try {
+      global.fetch = async (input, init) => {
+        const body = JSON.parse((init?.body as string) || '{}');
+        return new Response(
+          JSON.stringify({
+            success: true,
+            message: 'OK',
+            data: {
+              id: 'sug-mock-123',
+              provider: body.provider || 'FREE_DICTIONARY',
+              mode: 'LIVE',
+              target: {
+                topicId: body.target.topicId ?? null,
+                entryId: body.target.entryId,
+                senseId: body.target.senseId ?? null,
+              },
+              targetHash: 'a'.repeat(64),
+              revision: 1,
+              status: 'CANDIDATES_AVAILABLE',
+              expired: false,
+              failureCode: null,
+              expiresAt: '2026-10-28T00:00:00.000Z',
+              decisions: [],
+              candidates: [
+                {
+                  id: 'cand-1',
+                  providerSenseId: 'sense-cand-1',
+                  values: {
+                    headword: 'bank',
+                    partOfSpeech: 'noun',
+                    definitionEn: 'Financial institution',
+                    meaningVi: 'Ngân hàng',
+                    cefrLevel: 'A1',
+                  },
+                  provenance: {
+                    definitionEn: {
+                      provider: 'FREE_DICTIONARY',
+                      dataset: 'free-dict-v1',
+                      sourceRef: 'dict:bank:1',
+                      fetchedAt: '2026-10-21T00:00:00.000Z',
+                      rights: {
+                        verification: 'APPROVED',
+                        display: true,
+                        persist: true,
+                        redistribute: true,
+                        commercial: true,
+                        attribution: 'Free Dictionary API',
+                      },
+                      kind: 'provider_evidence',
+                      evidence: 'Dictionary API entry',
+                    },
+                  },
+                  unavailable: [],
+                  review: 'NEEDS_REVIEW',
+                },
+              ],
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      };
 
-    // Whitespace only topicId is normalized to null/transient
-    const whitespaceTopicResult = await adminEnrichmentApi.lookup('mock-token', {
-      headword: 'bank',
-      topicId: '   ',
-      entryId: 'cmvfgoor0003lhgu1yh6fkh1x',
-      senseId: 'cmvfgoora003nhgu19cpegg04',
-      provider: 'SYNTHETIC',
-    });
-    expect(whitespaceTopicResult.query).toBe('bank');
-    expect(whitespaceTopicResult.candidates.length).toBeGreaterThanOrEqual(1);
+      // Missing topicId: Lookup succeeds without requiring topic context
+      const lookupResult = await adminEnrichmentApi.lookup('mock-token', {
+        headword: 'bank',
+        entryId: 'cmvfgoor0003lhgu1yh6fkh1x',
+        senseId: 'cmvfgoora003nhgu19cpegg04',
+        provider: 'FREE_DICTIONARY',
+      });
+      expect(lookupResult.query).toBe('bank');
+      expect(lookupResult.candidates.length).toBeGreaterThanOrEqual(1);
+
+      // Whitespace only topicId is normalized to null/transient
+      const whitespaceTopicResult = await adminEnrichmentApi.lookup('mock-token', {
+        headword: 'bank',
+        topicId: '   ',
+        entryId: 'cmvfgoor0003lhgu1yh6fkh1x',
+        senseId: 'cmvfgoora003nhgu19cpegg04',
+        provider: 'FREE_DICTIONARY',
+      });
+      expect(whitespaceTopicResult.query).toBe('bank');
+      expect(whitespaceTopicResult.candidates.length).toBeGreaterThanOrEqual(1);
+    } finally {
+      global.fetch = originalFetch;
+    }
 
     // Guidance check for MISSING_TOPIC_CONTEXT remains available for apply flows
     const guidance = getProviderErrorGuidance(

@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState, useCallback, useRef, useEffect } from 'react';
+import { useId, useState, useCallback, useEffect } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -55,8 +55,8 @@ export function TopicCreateModal({
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const [touched, setTouched] = useState<Record<string, boolean>>({});
-  const submittingModeRef = useRef<'stay' | 'edit'>('stay');
+  const [, setTouched] = useState<Record<string, boolean>>({});
+  const [submittingMode, setSubmittingMode] = useState<'stay' | 'edit'>('stay');
 
   // Reset form when modal opens
   useEffect(() => {
@@ -86,7 +86,7 @@ export function TopicCreateModal({
 
   const handleSubmit = async (mode: 'stay' | 'edit') => {
     if (busy) return;
-    submittingModeRef.current = mode;
+    setSubmittingMode(mode);
 
     // Validate fields
     const issues: {
@@ -554,7 +554,7 @@ export function TopicCreateModal({
               disabled={busy}
               onClick={() => void handleSubmit('stay')}
             >
-              {busy && submittingModeRef.current === 'stay' ? (
+              {busy && submittingMode === 'stay' ? (
                 <LoaderCircle className="size-4 animate-spin text-primary" />
               ) : (
                 <Save aria-hidden className="size-4" />
@@ -567,7 +567,7 @@ export function TopicCreateModal({
               disabled={busy}
               onClick={() => void handleSubmit('edit')}
             >
-              {busy && submittingModeRef.current === 'edit' ? (
+              {busy && submittingMode === 'edit' ? (
                 <LoaderCircle className="size-4 animate-spin" />
               ) : (
                 <ArrowRight aria-hidden className="size-4" />

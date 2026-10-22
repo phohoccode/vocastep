@@ -1,6 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 import { EnrichmentSettings } from './enrichment.settings';
 import { dictionaryTestConfig } from '../../test/support/dictionary-fixtures';
+import { SyntheticProvider } from '../../test/support/synthetic.provider';
 const enabled = {
   NODE_ENV: 'test',
   ENRICHMENT_ENABLED: 'true',
@@ -9,6 +10,29 @@ const enabled = {
     'mysql://127.0.0.1:3306/vocastep_learning_engine_test_aabbcc112233',
 };
 describe('enrichment local-only gate', () => {
+  it('cannot enable a runtime fixture with flags or a test-looking database', () => {
+    for (const NODE_ENV of ['development', 'test', 'production']) {
+      const settings = new EnrichmentSettings(
+        new ConfigService({ ...enabled, NODE_ENV }),
+      );
+      expect(settings.syntheticEnabled).toBe(false);
+      expect(settings.status('synthetic').lookupAllowed).toBe(false);
+    }
+  });
+  it('requires an explicitly injected test provider and rejects development even with injection', () => {
+    expect(
+      new EnrichmentSettings(
+        new ConfigService(enabled),
+        new SyntheticProvider(),
+      ).syntheticEnabled,
+    ).toBe(true);
+    expect(
+      new EnrichmentSettings(
+        new ConfigService({ ...enabled, NODE_ENV: 'development' }),
+        new SyntheticProvider(),
+      ).syntheticEnabled,
+    ).toBe(false);
+  });
   it('defaults OFF', () =>
     expect(new EnrichmentSettings(new ConfigService({})).enabled).toBe(false));
   it('requires both exact flags and isolated loopback target', () => {

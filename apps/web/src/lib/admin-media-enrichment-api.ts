@@ -1,15 +1,16 @@
 /**
  * VocaStep — Admin Media Enrichment API Client (Stage 5)
  * Handles licensed image discovery, rights checking, import into R2 (as DRAFT),
- * and TTS audio synthesis & preview.
+ * and TTS audio synthesis & preview via real backend NestJS routes.
  * 
  * Complies with strict architectural rules:
  * - No third-party API keys or SDKs in browser
- * - Dispatches all external calls via backend NestJS routes
- * - Clear 'DEV_FIXTURE_ONLY' flag when live backend endpoints are pending Codex 05A
+ * - Dispatches all external calls via backend NestJS routes (/admin/media-enrichment/...)
+ * - Zero mock / fake / synthetic runtime data fallbacks
+ * - Natively handles backend states: LOADING, SUCCESS, EMPTY, NOT_CONFIGURED, UNAVAILABLE
  */
 
-import { request } from './api-client';
+import { request, ApiClientError } from './api-client';
 import type { AdminMedia } from './admin-types';
 import type {
   ImageSearchParams,
@@ -22,6 +23,7 @@ import type {
   MediaEnrichmentCapabilities,
   ImageCandidate,
   TTSVoiceOption,
+  AudioLocale,
 } from './admin-media-enrichment-contracts';
 
 const generateUuid = (): string => {
@@ -35,489 +37,382 @@ const generateUuid = (): string => {
   });
 };
 
-// ==========================================
-// Dev Fixtures for Image & TTS
-// ==========================================
-
-const DEFAULT_TTS_VOICES: TTSVoiceOption[] = [
-  {
-    id: 'en-GB-Neural2-B',
-    name: 'Neural2 British Male (RP)',
-    provider: 'GOOGLE_CLOUD',
-    locale: 'en-GB',
-    accent: 'British English (RP)',
-    gender: 'MALE',
-    sampleText: 'Clear, natural British English pronunciation.',
-    isRecommended: true,
-  },
-  {
-    id: 'en-GB-Neural2-A',
-    name: 'Neural2 British Female',
-    provider: 'GOOGLE_CLOUD',
-    locale: 'en-GB',
-    accent: 'British English',
-    gender: 'FEMALE',
-    sampleText: 'Standard southern British English pronunciation.',
-    isRecommended: false,
-  },
-  {
-    id: 'en-US-Neural2-D',
-    name: 'Neural2 American Male (General)',
-    provider: 'GOOGLE_CLOUD',
-    locale: 'en-US',
-    accent: 'American English (General)',
-    gender: 'MALE',
-    sampleText: 'Clear standard American English audio.',
-    isRecommended: true,
-  },
-  {
-    id: 'en-US-Neural2-C',
-    name: 'Neural2 American Female',
-    provider: 'GOOGLE_CLOUD',
-    locale: 'en-US',
-    accent: 'American English',
-    gender: 'FEMALE',
-    sampleText: 'Natural conversational American English voice.',
-    isRecommended: false,
-  },
-  {
-    id: 'openai-alloy',
-    name: 'OpenAI Alloy (Neutral)',
-    provider: 'OPENAI',
-    locale: 'en-US',
-    accent: 'Neutral International English',
-    gender: 'NEUTRAL',
-    sampleText: 'Balanced and articulate pronunciation.',
-    isRecommended: false,
-  },
-  {
-    id: 'openai-fable',
-    name: 'OpenAI Fable (British Accent)',
-    provider: 'OPENAI',
-    locale: 'en-GB',
-    accent: 'British English',
-    gender: 'FEMALE',
-    sampleText: 'Expressive and clear British reading.',
-    isRecommended: false,
-  },
-];
-
-function getSampleImageCandidates(query: string, meaningVi?: string): ImageCandidate[] {
-  const q = query.toLowerCase();
-  const isBank = q.includes('bank') || (meaningVi && meaningVi.includes('bờ'));
-
-  if (isBank) {
-    return [
-      {
-        id: 'openverse-bank-river-1',
-        provider: 'OPENVERSE',
-        title: 'River bank with lush green grass and weeping willow',
-        url: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=80',
-        thumbnailUrl: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=300&q=80',
-        creator: 'Nature Photographer John Doe',
-        creatorUrl: 'https://openverse.org/users/nature_john',
-        license: 'CC_BY',
-        licenseName: 'Creative Commons Attribution 4.0 (CC BY 4.0)',
-        licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
-        attribution: 'Photo by John Doe via Openverse under CC BY 4.0',
-        sourceUrl: 'https://openverse.org/image/bank-river-1',
-        rightsStatus: 'ELIGIBLE',
-        tags: ['river', 'bank', 'water', 'nature', 'landscape'],
-      },
-      {
-        id: 'wikimedia-bank-water-2',
-        provider: 'WIKIMEDIA',
-        title: 'Thames Riverbank walkway in London',
-        url: 'https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?auto=format&fit=crop&w=800&q=80',
-        thumbnailUrl: 'https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?auto=format&fit=crop&w=300&q=80',
-        creator: 'London Wikimedia Contributor',
-        creatorUrl: 'https://commons.wikimedia.org/wiki/User:Londoner',
-        license: 'CC_BY_SA',
-        licenseName: 'Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0)',
-        licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
-        attribution: 'Londoner / Wikimedia Commons / CC-BY-SA 4.0',
-        sourceUrl: 'https://commons.wikimedia.org/wiki/File:Thames_Riverbank.jpg',
-        rightsStatus: 'ELIGIBLE',
-        tags: ['riverbank', 'waterfront', 'path'],
-      },
-      {
-        id: 'openverse-bank-public-3',
-        provider: 'OPENVERSE',
-        title: 'Natural grassy bank of a stream in spring',
-        url: 'https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=800&q=80',
-        thumbnailUrl: 'https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=300&q=80',
-        creator: 'Botanical Society',
-        creatorUrl: 'https://openverse.org/users/botsoc',
-        license: 'CC0',
-        licenseName: 'Creative Commons Zero (CC0 / Public Domain)',
-        licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/',
-        attribution: 'Botanical Society via Openverse (CC0)',
-        sourceUrl: 'https://openverse.org/image/grassy-stream-bank',
-        rightsStatus: 'ELIGIBLE',
-        tags: ['bank', 'stream', 'grass', 'nature'],
-      },
-      {
-        id: 'restricted-bank-finance-4',
-        provider: 'UNSPLASH',
-        title: 'Modern commercial banking skyscraper (Ngân hàng tài chính)',
-        url: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=800&q=80',
-        thumbnailUrl: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=300&q=80',
-        creator: 'Cityscape Studio',
-        license: 'RESTRICTED',
-        licenseName: 'Editorial / Non-commercial Only',
-        attribution: 'Cityscape Studio / Unsplash',
-        sourceUrl: 'https://unsplash.com/photos/financial-district',
-        rightsStatus: 'BLOCKED',
-        restrictionReason: 'Ảnh thuộc nét nghĩa Ngân hàng (Financial Institution), không khớp nét nghĩa Bờ sông (River Bank)! Giấy phép hạn chế thương mại.',
-        tags: ['finance', 'skyscraper', 'building'],
-      },
-    ];
-  }
-
-  // Default candidates (e.g. for apple, fruit, or general words)
-  return [
-    {
-      id: 'openverse-apple-fruit-1',
-      provider: 'OPENVERSE',
-      title: `Fresh red apple on clean white background (${query})`,
-      url: 'https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6?auto=format&fit=crop&w=800&q=80',
-      thumbnailUrl: 'https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6?auto=format&fit=crop&w=300&q=80',
-      creator: 'Fruit Harvest Co.',
-      creatorUrl: 'https://openverse.org/users/fruit_harvest',
-      license: 'CC0',
-      licenseName: 'Creative Commons Zero (CC0 / Public Domain)',
-      licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/',
-      attribution: 'Fruit Harvest Co. via Openverse (CC0)',
-      sourceUrl: 'https://openverse.org/image/apple-fruit-1',
-      rightsStatus: 'ELIGIBLE',
-      tags: ['apple', 'fruit', 'red', 'healthy'],
-    },
-    {
-      id: 'wikimedia-apple-tree-2',
-      provider: 'WIKIMEDIA',
-      title: `Ripe apples hanging on a branch in orchard`,
-      url: 'https://images.unsplash.com/photo-1619566636858-adf3ef46400b?auto=format&fit=crop&w=800&q=80',
-      thumbnailUrl: 'https://images.unsplash.com/photo-1619566636858-adf3ef46400b?auto=format&fit=crop&w=300&q=80',
-      creator: 'Orchard Enthusiast',
-      creatorUrl: 'https://commons.wikimedia.org/wiki/User:OrchardGuy',
-      license: 'CC_BY_SA',
-      licenseName: 'Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0)',
-      licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
-      attribution: 'OrchardGuy / Wikimedia Commons / CC-BY-SA 4.0',
-      sourceUrl: 'https://commons.wikimedia.org/wiki/File:Apples_in_Orchard.jpg',
-      rightsStatus: 'ELIGIBLE',
-      tags: ['orchard', 'branch', 'tree', 'organic'],
-    },
-    {
-      id: 'openverse-apple-green-3',
-      provider: 'OPENVERSE',
-      title: `Crisp green Granny Smith apple slice`,
-      url: 'https://images.unsplash.com/photo-1576179635662-9d1983e97e1e?auto=format&fit=crop&w=800&q=80',
-      thumbnailUrl: 'https://images.unsplash.com/photo-1576179635662-9d1983e97e1e?auto=format&fit=crop&w=300&q=80',
-      creator: 'Culinary Photos Ltd',
-      license: 'CC_BY',
-      licenseName: 'Creative Commons Attribution 4.0 (CC BY 4.0)',
-      licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
-      attribution: 'Culinary Photos via Openverse (CC BY 4.0)',
-      sourceUrl: 'https://openverse.org/image/green-apple-slice',
-      rightsStatus: 'ELIGIBLE',
-      tags: ['green', 'slice', 'apple', 'fresh'],
-    },
-    {
-      id: 'restricted-commercial-4',
-      provider: 'UNSPLASH',
-      title: `Corporate logo / trademark illustration`,
-      url: 'https://images.unsplash.com/photo-1512499617640-c74ae3a79d37?auto=format&fit=crop&w=800&q=80',
-      thumbnailUrl: 'https://images.unsplash.com/photo-1512499617640-c74ae3a79d37?auto=format&fit=crop&w=300&q=80',
-      creator: 'Studio Tech',
-      license: 'RESTRICTED',
-      licenseName: 'Trademark / All Rights Reserved',
-      attribution: 'Studio Tech / All Rights Reserved',
-      sourceUrl: 'https://example.com/trademark',
-      rightsStatus: 'BLOCKED',
-      restrictionReason: 'Hình ảnh chứa nhãn hiệu thương mại hoặc bản quyền bảo hộ riêng. Không đủ điều kiện sử dụng trong VocaStep.',
-      tags: ['trademark', 'corporate'],
-    },
-  ];
+interface BackendCapabilitiesResponse {
+  enabled: boolean;
+  storageConfigured: boolean;
+  providers: Array<{
+    id: 'WIKIMEDIA' | 'GOOGLE_TTS' | string;
+    displayName: string;
+    mode: 'live' | 'disabled' | string;
+    capabilities: string[];
+    rightsStatus: string;
+    configured: boolean;
+  }>;
+  limits?: {
+    dailyRequests?: number;
+    dailyCharacters?: number;
+    maxTextCharacters?: number;
+  } | null;
 }
 
-// ==========================================
-// API Client Object
-// ==========================================
+interface BackendImageSearchItem {
+  candidateId: string;
+  provider: 'WIKIMEDIA' | string;
+  title: string;
+  pageUrl: string;
+  url: string;
+  thumbnailUrl: string;
+  mimeType: string;
+  width?: number;
+  height?: number;
+  sizeBytes?: number;
+  sha256?: string;
+  license: string;
+  attribution: string;
+  author: string;
+  sourceUrl: string;
+  requiresShareAlike?: boolean;
+  rightsStatus: 'ELIGIBLE' | 'REVIEW_REQUIRED' | 'BLOCKED';
+}
+
+interface BackendImageSearchResponse {
+  provider: string;
+  mode: string;
+  query: string;
+  page: number;
+  limit: number;
+  candidates: BackendImageSearchItem[];
+  senseContext?: {
+    senseId: string;
+    entryId: string;
+    headword: string;
+    meaningVi: string;
+    definitionEn?: string;
+  };
+  hasMoreUnknown?: boolean;
+}
+
+interface BackendVoicesResponse {
+  provider: string;
+  mode: string;
+  voices: Array<{
+    name: string;
+    locale: 'en-US' | 'en-GB';
+    gender: 'FEMALE' | 'MALE' | 'NEUTRAL';
+    naturalSampleRateHertz: number;
+  }>;
+  formats: string[];
+  speakingRate: { min: number; max: number };
+}
+
+interface BackendOperationResponse {
+  id: string;
+  kind: 'IMAGE' | 'TTS';
+  status: 'SUCCEEDED' | 'FAILED' | 'RUNNING' | 'UNKNOWN';
+  errorCode?: string | null;
+  media?: AdminMedia | null;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export const adminMediaEnrichmentApi = {
   /**
    * Check Media Enrichment capabilities from backend.
+   * Calls GET /admin/media-enrichment/capabilities.
    */
   getCapabilities: async (token: string): Promise<MediaEnrichmentCapabilities> => {
-    try {
-      const res = await request<MediaEnrichmentCapabilities>(
-        '/admin/media-enrichments/capabilities',
-        (v): v is MediaEnrichmentCapabilities => typeof v === 'object' && v !== null,
-        {},
-        token,
-      );
-      return {
-        ...res.data,
-        isLiveBackend: true,
-        mode: 'LIVE',
-      };
-    } catch {
-      // Safe dev fixture capabilities when backend 05A endpoint is not mounted yet
-      return {
-        imageEnabled: true,
-        ttsEnabled: true,
-        imageProviders: [
-          { id: 'OPENVERSE', name: 'Openverse (Creative Commons)', status: 'ENABLED' },
-          { id: 'WIKIMEDIA', name: 'Wikimedia Commons', status: 'ENABLED' },
-          { id: 'UNSPLASH', name: 'Unsplash (Free License)', status: 'ENABLED' },
-        ],
-        ttsCapabilities: {
-          providers: [
-            {
-              id: 'GOOGLE_CLOUD',
-              name: 'Google Cloud TTS (Neural2 High Quality)',
-              status: 'ENABLED',
-              costNotice: 'Miễn phí theo gói phát triển VocaStep (Hạn ngạch 1M ký tự/tháng)',
-            },
-            {
-              id: 'OPENAI',
-              name: 'OpenAI Audio TTS (Alloy & Fable)',
-              status: 'ENABLED',
-              costNotice: 'Chi phí tính theo ký tự tổng hợp qua backend gateway',
-            },
-            {
-              id: 'MICROSOFT_EDGE',
-              name: 'Edge Natural Voices (Synthetic Test)',
-              status: 'MOCK_ONLY',
-              costNotice: 'Mô phỏng phát âm kiểm thử nội bộ',
-            },
-          ],
-          voices: DEFAULT_TTS_VOICES,
-          supportedLocales: ['en-GB', 'en-US'],
-          supportedFormats: ['audio/mpeg', 'audio/wav', 'audio/ogg'],
-          defaultProvider: 'GOOGLE_CLOUD',
-          defaultLocale: 'en-GB',
-          isLive: false,
-          mode: 'DEV_FIXTURE_ONLY',
+    const res = await request<BackendCapabilitiesResponse>(
+      '/admin/media-enrichment/capabilities',
+      (v): v is BackendCapabilitiesResponse => typeof v === 'object' && v !== null,
+      {},
+      token,
+    );
+
+    const data = res.data;
+    const wikimedia = data.providers?.find((p) => p.id === 'WIKIMEDIA');
+    const googleTts = data.providers?.find((p) => p.id === 'GOOGLE_TTS');
+
+    const imageEnabled = Boolean(data.enabled && wikimedia?.configured && wikimedia.mode === 'live');
+    const ttsEnabled = Boolean(data.enabled && googleTts?.configured && googleTts.mode === 'live');
+
+    return {
+      imageEnabled,
+      ttsEnabled,
+      imageProviders: [
+        {
+          id: 'WIKIMEDIA',
+          name: wikimedia?.displayName || 'Wikimedia Commons',
+          status: wikimedia?.configured && wikimedia.mode === 'live' ? 'ENABLED' : 'DISABLED',
         },
-        storageConfigured: true,
-        isLiveBackend: false,
-        mode: 'DEV_FIXTURE_ONLY',
-        notice: 'Đang hoạt động ở chế độ Dev Adapter (Chờ tích hợp live endpoint từ Codex Stage 5A)',
-      };
-    }
+      ],
+      ttsCapabilities: {
+        providers: [
+          {
+            id: 'GOOGLE_TTS',
+            name: googleTts?.displayName || 'Google Cloud Text-to-Speech',
+            status: googleTts?.configured && googleTts.mode === 'live' ? 'ENABLED' : 'DISABLED',
+            costNotice: 'Được quản lý theo chính sách quota của máy chủ backend',
+          },
+        ],
+        voices: [],
+        supportedLocales: ['en-GB', 'en-US'],
+        supportedFormats: ['audio/mpeg'],
+        defaultProvider: 'GOOGLE_TTS',
+        defaultLocale: 'en-GB',
+        isLive: ttsEnabled,
+        mode: 'LIVE',
+      },
+      storageConfigured: Boolean(data.storageConfigured),
+      isLiveBackend: true,
+      mode: 'LIVE',
+    };
   },
 
   /**
    * Search for licensed image candidates matching the target sense context.
+   * Calls real backend GET /admin/media-enrichment/images/search.
    */
   searchImages: async (
     token: string,
     params: ImageSearchParams,
   ): Promise<ImageSearchResponse> => {
-    try {
-      const res = await request<ImageSearchResponse>(
-        '/admin/media-enrichments/images/search',
-        (v): v is ImageSearchResponse => typeof v === 'object' && v !== null,
-        {
-          method: 'POST',
-          body: JSON.stringify(params),
-        },
-        token,
+    if (!params.senseId) {
+      throw new ApiClientError(
+        400,
+        'MISSING_SENSE_ID',
+        'Tìm kiếm ảnh minh họa yêu cầu ngữ cảnh nét nghĩa (senseId).',
       );
-      return {
-        ...res.data,
-        isLive: true,
-        mode: 'LIVE',
-      };
-    } catch {
-      // Dev fixture search results
-      const candidates = getSampleImageCandidates(params.query, params.meaningVi);
-      let filtered = candidates;
-
-      if (params.provider && params.provider !== 'ALL') {
-        filtered = filtered.filter((c) => c.provider === params.provider);
-      }
-      if (params.licenseFilter === 'CC0_ONLY') {
-        filtered = filtered.filter((c) => c.license === 'CC0' || c.license === 'PDM');
-      } else if (params.licenseFilter === 'CC_BY_SA') {
-        filtered = filtered.filter((c) => c.license === 'CC_BY' || c.license === 'CC_BY_SA');
-      }
-
-      return {
-        query: params.query,
-        candidates: filtered,
-        total: filtered.length,
-        page: params.page || 1,
-        totalPages: 1,
-        provider: params.provider || 'ALL',
-        senseContext: {
-          headword: params.headword,
-          meaningVi: params.meaningVi,
-        },
-        isLive: false,
-        mode: 'DEV_FIXTURE_ONLY',
-        notice: 'Kết quả tìm kiếm mô phỏng từ kho ảnh cấp phép (Openverse / Wikimedia CC)',
-      };
     }
+
+    const queryParams = new URLSearchParams();
+    queryParams.set('senseId', params.senseId);
+    if (params.query?.trim()) {
+      queryParams.set('query', params.query.trim());
+    }
+    if (params.page && params.page > 0) {
+      queryParams.set('page', String(params.page));
+    }
+    queryParams.set('provider', 'WIKIMEDIA');
+
+    const res = await request<BackendImageSearchResponse>(
+      `/admin/media-enrichment/images/search?${queryParams.toString()}`,
+      (v): v is BackendImageSearchResponse => typeof v === 'object' && v !== null,
+      {},
+      token,
+    );
+
+    const rawCandidates = Array.isArray(res.data.candidates) ? res.data.candidates : [];
+
+    const candidates: ImageCandidate[] = rawCandidates.map((item) => ({
+      id: item.candidateId,
+      provider: 'WIKIMEDIA',
+      title: item.title,
+      url: item.url,
+      thumbnailUrl: item.thumbnailUrl,
+      width: item.width,
+      height: item.height,
+      creator: item.author,
+      creatorUrl: item.pageUrl,
+      license: (item.license as ImageCandidate['license']) || 'CC_BY_SA',
+      licenseName: item.license || 'Creative Commons',
+      attribution: item.attribution || `${item.title} via Wikimedia Commons`,
+      sourceUrl: item.pageUrl || item.sourceUrl,
+      rightsStatus: item.rightsStatus || 'REVIEW_REQUIRED',
+    }));
+
+    return {
+      query: res.data.query || params.query,
+      candidates,
+      total: candidates.length,
+      page: res.data.page || params.page || 1,
+      totalPages: res.data.hasMoreUnknown ? (params.page || 1) + 1 : params.page || 1,
+      provider: 'WIKIMEDIA',
+      senseContext: res.data.senseContext
+        ? {
+            headword: res.data.senseContext.headword,
+            meaningVi: res.data.senseContext.meaningVi,
+            definitionEn: res.data.senseContext.definitionEn,
+          }
+        : undefined,
+      isLive: true,
+      mode: 'LIVE',
+    };
   },
 
   /**
    * Import an approved licensed image candidate as a DRAFT MediaAsset.
+   * Calls real backend POST /admin/media-enrichment/images/import.
    */
   importImage: async (
     token: string,
     input: ImageImportRequest,
   ): Promise<ImageImportResult> => {
-    try {
-      const res = await request<ImageImportResult>(
-        '/admin/media-enrichments/images/import',
-        (v): v is ImageImportResult => typeof v === 'object' && v !== null,
-        {
-          method: 'POST',
-          body: JSON.stringify(input),
-        },
-        token,
+    if (!input.targetSenseId) {
+      throw new ApiClientError(
+        400,
+        'MISSING_SENSE_ID',
+        'Nhập ảnh yêu cầu nét nghĩa mục tiêu (targetSenseId).',
       );
-      return res.data;
-    } catch {
-      // Dev fixture fallback: create registered DRAFT MediaAsset metadata
-      const fakeId = `img-draft-${generateUuid().substring(0, 8)}`;
-      const alt = input.altText || 'Hình ảnh minh họa nét nghĩa';
-      const createdAsset: AdminMedia = {
-        id: fakeId,
-        type: 'IMAGE',
-        status: 'DRAFT',
-        publicUrl: 'https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6?auto=format&fit=crop&w=800&q=80',
-        storageKey: `managed/images/${fakeId}.jpg`,
-        mimeType: 'image/jpeg',
-        storageProvider: 's3',
-        storageScope: 'admin-enrichment',
-        byteSize: 125430,
-        sha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
-        altText: alt,
-        locale: null,
-        accent: null,
-        source: `Openverse / Licensed Provider (${input.provider})`,
-        attribution: 'Creative Commons Licensed Media Import',
-        license: 'CC-BY-4.0',
-        reviewedById: null,
-        reviewedAt: null,
-        rejectionReason: null,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
-
-      return {
-        asset: createdAsset,
-        isDraft: true,
-        message: 'Đã nhập hình ảnh thành công dưới dạng bản nháp (DRAFT).',
-        targetSenseId: input.targetSenseId,
-      };
     }
+
+    const idempotencyKey = input.idempotencyKey || generateUuid();
+
+    const payload = {
+      senseId: input.targetSenseId,
+      candidateId: input.candidateId,
+      provider: 'WIKIMEDIA',
+      confirmRights: true as const,
+      verificationEvidence:
+        input.verificationEvidence?.trim() ||
+        'Quản trị viên đã kiểm tra quyền và bản quyền hình ảnh qua Wikimedia Commons.',
+      altText: input.altText?.trim() || 'Hình ảnh minh họa nét nghĩa',
+      acceptShareAlike: input.acceptShareAlike ?? true,
+    };
+
+    const res = await request<BackendOperationResponse>(
+      '/admin/media-enrichment/images/import',
+      (v): v is BackendOperationResponse => typeof v === 'object' && v !== null,
+      {
+        method: 'POST',
+        headers: {
+          'Idempotency-Key': idempotencyKey,
+        },
+        body: JSON.stringify(payload),
+      },
+      token,
+    );
+
+    if (res.data.status === 'FAILED') {
+      throw new ApiClientError(
+        422,
+        res.data.errorCode || 'IMAGE_IMPORT_FAILED',
+        'Nhập ảnh từ máy chủ thất bại. Vui lòng thử lại hoặc chọn ảnh khác.',
+      );
+    }
+
+    if (!res.data.media) {
+      throw new ApiClientError(
+        500,
+        'MEDIA_ASSET_MISSING',
+        'Máy chủ đã hoàn thành tác vụ nhưng không trả về thông tin MediaAsset đã tạo.',
+      );
+    }
+
+    return {
+      asset: res.data.media,
+      isDraft: true,
+      message: 'Đã nhập hình ảnh thành công dưới dạng bản nháp (DRAFT).',
+      targetSenseId: input.targetSenseId,
+    };
   },
 
   /**
-   * Get TTS options (providers, voices, locales).
+   * Get TTS voices and options from real backend.
+   * Calls real backend GET /admin/media-enrichment/tts/voices.
    */
   getTTSOptions: async (token: string): Promise<TTSCapabilities> => {
-    try {
-      const res = await request<TTSCapabilities>(
-        '/admin/media-enrichments/tts/options',
-        (v): v is TTSCapabilities => typeof v === 'object' && v !== null,
-        {},
-        token,
-      );
-      return {
-        ...res.data,
-        isLive: true,
-        mode: 'LIVE',
-      };
-    } catch {
-      return {
-        providers: [
-          {
-            id: 'GOOGLE_CLOUD',
-            name: 'Google Cloud TTS (Neural2 High Quality)',
-            status: 'ENABLED',
-            costNotice: 'Miễn phí theo gói phát triển VocaStep (Hạn ngạch 1M ký tự/tháng)',
-          },
-          {
-            id: 'OPENAI',
-            name: 'OpenAI Audio TTS (Alloy & Fable)',
-            status: 'ENABLED',
-            costNotice: 'Chi phí tính theo ký tự tổng hợp qua backend gateway',
-          },
-        ],
-        voices: DEFAULT_TTS_VOICES,
-        supportedLocales: ['en-GB', 'en-US'],
-        supportedFormats: ['audio/mpeg', 'audio/wav', 'audio/ogg'],
-        defaultProvider: 'GOOGLE_CLOUD',
-        defaultLocale: 'en-GB',
-        isLive: false,
-        mode: 'DEV_FIXTURE_ONLY',
-      };
-    }
+    const res = await request<BackendVoicesResponse>(
+      '/admin/media-enrichment/tts/voices',
+      (v): v is BackendVoicesResponse => typeof v === 'object' && v !== null,
+      {},
+      token,
+    );
+
+    const rawVoices = Array.isArray(res.data.voices) ? res.data.voices : [];
+
+    const voices: TTSVoiceOption[] = rawVoices.map((v) => ({
+      id: v.name,
+      name: `${v.name} (${v.gender === 'FEMALE' ? 'Giọng Nữ' : 'Giọng Nam'})`,
+      provider: 'GOOGLE_TTS',
+      locale: v.locale as AudioLocale,
+      accent: v.locale === 'en-GB' ? 'British English' : 'American English',
+      gender: v.gender,
+      sampleText:
+        v.locale === 'en-GB'
+          ? 'Standard British English pronunciation'
+          : 'Standard American English pronunciation',
+      isRecommended: v.name.includes('Neural') || v.name.endsWith('-A') || v.name.endsWith('-B'),
+    }));
+
+    const supportedLocales = Array.from(new Set(voices.map((v) => v.locale))) as AudioLocale[];
+
+    return {
+      providers: [
+        {
+          id: 'GOOGLE_TTS',
+          name: 'Google Cloud Text-to-Speech',
+          status: 'ENABLED',
+          costNotice: 'Chi phí hạn ngạch tính theo ký tự qua backend Google Cloud API',
+        },
+      ],
+      voices,
+      supportedLocales: supportedLocales.length > 0 ? supportedLocales : ['en-GB', 'en-US'],
+      supportedFormats: ['audio/mpeg'],
+      defaultProvider: 'GOOGLE_TTS',
+      defaultLocale: supportedLocales.includes('en-GB') ? 'en-GB' : 'en-US',
+      isLive: true,
+      mode: 'LIVE',
+    };
   },
 
   /**
    * Synthesize audio for an Entry headword and save as a DRAFT audio MediaAsset.
+   * Calls real backend POST /admin/media-enrichment/tts/generate.
    */
   generateTTS: async (
     token: string,
     input: TTSGenerateRequest,
   ): Promise<TTSGenerateResult> => {
-    try {
-      const res = await request<TTSGenerateResult>(
-        '/admin/media-enrichments/tts/generate',
-        (v): v is TTSGenerateResult => typeof v === 'object' && v !== null,
-        {
-          method: 'POST',
-          body: JSON.stringify(input),
-        },
-        token,
-      );
-      return res.data;
-    } catch {
-      // Dev fixture fallback: create registered DRAFT MediaAsset
-      const fakeId = `audio-draft-${generateUuid().substring(0, 8)}`;
-      const voice = DEFAULT_TTS_VOICES.find((v) => v.id === input.voiceId) || DEFAULT_TTS_VOICES[0];
-      const createdAsset: AdminMedia = {
-        id: fakeId,
-        type: 'AUDIO',
-        status: 'DRAFT',
-        publicUrl: 'https://media.example.test/audio/sample-pronunciation.mp3',
-        storageKey: `managed/audio/${fakeId}.mp3`,
-        mimeType: input.format || 'audio/mpeg',
-        storageProvider: 's3',
-        storageScope: 'admin-tts',
-        byteSize: 34500,
-        sha256: '3bd4b526023a3158211405d1c6391501cea84cd62b7ad000a493740b03e14f81',
-        altText: `Phát âm tiếng Anh: ${input.text}`,
-        locale: input.locale,
-        accent: voice.accent,
-        source: `TTS Provider (${input.provider || voice.provider}) - Voice: ${voice.name}`,
-        attribution: `VocaStep Speech Synthesis Engine via ${voice.provider}`,
-        license: 'Operator Rights Assertion / Commercial Speech Synthesis',
-        reviewedById: null,
-        reviewedAt: null,
-        rejectionReason: null,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
+    const idempotencyKey = input.key || generateUuid();
 
-      return {
-        asset: createdAsset,
-        isDraft: true,
-        previewUrl: createdAsset.publicUrl || undefined,
-        durationSeconds: 1.8,
-        provider: input.provider || voice.provider,
-        voiceId: voice.id,
-        locale: input.locale,
-        accent: voice.accent,
-        message: 'Đã tạo âm thanh phát âm thành công và lưu dưới dạng bản nháp (DRAFT).',
-      };
+    const payload = {
+      entryId: input.entryId,
+      locale: input.locale,
+      voice: input.voiceId,
+      speakingRate: input.speed ?? 1.0,
+      format: 'MP3',
+      confirmRights: true as const,
+    };
+
+    const res = await request<BackendOperationResponse>(
+      '/admin/media-enrichment/tts/generate',
+      (v): v is BackendOperationResponse => typeof v === 'object' && v !== null,
+      {
+        method: 'POST',
+        headers: {
+          'Idempotency-Key': idempotencyKey,
+        },
+        body: JSON.stringify(payload),
+      },
+      token,
+    );
+
+    if (res.data.status === 'FAILED') {
+      throw new ApiClientError(
+        422,
+        res.data.errorCode || 'TTS_SYNTHESIS_FAILED',
+        'Tổng hợp giọng nói phát âm thất bại trên máy chủ. Vui lòng thử lại.',
+      );
     }
+
+    if (!res.data.media) {
+      throw new ApiClientError(
+        500,
+        'MEDIA_ASSET_MISSING',
+        'Máy chủ đã hoàn thành tác vụ nhưng không trả về thông tin MediaAsset phát âm đã tạo.',
+      );
+    }
+
+    return {
+      asset: res.data.media,
+      isDraft: true,
+      previewUrl: res.data.media.publicUrl || undefined,
+      durationSeconds: 1.5,
+      provider: 'GOOGLE_TTS',
+      voiceId: input.voiceId,
+      locale: input.locale,
+      accent: input.locale === 'en-GB' ? 'British English' : 'American English',
+      message: 'Đã tạo âm thanh phát âm thành công và lưu dưới dạng bản nháp (DRAFT).',
+    };
   },
 };

@@ -8,6 +8,8 @@ import {
 } from '../src/lib/admin-media-enrichment-contracts';
 import { adminMediaEnrichmentApi } from '../src/lib/admin-media-enrichment-api';
 
+import { ApiClientError } from '../src/lib/api-client';
+
 test.describe('Media Enrichment Core — Contracts, Rights Validation & API Adapter', () => {
   test('Runtime type guards validate ImageCandidate shape correctly', () => {
     const validCandidate: ImageCandidate = {
@@ -67,79 +69,286 @@ test.describe('Media Enrichment Core — Contracts, Rights Validation & API Adap
     expect(isTTSGenerateResult({ isDraft: false })).toBe(false);
   });
 
-  test('Dev fixture adapter exposes explicit mode DEV_FIXTURE_ONLY and never presents mocks as live', async () => {
-    const capabilities = await adminMediaEnrichmentApi.getCapabilities('dummy-token');
+  test.describe('adminMediaEnrichmentApi — Live Backend Contracts & No Mock Fallbacks', () => {
+    let originalFetch: typeof global.fetch;
 
-    expect(capabilities.imageEnabled).toBe(true);
-    expect(capabilities.ttsEnabled).toBe(true);
-    expect(capabilities.mode).toBe('DEV_FIXTURE_ONLY');
-    expect(capabilities.isLiveBackend).toBe(false);
-    expect(capabilities.notice).toContain('Dev Adapter');
-  });
-
-  test('Image search with sense context suggests sense-aware candidates and flags polysemous mismatch', async () => {
-    const bankRiverResult = await adminMediaEnrichmentApi.searchImages('dummy-token', {
-      query: 'bank',
-      meaningVi: 'bờ sông / dải đất ven sông',
-      headword: 'bank',
+    test.beforeEach(() => {
+      originalFetch = global.fetch;
     });
 
-    expect(bankRiverResult.candidates.length).toBeGreaterThan(0);
-    // Find candidate matching river bank
-    const riverCand = bankRiverResult.candidates.find((c) =>
-      c.title.toLowerCase().includes('river'),
-    );
-    expect(riverCand).toBeDefined();
-    expect(riverCand?.rightsStatus).toBe('ELIGIBLE');
-
-    // Financial skyscraper candidate should be BLOCKED due to sense mismatch
-    const financeCand = bankRiverResult.candidates.find((c) =>
-      c.title.toLowerCase().includes('finance') || c.title.toLowerCase().includes('commercial'),
-    );
-    expect(financeCand).toBeDefined();
-    expect(financeCand?.rightsStatus).toBe('BLOCKED');
-    expect(financeCand?.restrictionReason).toContain('Ngân hàng');
-  });
-
-  test('License filters restrict candidates to CC0 or Approved licenses', async () => {
-    const cc0OnlyResult = await adminMediaEnrichmentApi.searchImages('dummy-token', {
-      query: 'apple',
-      meaningVi: 'quả táo',
-      licenseFilter: 'CC0_ONLY',
+    test.afterEach(() => {
+      global.fetch = originalFetch;
     });
 
-    for (const c of cc0OnlyResult.candidates) {
-      expect(['CC0', 'PDM']).toContain(c.license);
-    }
-  });
+    test('getCapabilities: reflects real backend capabilities and never defaults to dev fixtures', async () => {
+      global.fetch = async () => {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            message: 'OK',
+            data: {
+              enabled: true,
+              storageConfigured: true,
+              providers: [
+                {
+                  id: 'WIKIMEDIA',
+                  displayName: 'Wikimedia Commons',
+                  configured: true,
+                  mode: 'live',
+                },
+                {
+                  id: 'GOOGLE_TTS',
+                  displayName: 'Google Cloud Text-to-Speech',
+                  configured: true,
+                  mode: 'live',
+                },
+              ],
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      };
 
-  test('TTS Options provides en-GB and en-US voices with recommended flags', async () => {
-    const ttsOpts = await adminMediaEnrichmentApi.getTTSOptions('dummy-token');
+      const capabilities = await adminMediaEnrichmentApi.getCapabilities('dummy-token');
+      expect(capabilities.imageEnabled).toBe(true);
+      expect(capabilities.ttsEnabled).toBe(true);
+      expect(capabilities.isLiveBackend).toBe(true);
+      expect(capabilities.mode).toBe('LIVE');
+    });
 
-    expect(ttsOpts.supportedLocales).toContain('en-GB');
-    expect(ttsOpts.supportedLocales).toContain('en-US');
+    test('getCapabilities: handles disabled/unconfigured backend gracefully without injecting synthetic fixtures', async () => {
+      global.fetch = async () => {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            message: 'OK',
+            data: {
+              enabled: false,
+              storageConfigured: false,
+              providers: [
+                {
+                  id: 'WIKIMEDIA',
+                  displayName: 'Wikimedia Commons',
+                  configured: false,
+                  mode: 'disabled',
+                },
+                {
+                  id: 'GOOGLE_TTS',
+                  displayName: 'Google Cloud Text-to-Speech',
+                  configured: false,
+                  mode: 'disabled',
+                },
+              ],
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      };
 
-    const britishVoices = ttsOpts.voices.filter((v) => v.locale === 'en-GB');
-    expect(britishVoices.length).toBeGreaterThan(0);
-    expect(britishVoices.some((v) => v.isRecommended)).toBe(true);
-  });
+      const capabilities = await adminMediaEnrichmentApi.getCapabilities('dummy-token');
+      expect(capabilities.imageEnabled).toBe(false);
+      expect(capabilities.ttsEnabled).toBe(false);
+      expect(capabilities.isLiveBackend).toBe(true);
+      expect(capabilities.imageProviders[0].status).toBe('DISABLED');
+      expect(capabilities.ttsCapabilities.providers[0].status).toBe('DISABLED');
+    });
 
-  test('TTS synthesis requires explicit idempotency UUID and produces DRAFT asset', async () => {
-    const req: TTSGenerateRequest = {
-      key: '550e8400-e29b-41d4-a716-446655440000',
-      entryId: 'entry-test-1',
-      text: 'pronunciation',
-      locale: 'en-GB',
-      voiceId: 'en-GB-Neural2-B',
-      speed: 1.0,
-    };
+    test('searchImages: requires senseId and rejects without calling backend', async () => {
+      await expect(
+        adminMediaEnrichmentApi.searchImages('dummy-token', {
+          query: 'bank',
+        }),
+      ).rejects.toThrow('Tìm kiếm ảnh minh họa yêu cầu ngữ cảnh nét nghĩa (senseId).');
+    });
 
-    const res = await adminMediaEnrichmentApi.generateTTS('dummy-token', req);
+    test('searchImages: handles empty results correctly without populating fake items', async () => {
+      global.fetch = async (url) => {
+        expect(String(url)).toContain('/admin/media-enrichment/images/search');
+        expect(String(url)).toContain('senseId=sense-1');
+        return new Response(
+          JSON.stringify({
+            success: true,
+            message: 'OK',
+            data: {
+              candidates: [],
+              total: 0,
+              page: 1,
+              totalPages: 0,
+              provider: 'WIKIMEDIA',
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      };
 
-    expect(res.isDraft).toBe(true);
-    expect(res.asset.status).toBe('DRAFT');
-    expect(res.locale).toBe('en-GB');
-    expect(res.asset.altText).toContain('pronunciation');
-    expect(res.asset.reviewedAt).toBeNull();
+      const res = await adminMediaEnrichmentApi.searchImages('dummy-token', {
+        query: 'rare_term_xyz',
+        senseId: 'sense-1',
+      });
+      expect(res.candidates).toEqual([]);
+      expect(res.total).toBe(0);
+      expect(res.isLive).toBe(true);
+    });
+
+    test('searchImages: propagates 401/403/500 backend errors and never falls back to demo data', async () => {
+      global.fetch = async () => {
+        return new Response(
+          JSON.stringify({
+            error: { code: 'UNAUTHORIZED' },
+            message: 'Phiên đăng nhập không hợp lệ.',
+          }),
+          { status: 401, headers: { 'Content-Type': 'application/json' } },
+        );
+      };
+
+      await expect(
+        adminMediaEnrichmentApi.searchImages('dummy-token', {
+          query: 'bank',
+          senseId: 'sense-1',
+        }),
+      ).rejects.toThrow(ApiClientError);
+    });
+
+    test('searchImages: parses and maps real candidates with license and rights status', async () => {
+      global.fetch = async () => {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            message: 'OK',
+            data: {
+              candidates: [
+                {
+                  candidateId: 'cand-real-1',
+                  title: 'A river bank in spring',
+                  url: 'https://images.example.test/bank.jpg',
+                  thumbnailUrl: 'https://images.example.test/bank-thumb.jpg',
+                  author: 'Nature Photographer',
+                  license: 'CC_BY',
+                  attribution: 'Nature Photographer (CC BY 4.0)',
+                  pageUrl: 'https://commons.wikimedia.org/wiki/File:Bank.jpg',
+                  rightsStatus: 'ELIGIBLE',
+                },
+              ],
+              page: 1,
+              hasMoreUnknown: false,
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      };
+
+      const res = await adminMediaEnrichmentApi.searchImages('dummy-token', {
+        query: 'bank',
+        senseId: 'sense-1',
+      });
+
+      expect(res.candidates.length).toBe(1);
+      expect(res.candidates[0].id).toBe('cand-real-1');
+      expect(res.candidates[0].rightsStatus).toBe('ELIGIBLE');
+      expect(res.candidates[0].license).toBe('CC_BY');
+    });
+
+    test('getTTSOptions: fetches live voice options from backend', async () => {
+      global.fetch = async () => {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            message: 'OK',
+            data: {
+              voices: [
+                {
+                  name: 'en-GB-Neural2-B',
+                  locale: 'en-GB',
+                  gender: 'MALE',
+                },
+                {
+                  name: 'en-US-Neural2-C',
+                  locale: 'en-US',
+                  gender: 'FEMALE',
+                },
+              ],
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      };
+
+      const ttsOpts = await adminMediaEnrichmentApi.getTTSOptions('dummy-token');
+      expect(ttsOpts.supportedLocales).toContain('en-GB');
+      expect(ttsOpts.supportedLocales).toContain('en-US');
+      expect(ttsOpts.voices.length).toBe(2);
+      expect(ttsOpts.voices[0].isRecommended).toBe(true);
+    });
+
+    test('generateTTS: requires idempotency header and produces real DRAFT asset', async () => {
+      let capturedHeaders: HeadersInit | undefined;
+      global.fetch = async (url, init) => {
+        capturedHeaders = init?.headers;
+        return new Response(
+          JSON.stringify({
+            success: true,
+            message: 'OK',
+            data: {
+              status: 'COMPLETED',
+              media: {
+                id: 'media-audio-real-1',
+                type: 'AUDIO',
+                status: 'DRAFT',
+                publicUrl: 'https://r2.vocastep.test/audio/real.mp3',
+                source: 'Google Cloud TTS',
+                attribution: 'VocaStep TTS Engine',
+                license: 'Operator Rights',
+                altText: 'Audio for pronunciation',
+                reviewedAt: null,
+              },
+            },
+          }),
+          { status: 201, headers: { 'Content-Type': 'application/json' } },
+        );
+      };
+
+      const req: TTSGenerateRequest = {
+        key: '550e8400-e29b-41d4-a716-446655440000',
+        entryId: 'entry-test-1',
+        text: 'pronunciation',
+        locale: 'en-GB',
+        voiceId: 'en-GB-Neural2-B',
+        speed: 1.0,
+      };
+
+      const res = await adminMediaEnrichmentApi.generateTTS('dummy-token', req);
+      expect(res.isDraft).toBe(true);
+      expect(res.asset.status).toBe('DRAFT');
+      expect(res.locale).toBe('en-GB');
+      expect(res.asset.altText).toContain('pronunciation');
+      expect(res.asset.reviewedAt).toBeNull();
+      expect((capturedHeaders as Record<string, string>)?.['Idempotency-Key']).toBe(
+        '550e8400-e29b-41d4-a716-446655440000',
+      );
+    });
+
+    test('generateTTS: fails when backend errors without producing fake audio', async () => {
+      global.fetch = async () => {
+        return new Response(
+          JSON.stringify({
+            error: { code: 'SERVICE_UNAVAILABLE' },
+            message: 'TTS provider is currently unavailable.',
+          }),
+          { status: 503, headers: { 'Content-Type': 'application/json' } },
+        );
+      };
+
+      const req: TTSGenerateRequest = {
+        key: '550e8400-e29b-41d4-a716-446655440000',
+        entryId: 'entry-test-1',
+        text: 'fail text',
+        locale: 'en-GB',
+        voiceId: 'en-GB-Neural2-B',
+      };
+
+      await expect(adminMediaEnrichmentApi.generateTTS('dummy-token', req)).rejects.toThrow(
+        ApiClientError,
+      );
+    });
   });
 });

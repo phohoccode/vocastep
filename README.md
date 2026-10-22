@@ -90,6 +90,12 @@ Các lệnh Prisma tại root: `pnpm prisma:validate`, `pnpm prisma:generate`, `
 
 CI chạy các kiểm tra workspace, Prisma offline và build, không deploy; workflow chưa chạy trên GitHub vì chưa cấu hình remote/push. Xem [API_CONVENTIONS.md](./docs/API_CONVENTIONS.md) cho contract và [ADR lifecycle](./docs/decisions/0001-learning-session-lifecycle.md) cho quyết định session/attempt. Tài liệu `docs/IMPLEMENTATION_PLAN.md` giữ snapshot audit và thêm delivery notes để phân biệt kế hoạch với phần đã triển khai.
 
+Admin có thể đọc trạng thái tích hợp qua `GET /api/v1/admin/integrations/status`
+(yêu cầu ADMIN hiện hành). `configured` không đồng nghĩa provider đang hoạt động;
+không có health evidence thì trạng thái là `UNKNOWN`. Backend không tự cấp dữ liệu
+synthetic cho UI khi thiếu cấu hình; synthetic adapter chỉ được inject trong test
+harness riêng. Contract/error mapping cho frontend: [Stage 5 real-data contract](./docs/STAGE5_REAL_DATA_BACKEND_CONTRACT.md).
+
 ## Learner frontend (Prompt 08)
 
 Open `/register` to create a STUDENT account, then `/login` → `/levels` → `/topics` → `/topics/[slug]`. Registration does not establish a session. Learner UI uses Vietnamese and the existing design tokens; activities/scoring/classroom/admin UI are not part of this journey.

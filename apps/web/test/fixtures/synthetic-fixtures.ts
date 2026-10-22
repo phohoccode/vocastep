@@ -1,7 +1,7 @@
 import type {
   EnrichmentCandidate,
   EnrichmentLookupResult,
-} from '@/lib/admin-enrichment-contracts';
+} from '../../src/lib/admin-enrichment-contracts';
 
 export const SYNTHETIC_RETRIEVED_AT = '2026-10-21T04:00:00.000Z';
 
@@ -19,7 +19,7 @@ export const SYNTHETIC_CANDIDATES: Record<string, EnrichmentCandidate[]> = {
       partOfSpeech: 'noun',
       definitionEn:
         'An organization where people and businesses can invest or borrow money, change it to foreign money, etc.',
-      meaningVi: null, // English dictionary does not have Vietnamese translation
+      meaningVi: null,
       exampleSentence: 'She deposited the money in her bank account.',
       exampleTranslationVi: null,
       cefrSuggestion: {
@@ -164,7 +164,7 @@ export const SYNTHETIC_CANDIDATES: Record<string, EnrichmentCandidate[]> = {
       partOfSpeech: 'noun',
       definitionEn:
         'A round fruit with firm, white flesh and green, red, or yellow skin.',
-      meaningVi: 'quả táo', // In synthetic sample we provide a known Vietnamese translation
+      meaningVi: 'quả táo',
       exampleSentence: 'She peeled an apple and cut it into slices.',
       exampleTranslationVi: 'Cô ấy gọt một quả táo và cắt thành từng lát.',
       cefrSuggestion: {
@@ -222,11 +222,11 @@ export const SYNTHETIC_CANDIDATES: Record<string, EnrichmentCandidate[]> = {
       candidateId: 'cand-ephemeral-adj-1',
       headword: 'ephemeral',
       normalizedHeadword: 'ephemeral',
-      ipa: null, // Missing IPA test case
+      ipa: null,
       partOfSpeech: 'adjective',
       definitionEn: 'Lasting for only a short time.',
       meaningVi: null,
-      exampleSentence: null, // Missing example test case
+      exampleSentence: null,
       exampleTranslationVi: null,
       cefrSuggestion: {
         level: 'UNKNOWN',
@@ -248,7 +248,7 @@ export const SYNTHETIC_CANDIDATES: Record<string, EnrichmentCandidate[]> = {
 };
 
 /**
- * Creates a synthetic lookup result for a given query
+ * Creates a synthetic lookup result for a given query (Test Fixture Only)
  */
 export function getSyntheticLookupResult(
   query: string,

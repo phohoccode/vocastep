@@ -7,7 +7,7 @@ import { EnrichmentRepository } from './enrichment.repository';
 import { EnrichmentService } from './enrichment.service';
 import { EnrichmentSettings } from './enrichment.settings';
 import { ProviderRunner } from './provider.runner';
-import { SyntheticProvider } from './synthetic.provider';
+import { TEST_DICTIONARY_PROVIDER } from './enrichment.types';
 import { DictionaryFetch, DictionaryHttp } from './dictionary-http';
 import {
   FreeDictionaryProvider,
@@ -25,7 +25,7 @@ import { ProviderRegistry } from './provider.registry';
     EnrichmentService,
     EnrichmentSettings,
     ProviderRunner,
-    SyntheticProvider,
+    { provide: TEST_DICTIONARY_PROVIDER, useValue: null },
     DictionaryFetch,
     DictionaryHttp,
     FreeDictionaryProvider,
@@ -33,5 +33,6 @@ import { ProviderRegistry } from './provider.registry';
     CambridgeProvider,
     ProviderRegistry,
   ],
+  exports: [EnrichmentSettings, ProviderRegistry],
 })
 export class EnrichmentModule {}

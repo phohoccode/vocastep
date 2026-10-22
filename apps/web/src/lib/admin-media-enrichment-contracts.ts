@@ -89,6 +89,8 @@ export interface ImageImportRequest {
   confirmRights: true;
   altText?: string;
   idempotencyKey?: string;
+  verificationEvidence?: string;
+  acceptShareAlike?: boolean;
 }
 
 export interface ImageImportResult {
@@ -103,6 +105,7 @@ export interface ImageImportResult {
 // ==========================================
 
 export type TTSProviderId =
+  | 'GOOGLE_TTS'
   | 'GOOGLE_CLOUD'
   | 'OPENAI'
   | 'MICROSOFT_EDGE'
@@ -140,12 +143,12 @@ export interface TTSCapabilities {
 export interface TTSGenerateRequest {
   key: string; // Idempotency UUID
   entryId: string;
-  text: string;
+  text?: string;
   locale: AudioLocale;
   voiceId: string;
   provider?: TTSProviderId;
   speed?: number; // 0.8 - 1.2, default 1.0
-  format?: 'audio/mpeg' | 'audio/wav' | 'audio/ogg';
+  format?: 'MP3' | 'audio/mpeg' | 'audio/wav' | 'audio/ogg';
   confirmLicense?: boolean;
 }
 

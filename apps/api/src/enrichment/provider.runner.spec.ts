@@ -1,10 +1,9 @@
 import { normalize, ProviderRunner } from './provider.runner';
-import { SyntheticProvider } from './synthetic.provider';
 import {
+  SyntheticProvider,
   syntheticRights,
-  levels,
-  type DictionaryProvider,
-} from './enrichment.types';
+} from '../../test/support/synthetic.provider';
+import { levels, type DictionaryProvider } from './enrichment.types';
 import { EnrichmentException } from './enrichment.error';
 
 const adapter = (raw: unknown): DictionaryProvider => ({

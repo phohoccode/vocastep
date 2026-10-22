@@ -103,7 +103,7 @@ describe('enrichment HTTP boundary without DB/network (real guards/DTO/filter)',
       .expect(200);
     expect(r.body).toMatchObject({
       success: true,
-      data: { enabled: false, mode: 'SYNTHETIC_TEST_ONLY' },
+      data: { enabled: false, mode: 'DISABLED' },
     });
   });
   it('uses active DB identity rather than claimed role and checks Origin', async () => {

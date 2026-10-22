@@ -1125,7 +1125,7 @@ function TopicVocabulary({
   >('order_asc');
 
   const disabled = busy || topic.status !== 'DRAFT';
-  const vocabulary = topic.vocabulary ?? [];
+  const vocabulary = useMemo(() => topic.vocabulary ?? [], [topic.vocabulary]);
 
   const withApprovedImage = vocabulary.filter(
     (l) => l.vocabularySense?.imageMedia?.status === 'APPROVED',

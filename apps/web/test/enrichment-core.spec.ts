@@ -14,7 +14,7 @@ import {
   type BackendSuggestionView,
   type BackendDecisionResult,
 } from '../src/lib/admin-enrichment-contracts';
-import { SYNTHETIC_CANDIDATES } from '../src/features/admin/enrichment/synthetic-fixtures';
+import { SYNTHETIC_CANDIDATES } from './fixtures/synthetic-fixtures';
 import type { AdminEntry, AdminSense } from '../src/lib/admin-types';
 
 test.describe('Enrichment Core — Contracts, Validation & License Policies', () => {

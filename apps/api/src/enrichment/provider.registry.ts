@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { SyntheticProvider } from './synthetic.provider';
 import {
   FreeDictionaryProvider,
   OxfordProvider,
@@ -16,15 +15,12 @@ export class ProviderRegistry {
     { reasonCode: string; observedAt: string }
   >();
   constructor(
-    private readonly synthetic: SyntheticProvider,
     private readonly free: FreeDictionaryProvider,
     private readonly oxford: OxfordProvider,
     private readonly cambridge: CambridgeProvider,
   ) {}
   select(id: string): DictionaryProvider {
     switch (providerId(id)) {
-      case 'SYNTHETIC':
-        return this.synthetic;
       case 'FREE_DICTIONARY':
         return this.free;
       case 'OXFORD':

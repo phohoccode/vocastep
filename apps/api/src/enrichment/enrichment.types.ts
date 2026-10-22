@@ -8,6 +8,8 @@ export const fields = [
   'cefrLevel',
 ] as const;
 export type EnrichmentField = (typeof fields)[number];
+/** Null in the application module. Only an explicit Nest testing override supplies it. */
+export const TEST_DICTIONARY_PROVIDER = Symbol('TEST_DICTIONARY_PROVIDER');
 export const levels = ['PRE_A1', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const;
 export type Level = (typeof levels)[number];
 export const limits: Record<EnrichmentField, number> = {
@@ -62,11 +64,3 @@ export const hasControlCharacters = (value: string): boolean =>
   );
 export const isUrlLike = (value: string): boolean =>
   /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(value);
-export const syntheticRights: Rights = {
-  verification: 'APPROVED',
-  display: true,
-  persist: true,
-  redistribute: true,
-  commercial: false,
-  attribution: 'SYNTHETIC_TEST_ONLY',
-};

@@ -2,7 +2,6 @@ import { expect, test } from '@playwright/test';
 import {
   SAMPLE_CSV_TEMPLATE,
   SAMPLE_JSON_TEMPLATE,
-  SAMPLE_TOPICS,
 } from '../src/features/admin/bulk-import/mock-data';
 import {
   isImportDiagnostic,
@@ -358,7 +357,31 @@ test.describe('Bulk Import Core — Contracts, Validation & Templates', () => {
     expect(res413.title).toBeTruthy();
   });
 
-  test('sample topics have standard CEFR levels and valid slugs', () => {
+  test('sample topics test fixture has standard CEFR levels and valid slugs', () => {
+    const SAMPLE_TOPICS = [
+      {
+        id: 'topic-1',
+        title: 'Động vật quen thuộc (Mới)',
+        slug: 'dong-vat-quen-thuoc',
+        cefrLevel: 'A1',
+        description: 'Bộ từ vựng cơ bản về các con vật quen thuộc trong đời sống thường ngày.',
+      },
+      {
+        id: 'topic-2',
+        title: 'Everyday Objects',
+        slug: 'everyday-objects',
+        cefrLevel: 'A1',
+        description: 'Learn five familiar objects.',
+      },
+      {
+        id: 'topic-3',
+        title: 'Ẩm thực & Bữa ăn',
+        slug: 'am-thuc-bua-an',
+        cefrLevel: 'A2',
+        description: 'Từ vựng các món ăn, đồ uống và thói quen ăn uống hằng ngày.',
+      },
+    ];
+
     expect(SAMPLE_TOPICS.length).toBeGreaterThanOrEqual(3);
     for (const t of SAMPLE_TOPICS) {
       expect(['PRE_A1', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2']).toContain(

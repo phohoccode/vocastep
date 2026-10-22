@@ -1,10 +1,18 @@
 import { Injectable } from '@nestjs/common';
-import { EnrichmentException } from './enrichment.error';
+import { EnrichmentException } from '../../src/enrichment/enrichment.error';
 import {
-  syntheticRights,
   levels,
   type DictionaryProvider,
-} from './enrichment.types';
+  type Rights,
+} from '../../src/enrichment/enrichment.types';
+export const syntheticRights: Rights = {
+  verification: 'APPROVED',
+  display: true,
+  persist: true,
+  redistribute: true,
+  commercial: false,
+  attribution: 'SYNTHETIC_TEST_ONLY',
+};
 
 /** Entirely authored fixtures. These are not dictionary definitions or real CEFR evidence. */
 @Injectable()

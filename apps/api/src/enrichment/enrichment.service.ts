@@ -1,20 +1,27 @@
-import { Injectable, NotFoundException, Optional } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client';
 import { invalid } from '../admin/content-errors';
 import { canonicalHeadword } from '../admin/admin.service';
 import { EnrichmentRepository, hash, json } from './enrichment.repository';
 import { EnrichmentSettings } from './enrichment.settings';
-import { SyntheticProvider } from './synthetic.provider';
 import { ProviderRunner } from './provider.runner';
 import { EnrichmentException } from './enrichment.error';
 import { ProviderRegistry } from './provider.registry';
 import { providerId } from '../config/enrichment-settings';
+import { integrationStateForCode } from '../integrations/integration-status';
 import {
   fields,
   levels,
   limits,
   hasControlCharacters,
   isUrlLike,
+  TEST_DICTIONARY_PROVIDER,
+  type DictionaryProvider,
   type Candidate,
   type EnrichmentField,
   type Provenance,
@@ -31,20 +38,46 @@ export class EnrichmentService {
   constructor(
     private readonly repository: EnrichmentRepository,
     private readonly settings: EnrichmentSettings,
-    private readonly provider: SyntheticProvider,
+    @Inject(TEST_DICTIONARY_PROVIDER)
+    private readonly provider: DictionaryProvider | null,
     private readonly runner: ProviderRunner,
     @Optional() private readonly registry?: ProviderRegistry,
   ) {}
+  private syntheticProvider(): DictionaryProvider {
+    if (!this.settings.syntheticEnabled || this.provider?.id !== 'SYNTHETIC')
+      throw new EnrichmentException('PROVIDER_NOT_APPROVED');
+    return this.provider;
+  }
+  private outcome(
+    provider: string,
+    status: string,
+    failureCode: string | null,
+  ) {
+    return {
+      lookupSucceeded: status === 'FETCHING' ? null : status !== 'FAILED',
+      integrationState: failureCode
+        ? integrationStateForCode(failureCode)
+        : ['MANUAL', 'SYNTHETIC'].includes(provider) || status === 'FETCHING'
+          ? 'UNKNOWN'
+          : status === 'NO_MATCH'
+            ? 'EMPTY'
+            : 'READY',
+    };
+  }
   capabilities() {
     return {
       enabled: this.settings.enabled,
-      mode: this.settings.config.liveEnabled
-        ? 'LIVE_ENABLED'
-        : 'SYNTHETIC_TEST_ONLY',
+      mode: !this.settings.enabled
+        ? 'DISABLED'
+        : this.settings.config.liveEnabled
+          ? 'LIVE_ENABLED'
+          : this.settings.syntheticEnabled
+            ? 'SYNTHETIC_TEST_ONLY'
+            : 'MANUAL_ONLY',
       defaultProvider: this.settings.config.defaultProvider.toLowerCase(),
       fields,
       providers: [
-        'SYNTHETIC',
+        ...(this.settings.syntheticEnabled ? ['SYNTHETIC'] : []),
         'FREE_DICTIONARY',
         'OXFORD',
         'CAMBRIDGE',
@@ -196,6 +229,15 @@ export class EnrichmentService {
     this.settings.approve(selected);
     return {
       id: null,
+      ...this.outcome(
+        selected,
+        failure
+          ? 'FAILED'
+          : candidates.length
+            ? 'CANDIDATES_AVAILABLE'
+            : 'NO_MATCH',
+        failure ?? null,
+      ),
       provider: selected,
       providerId: selected.toLowerCase(),
       mode:
@@ -252,7 +294,7 @@ export class EnrichmentService {
       else {
         const adapter =
           selected === 'SYNTHETIC'
-            ? this.provider
+            ? this.syntheticProvider()
             : this.registry?.select(selected);
         if (!adapter) throw new EnrichmentException('PROVIDER_NOT_APPROVED');
         candidates = await this.runner.run(
@@ -288,6 +330,8 @@ export class EnrichmentService {
     return this.repository.transaction(async (unit) => {
       await unit.admin(actorId);
       const row = await unit.suggestion(actorId, id);
+      if (row.provider === 'SYNTHETIC' && !this.settings.syntheticEnabled)
+        throw new EnrichmentException('PROVIDER_NOT_APPROVED');
       const expired = row.expiresAt.getTime() <= Date.now();
       const policy = this.settings.status(row.provider);
       if ((expired || !policy.applyAllowed) && row.candidates !== null)
@@ -304,6 +348,7 @@ export class EnrichmentService {
       }
       return {
         id: row.id,
+        ...this.outcome(row.provider, row.status, row.failureCode),
         provider: row.provider,
         mode:
           row.provider === 'SYNTHETIC'
@@ -344,6 +389,8 @@ export class EnrichmentService {
     return this.repository.transaction(async (unit) => {
       await unit.admin(actorId);
       const row = await unit.suggestion(actorId, id);
+      if (row.provider === 'SYNTHETIC' && !this.settings.syntheticEnabled)
+        throw new EnrichmentException('PROVIDER_NOT_APPROVED');
       const receipt = await unit.receipt(id, dto.key);
       if (receipt) {
         if (receipt.requestHash !== requestHash)
@@ -539,7 +586,7 @@ export class EnrichmentService {
                 fetchedAt: new Date().toISOString(),
                 rights:
                   row.provider === 'SYNTHETIC'
-                    ? { ...this.provider.rights }
+                    ? { ...this.syntheticProvider().rights }
                     : {
                         verification: 'APPROVED' as const,
                         display: true,

@@ -34,7 +34,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     void session.bootstrap();
     // This reads a browser-only preference after hydration; it intentionally runs once.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setLevel(readLevelPreference());
     setPreferenceReady(true);
   }, [session]);

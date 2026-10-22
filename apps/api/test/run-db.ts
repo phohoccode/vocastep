@@ -20,3 +20,4 @@ import './topic-editor.db-spec';
 import './topic-sense-note.db-spec';
 import './admin-media-picker.db-spec';
 import './media-enrichment.db-spec';
+import './real-data.db-spec';

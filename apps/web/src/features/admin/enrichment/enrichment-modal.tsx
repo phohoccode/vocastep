@@ -399,7 +399,7 @@ function EnrichmentDialogContent({
         const effectiveCode = errCode || (status ? String(status) : undefined);
         const guidance = getProviderErrorGuidance(
           effectiveCode,
-          providerFilter || 'SYNTHETIC',
+          providerFilter || 'FREE_DICTIONARY',
           rawMsg,
         );
         setErrorGuidance(guidance);
@@ -433,6 +433,7 @@ function EnrichmentDialogContent({
       }
     },
     [
+      query,
       entry.headword,
       entry.id,
       session,
@@ -1023,39 +1024,28 @@ function EnrichmentDialogContent({
                 className="h-9 border-0 bg-transparent text-xs font-medium shadow-none focus-visible:ring-0 w-full"
               >
                 <option value="">Tất cả nguồn cho phép</option>
-                {capabilities?.providers.map((p) => {
-                  let badge = '';
-                  if (p.id === 'SYNTHETIC') {
-                    badge = '[Mô phỏng - Lưu OK]';
-                  } else if (p.lookupAllowed) {
-                    badge = p.applyAllowed
-                      ? '[Live - Lưu OK]'
-                      : '[Live - Chặn lưu DB]';
-                  } else {
-                    badge = p.configured ? '[Live - Bị chặn]' : '[Cần API Key]';
-                  }
-                  return (
-                    <option key={p.id} value={p.id}>
-                      {p.name} {badge}
-                    </option>
-                  );
-                }) ?? (
-                  <>
-                    <option value="SYNTHETIC">
-                      Synthetic Offline [Mô phỏng - Lưu OK]
-                    </option>
-                    <option value="FREE_DICTIONARY">
-                      Free Dictionary API [Live - Chặn lưu DB]
-                    </option>
-                    <option value="OXFORD">
-                      Oxford Dictionaries [Live - Cần Key]
-                    </option>
-                    <option value="CAMBRIDGE">
-                      Cambridge Dictionary [Live - Cần Key]
-                    </option>
-                  </>
+                {capabilities?.providers && capabilities.providers.length > 0 ? (
+                  capabilities.providers.map((p) => {
+                    let badge = '';
+                    if (p.id === 'SYNTHETIC') {
+                      badge = '[Mô phỏng - Lưu OK]';
+                    } else if (p.lookupAllowed) {
+                      badge = p.applyAllowed
+                        ? '[Live - Lưu OK]'
+                        : '[Live - Chặn lưu DB]';
+                    } else {
+                      badge = p.configured ? '[Live - Bị chặn]' : '[Cần API Key]';
+                    }
+                    return (
+                      <option key={p.id} value={p.id}>
+                        {p.name} {badge}
+                      </option>
+                    );
+                  })
+                ) : (
+                  <option value="">(Chưa có nhà cung cấp nào khả dụng)</option>
                 )}
-              </NativeSelect>
+            </NativeSelect>
             </div>
 
             {/* Submit Button */}
@@ -1153,36 +1143,6 @@ function EnrichmentDialogContent({
                   sung&rdquo; để nhận đề xuất định nghĩa, phiên âm, từ loại và
                   gợi ý CEFR.
                 </p>
-              </div>
-
-              {/* Quick Suggestion Chips */}
-              <div className="pt-2 border-t border-border/50 max-w-lg mx-auto space-y-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-text-muted">
-                  Gợi ý tra nhanh (Synthetic Lexicon):
-                </span>
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                  {[
-                    { word: 'bank', note: 'Đa nghĩa & POS' },
-                    { word: 'apple', note: 'Từ vựng A1' },
-                    { word: 'serendipity', note: 'Cấp độ C2' },
-                    { word: 'ephemeral', note: 'Heuristic CEFR' },
-                  ].map((item) => (
-                    <button
-                      key={item.word}
-                      type="button"
-                      onClick={() => {
-                        setQuery(item.word);
-                        void handleSearch(item.word);
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-border/70 bg-surface px-3 py-1.5 text-xs font-medium text-foreground hover:border-primary/40 hover:bg-primary/5 hover:text-primary transition-all active:scale-95 shadow-2xs cursor-pointer"
-                    >
-                      <span className="font-semibold">{item.word}</span>
-                      <span className="text-[10px] text-text-muted">
-                        ({item.note})
-                      </span>
-                    </button>
-                  ))}
-                </div>
               </div>
 
               {/* Core Feature Highlights */}

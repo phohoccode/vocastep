@@ -1,27 +1,9 @@
-export const SAMPLE_TOPICS = [
-  {
-    id: 'topic-1',
-    title: 'Động vật quen thuộc (Mới)',
-    slug: 'dong-vat-quen-thuoc',
-    cefrLevel: 'A1',
-    description:
-      'Bộ từ vựng cơ bản về các con vật quen thuộc trong đời sống thường ngày.',
-  },
-  {
-    id: 'topic-2',
-    title: 'Everyday Objects',
-    slug: 'everyday-objects',
-    cefrLevel: 'A1',
-    description: 'Learn five familiar objects.',
-  },
-  {
-    id: 'topic-3',
-    title: 'Ẩm thực & Bữa ăn',
-    slug: 'am-thuc-bua-an',
-    cefrLevel: 'A2',
-    description: 'Từ vựng các món ăn, đồ uống và thói quen ăn uống hằng ngày.',
-  },
-];
+/**
+ * Static Syntax Format Templates for Bulk Import User Guide.
+ * Purely provides input textarea template examples (CSV / JSON format)
+ * to guide admins on column headers and structure.
+ * Contains ZERO runtime mock data or artificial result records.
+ */
 
 export const SAMPLE_CSV_TEMPLATE = `headword,meaningVi,cefrLevel,ipa,partOfSpeech,exampleSentence,exampleTranslationVi
 apple,quả táo,A1,/ˈæp.əl/,noun,She ate a red apple for breakfast.,Cô ấy ăn một quả táo đỏ cho bữa sáng.

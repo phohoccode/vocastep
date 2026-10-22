@@ -182,10 +182,12 @@ function ProviderStatusCard({ provider }: { provider: ProviderCapabilityItem }) 
               className={`text-[10px] font-mono px-1.5 py-0 ${
                 isLive
                   ? 'border-sky-400 text-sky-700 bg-sky-50 dark:bg-sky-950/30 dark:text-sky-300'
-                  : 'border-amber-400 text-amber-700 bg-amber-50 dark:bg-amber-950/30 dark:text-amber-300'
+                  : provider.mode === 'SYNTHETIC_TEST_ONLY'
+                    ? 'border-amber-400 text-amber-700 bg-amber-50 dark:bg-amber-950/30 dark:text-amber-300'
+                    : 'border-border text-text-muted bg-muted/40'
               }`}
             >
-              {isLive ? 'LIVE HTTP' : 'SYNTHETIC'}
+              {isLive ? 'LIVE HTTP' : provider.mode === 'SYNTHETIC_TEST_ONLY' ? 'SYNTHETIC TEST' : 'DISABLED'}
             </Badge>
           </div>
           <span className="text-[11px] font-mono text-text-muted">
@@ -222,10 +224,12 @@ function ProviderStatusCard({ provider }: { provider: ProviderCapabilityItem }) 
             }`}
           >
             {provider.configured
-              ? isSynthetic || provider.id === 'FREE_DICTIONARY'
+              ? provider.id === 'FREE_DICTIONARY' || provider.id === 'MANUAL'
                 ? 'Không cần key'
-                : 'Đã cấu hình'
-              : 'Thiếu key'}
+                : isSynthetic
+                  ? 'Test nội bộ'
+                  : 'Đã cấu hình'
+              : 'Chưa cấu hình'}
           </span>
         </div>
 

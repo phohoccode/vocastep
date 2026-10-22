@@ -17,6 +17,8 @@ import { DictionaryFetch } from '../../src/enrichment/dictionary-http';
 import { enrichmentEnvironment } from '../../src/config/enrichment-settings';
 import { StorageProvider } from '../../src/media/storage.provider';
 import { MediaProviderTransport } from '../../src/media-enrichment/provider-http';
+import { TEST_DICTIONARY_PROVIDER } from '../../src/enrichment/enrichment.types';
+import { SyntheticProvider } from './synthetic.provider';
 
 export function authEnvironment(
   overrides: Record<string, unknown> = {},
@@ -56,6 +58,10 @@ export async function authApp(
       }),
     );
   if (repository) builder.overrideProvider(AuthRepository).useValue(repository);
+  if (overrides.ENRICHMENT_SYNTHETIC_ENABLED === 'true')
+    builder
+      .overrideProvider(TEST_DICTIONARY_PROVIDER)
+      .useValue(new SyntheticProvider());
   if (prisma) builder.overrideProvider(PrismaService).useValue(prisma);
   if (dictionaryFetch)
     builder.overrideProvider(DictionaryFetch).useValue(dictionaryFetch);

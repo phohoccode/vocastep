@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EnrichmentException } from './enrichment.error';
 import {
@@ -9,11 +9,20 @@ import {
   type EnrichmentConfig,
   type LiveProviderId,
 } from '../config/enrichment-settings';
-import type { Rights } from './enrichment.types';
+import {
+  TEST_DICTIONARY_PROVIDER,
+  type DictionaryProvider,
+  type Rights,
+} from './enrichment.types';
 
 @Injectable()
 export class EnrichmentSettings {
-  constructor(private readonly service: ConfigService) {}
+  constructor(
+    private readonly service: ConfigService,
+    @Optional()
+    @Inject(TEST_DICTIONARY_PROVIDER)
+    private readonly testProvider?: DictionaryProvider | null,
+  ) {}
   get config(): EnrichmentConfig {
     return (
       this.service.get<EnrichmentConfig>('ENRICHMENT') ??
@@ -46,6 +55,11 @@ export class EnrichmentSettings {
     }
   }
   get syntheticEnabled(): boolean {
+    if (
+      this.service.get<string>('NODE_ENV') !== 'test' ||
+      this.testProvider?.id !== 'SYNTHETIC'
+    )
+      return false;
     if (!this.enabled || !this.config.syntheticEnabled) return false;
     try {
       return /^\/vocastep_learning_engine_test_[a-f0-9]{12}$/.test(
@@ -85,7 +99,7 @@ export class EnrichmentSettings {
       : id === 'SYNTHETIC'
         ? this.syntheticEnabled
           ? 'AVAILABLE'
-          : 'ENRICHMENT_DISABLED'
+          : 'PROVIDER_NOT_APPROVED'
         : id === 'MANUAL'
           ? 'AVAILABLE'
           : !live

@@ -227,14 +227,6 @@ export function TTSGeneratorPanel({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {capabilities?.mode === 'DEV_FIXTURE_ONLY' && (
-            <Badge
-              variant="outline"
-              className="border-amber-300 bg-amber-50 text-amber-800 text-[10px] font-medium"
-            >
-              Dev Fixtures (Mô phỏng)
-            </Badge>
-          )}
           <span className="text-[11px] text-text-muted hidden sm:inline">
             Gắn trực tiếp vào Entry từ vựng
           </span>
@@ -258,13 +250,17 @@ export function TTSGeneratorPanel({
               value={provider}
               onChange={(e) => setProvider(e.target.value as TTSProviderId)}
               className="w-full text-xs h-9 bg-surface"
-              disabled={loadingOptions || generating}
+              disabled={loadingOptions || generating || (capabilities?.providers.length ?? 0) === 0}
             >
-              {(capabilities?.providers || []).map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} {p.status === 'MOCK_ONLY' ? '(Demo)' : ''}
-                </option>
-              ))}
+              {(capabilities?.providers || []).length > 0 ? (
+                capabilities?.providers.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))
+              ) : (
+                <option value="">(Chưa có nhà cung cấp)</option>
+              )}
             </NativeSelect>
           </div>
 
@@ -361,7 +357,7 @@ export function TTSGeneratorPanel({
 
             <Button
               type="button"
-              disabled={generating || !textToRead}
+              disabled={generating || !textToRead || availableVoices.length === 0}
               onClick={() => void handleGenerate()}
               className={`${primaryButton} w-full text-xs h-9 font-semibold gap-1.5 shadow-xs`}
             >

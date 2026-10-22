@@ -69,7 +69,6 @@ export function ImageDiscoveryPanel({
   const [loading, setLoading] = useState(Boolean(headword));
   const [error, setError] = useState<string | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
-  const [isDevMode, setIsDevMode] = useState(false);
 
   // Detail Modal / Candidate Inspection
   const [inspectedCandidate, setInspectedCandidate] = useState<ImageCandidate | null>(null);
@@ -96,7 +95,6 @@ export function ImageDiscoveryPanel({
         }),
       );
       setCandidates(result.candidates);
-      setIsDevMode(result.mode === 'DEV_FIXTURE_ONLY');
       setHasSearched(true);
     } catch (err) {
       setError(
@@ -129,7 +127,6 @@ export function ImageDiscoveryPanel({
       .then((result) => {
         if (!active) return;
         setCandidates(result.candidates);
-        setIsDevMode(result.mode === 'DEV_FIXTURE_ONLY');
         setHasSearched(true);
       })
       .catch((err) => {
@@ -254,17 +251,6 @@ export function ImageDiscoveryPanel({
                   &ldquo;{meaningVi}&rdquo;
                 </span>
               </>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2">
-            {isDevMode && (
-              <Badge
-                variant="outline"
-                className="text-[10px] shrink-0 border-amber-300 bg-amber-50 text-amber-800"
-              >
-                Dev Fixtures (Mô phỏng)
-              </Badge>
             )}
           </div>
         </div>

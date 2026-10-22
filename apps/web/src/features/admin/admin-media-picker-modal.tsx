@@ -70,7 +70,6 @@ export function AdminMediaPickerModal({
   title,
   description,
   selectButtonLabel,
-  contextHint,
   initialTab,
   mediaContext,
 }: AdminMediaPickerModalProps) {

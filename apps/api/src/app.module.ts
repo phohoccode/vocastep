@@ -19,6 +19,7 @@ import { ReportModule } from './reports/report.module';
 import { ImportModule } from './content-import/import.module';
 import { EnrichmentModule } from './enrichment/enrichment.module';
 import { MediaEnrichmentModule } from './media-enrichment/media-enrichment.module';
+import { IntegrationsModule } from './integrations/integrations.module';
 
 @Module({
   imports: [
@@ -38,6 +39,7 @@ import { MediaEnrichmentModule } from './media-enrichment/media-enrichment.modul
     ImportModule,
     EnrichmentModule,
     MediaEnrichmentModule,
+    IntegrationsModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: ApiExceptionFilter },

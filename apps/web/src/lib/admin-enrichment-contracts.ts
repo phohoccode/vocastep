@@ -534,7 +534,7 @@ export function sanitizeHtmlToPlainText(
 
 /**
  * Normalizes backend GET /admin/enrichments/capabilities payload.
- * Provides resilient forward-compatibility for both 04A and 04C-A backend shapes.
+ * Strictly uses server-declared capabilities and providers; never invents fake providers.
  */
 export function normalizeCapabilities(raw: unknown): EnrichmentCapabilities {
   const defaultProviders: ProviderCapabilityItem[] = [
@@ -556,7 +556,7 @@ export function normalizeCapabilities(raw: unknown): EnrichmentCapabilities {
       mode: 'LIVE',
       configured: true,
       lookupAllowed: true,
-      applyAllowed: false, // Disallowed for apply according to license policy
+      applyAllowed: false,
       reasonCode: 'LICENSE_NOT_APPROVED',
       reasonText:
         'Tra cứu trực tiếp qua mạng khả dụng; không cần API key. Quyền lưu vào DB bị chặn do giấy phép Wiktionary.',
@@ -614,65 +614,82 @@ export function normalizeCapabilities(raw: unknown): EnrichmentCapabilities {
   const obj = raw as Record<string, unknown>;
   const rawProviders = Array.isArray(obj.providers) ? obj.providers : [];
 
-  const providers: ProviderCapabilityItem[] = defaultProviders.map((def) => {
-    const found = rawProviders.find(
-      (p: unknown) =>
-        typeof p === 'object' &&
-        p !== null &&
-        ((p as { id?: string }).id === def.id ||
-          (p as { id?: string }).id?.toUpperCase() === def.id ||
-          (p as { legacyId?: string }).legacyId?.toUpperCase() === def.id ||
-          (p as { provider?: string }).provider?.toUpperCase() === def.id),
-    ) as Record<string, unknown> | undefined;
+  const providers: ProviderCapabilityItem[] = rawProviders
+    .filter(
+      (p): p is Record<string, unknown> =>
+        typeof p === 'object' && p !== null && typeof (p as { id?: unknown }).id === 'string',
+    )
+    .map((p) => {
+      const id = String(p.id).toUpperCase() as ProviderId;
+      const def = defaultProviders.find((d) => d.id === id);
 
-    if (!found) return def;
+      const name =
+        typeof p.name === 'string'
+          ? p.name
+          : typeof p.displayName === 'string'
+            ? (p.displayName as string)
+            : def?.name || String(p.id);
 
-    // Check if backend 04C-A provides modern capability fields
-    const configured =
-      typeof found.configured === 'boolean'
-        ? found.configured
-        : def.configured;
-    const lookupAllowed =
-      typeof found.lookupAllowed === 'boolean'
-        ? found.lookupAllowed
-        : Boolean(found.approved ?? def.lookupAllowed);
-    const applyAllowed =
-      typeof found.applyAllowed === 'boolean'
-        ? found.applyAllowed
-        : def.id === 'SYNTHETIC' && Boolean(found.approved);
+      const configured =
+        typeof p.configured === 'boolean'
+          ? p.configured
+          : def?.configured ?? false;
+      const lookupAllowed =
+        typeof p.lookupAllowed === 'boolean'
+          ? p.lookupAllowed
+          : typeof p.approved === 'boolean'
+            ? p.approved
+            : def?.lookupAllowed ?? false;
+      const applyAllowed =
+        typeof p.applyAllowed === 'boolean'
+          ? p.applyAllowed
+          : def?.applyAllowed ?? false;
 
-    return {
-      ...def,
-      configured,
-      lookupAllowed,
-      applyAllowed,
-      mode: (found.mode as ProviderCapabilityItem['mode']) ?? def.mode,
-      reasonCode:
-        (found.reasonCode as string) ??
-        (found.reason as string) ??
-        def.reasonCode,
-      reasonText: (found.reasonText as string) ?? def.reasonText,
-      requiredEnvVarNames: Array.isArray(found.requiredEnvVarNames)
-        ? (found.requiredEnvVarNames as string[])
-        : def.requiredEnvVarNames,
-      licenseNotice: (found.licenseNotice as string) ?? def.licenseNotice,
-    };
-  });
+      const mode: ProviderCapabilityItem['mode'] =
+        p.mode === 'LIVE' || p.mode === 'SYNTHETIC_TEST_ONLY' || p.mode === 'DISABLED'
+          ? (p.mode as ProviderCapabilityItem['mode'])
+          : def?.mode ?? (configured && lookupAllowed ? 'LIVE' : 'DISABLED');
+
+      const reasonCode =
+        typeof p.reasonCode === 'string'
+          ? p.reasonCode
+          : typeof p.reason === 'string'
+            ? (p.reason as string)
+            : def?.reasonCode ?? (configured ? 'READY' : 'MISSING_CREDENTIALS');
+
+      const reasonText =
+        typeof p.reasonText === 'string'
+          ? p.reasonText
+          : def?.reasonText;
+
+      const requiredEnvVarNames = Array.isArray(p.requiredEnvVarNames)
+        ? (p.requiredEnvVarNames as string[])
+        : def?.requiredEnvVarNames ?? [];
+
+      const licenseNotice =
+        typeof p.licenseNotice === 'string'
+          ? p.licenseNotice
+          : def?.licenseNotice;
+
+      return {
+        id,
+        name,
+        mode,
+        configured,
+        lookupAllowed,
+        applyAllowed,
+        reasonCode,
+        reasonText,
+        requiredEnvVarNames,
+        licenseNotice,
+        sourceUrl: typeof p.sourceUrl === 'string' ? p.sourceUrl : undefined,
+      };
+    });
 
   return {
     enabled: Boolean(obj.enabled),
-    mode: typeof obj.mode === 'string' ? obj.mode : 'SYNTHETIC_TEST_ONLY',
-    fields: Array.isArray(obj.fields)
-      ? (obj.fields as string[])
-      : [
-          'headword',
-          'ipa',
-          'partOfSpeech',
-          'definitionEn',
-          'meaningVi',
-          'exampleSentence',
-          'cefrLevel',
-        ],
+    mode: typeof obj.mode === 'string' ? obj.mode : 'UNKNOWN',
+    fields: Array.isArray(obj.fields) ? (obj.fields as string[]) : [],
     providers,
     limits:
       typeof obj.limits === 'object' && obj.limits !== null
