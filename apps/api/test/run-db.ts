@@ -21,3 +21,4 @@ import './topic-sense-note.db-spec';
 import './admin-media-picker.db-spec';
 import './media-enrichment.db-spec';
 import './real-data.db-spec';
+import './topics-pagination.db-spec';

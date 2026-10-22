@@ -181,7 +181,7 @@ export function useBulkImportStudio() {
     if (draftTopics.length === 0) {
       setLoadingTopics(true);
       callAdmin((token) =>
-        adminApi.topics(token, { status: 'DRAFT', limit: 50 }),
+        adminApi.allTopics(token, { status: 'DRAFT' }),
       )
         .then((res) => {
           setDraftTopics(res.data);

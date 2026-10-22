@@ -408,7 +408,10 @@ export const api = {
     const params = new URLSearchParams();
     if (query?.status) params.set('status', query.status);
     params.set('page', String(query?.page ?? 1));
-    params.set('limit', String(query?.limit ?? 20));
+    params.set(
+      'limit',
+      String(Math.min(Math.max(Number(query?.limit) || 20, 1), 50)),
+    );
     return request<ClassroomTeacherView[]>(
       `/classrooms?${params.toString()}`,
       arrayOf(isClassroomTeacherView),

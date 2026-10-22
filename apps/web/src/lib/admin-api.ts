@@ -67,7 +67,71 @@ export const adminApi = {
   topics: (
     token: string,
     query: Record<string, string | number | undefined> = {},
-  ) => list<AdminTopic>(token, 'topics', isAdminTopic, query),
+  ) => {
+    const rawLimit = query.limit;
+    const safeLimit =
+      typeof rawLimit === 'number'
+        ? Math.min(Math.max(rawLimit, 1), 50)
+        : rawLimit !== undefined
+          ? Math.min(Math.max(Number(rawLimit) || 20, 1), 50)
+          : undefined;
+    return list<AdminTopic>(token, 'topics', isAdminTopic, {
+      ...query,
+      ...(safeLimit !== undefined ? { limit: safeLimit } : {}),
+    });
+  },
+  allTopics: async (
+    token: string,
+    query: Record<string, string | number | undefined> = {},
+    maxPages = 20,
+  ): Promise<{
+    data: AdminTopic[];
+    meta: {
+      total: number;
+      totalPages: number;
+      pagesLoaded: number;
+      hasMore: boolean;
+    };
+  }> => {
+    const limit = 50;
+    const firstPage = await adminApi.topics(token, { ...query, page: 1, limit });
+    const serverTotalPages = firstPage.meta.totalPages || 1;
+    const totalPagesToFetch = Math.min(serverTotalPages, maxPages);
+
+    if (totalPagesToFetch <= 1) {
+      return {
+        data: firstPage.data,
+        meta: {
+          total: firstPage.meta.total,
+          totalPages: serverTotalPages,
+          pagesLoaded: 1,
+          hasMore: serverTotalPages > 1,
+        },
+      };
+    }
+
+    const remainingPages = await Promise.all(
+      Array.from({ length: totalPagesToFetch - 1 }, (_, i) =>
+        adminApi.topics(token, { ...query, page: i + 2, limit }),
+      ),
+    );
+
+    const all = [...firstPage.data];
+    for (const pageRes of remainingPages) {
+      all.push(...pageRes.data);
+    }
+
+    const deduped = Array.from(new Map(all.map((t) => [t.id, t])).values());
+    return {
+      data: deduped,
+      meta: {
+        total: firstPage.meta.total,
+        totalPages: serverTotalPages,
+        pagesLoaded: totalPagesToFetch,
+        hasMore: serverTotalPages > totalPagesToFetch,
+      },
+    };
+  },
   topic: (token: string, value: string) =>
     request(`/admin/topics/${id(value)}`, isAdminTopic, {}, token),
   createTopic: (token: string, input: AdminInput) =>

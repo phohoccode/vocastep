@@ -53,7 +53,7 @@ export function TeacherAssignmentsPage() {
     let active = true;
     void session
       .authenticated(async (token) => {
-        const res = await api.teacherClassrooms(token, { limit: 100 });
+        const res = await api.teacherClassrooms(token, { limit: 50 });
         if (active) {
           setClassrooms(res.data);
         }

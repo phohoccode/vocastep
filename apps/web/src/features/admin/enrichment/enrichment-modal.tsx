@@ -139,6 +139,9 @@ function EnrichmentDialogContent({
   );
   const [topics, setTopics] = useState<AdminTopic[]>([]);
   const [isTopicsLoading, setIsTopicsLoading] = useState(true);
+  const [topicsError, setTopicsError] = useState<string | null>(null);
+  const [topicSearchTerm, setTopicSearchTerm] = useState('');
+  const [fallbackSelectedTopic, setFallbackSelectedTopic] = useState<AdminTopic | null>(null);
 
   const activeSense = useMemo(() => {
     return entry.senses?.find((s) => s.id === selectedSenseId);
@@ -223,38 +226,98 @@ function EnrichmentDialogContent({
     };
   }, [session]);
 
-  // Fetch editorial topics to provide real topic context for dictionary enrichment
-  useEffect(() => {
-    let cancelled = false;
-    void session
-      .authenticated((token) => adminApi.topics(token, { limit: 100 }))
-      .then((res) => {
-        if (!cancelled) {
-          setTopics(res.data);
-          // If topicId was explicitly provided in props (e.g. navigated from topic detail), keep it.
-          // Otherwise, leave selectedTopicId undefined to allow independent dictionary lookup without forcing a topic.
-          if (topicId) {
-            setSelectedTopicId(topicId);
+  // Fetch editorial topics safely across pages respecting backend max limit (50)
+  const loadTopics = useCallback(
+    async () => {
+      setIsTopicsLoading(true);
+      setTopicsError(null);
+      try {
+        const res = await session.authenticated((token) =>
+          adminApi.allTopics(token),
+        );
+        setTopics(res.data);
+        if (topicId) {
+          setSelectedTopicId((prev) => prev ?? topicId);
+          // If the given topicId is not in the loaded topics list, fetch it directly
+          if (!res.data.some((t) => t.id === topicId)) {
+            void session
+              .authenticated((token) => adminApi.topic(token, topicId))
+              .then((direct) => setFallbackSelectedTopic(direct.data))
+              .catch(() => {});
           }
         }
-      })
-      .catch(() => {
-        // Handled gracefully, user can still see fallback
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setIsTopicsLoading(false);
-        }
-      });
+      } catch (err: unknown) {
+        const errorMsg =
+          err instanceof ApiClientError
+            ? err.message ||
+              (err.status === 400
+                ? 'Yêu cầu không hợp lệ (mã 400)'
+                : 'Lỗi tải danh sách chủ đề')
+            : 'Không thể kết nối máy chủ để tải danh sách chủ đề.';
+        setTopicsError(errorMsg);
+      } finally {
+        setIsTopicsLoading(false);
+      }
+    },
+    [session, topicId],
+  );
+
+  useEffect(() => {
+    void loadTopics();
+  }, [loadTopics]);
+
+  // Server-side topic search with debounce when searching across full catalog
+  useEffect(() => {
+    const trimmed = topicSearchTerm.trim();
+    if (trimmed.length < 2) return;
+
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void session
+        .authenticated((token) =>
+          adminApi.topics(token, { search: trimmed, limit: 50 }),
+        )
+        .then((res) => {
+          if (!cancelled && res.data.length > 0) {
+            setTopics((prev) => {
+              const map = new Map(prev.map((t) => [t.id, t]));
+              for (const t of res.data) {
+                map.set(t.id, t);
+              }
+              return Array.from(map.values());
+            });
+          }
+        })
+        .catch(() => {});
+    }, 300);
+
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
-  }, [session, topicId]);
+  }, [session, topicSearchTerm]);
 
-  // Selected topic object
+  // Client-side quick filter combined with server-searched items
+  const filteredTopics = useMemo(() => {
+    const q = topicSearchTerm.trim().toLowerCase();
+    if (!q) return topics;
+    return topics.filter(
+      (t) =>
+        t.title.toLowerCase().includes(q) ||
+        t.slug.toLowerCase().includes(q) ||
+        (t.description && t.description.toLowerCase().includes(q)) ||
+        t.cefrLevel.toLowerCase().includes(q),
+    );
+  }, [topics, topicSearchTerm]);
+
+  // Selected topic object (preserves fallback topic if not in main list)
   const selectedTopic = useMemo(() => {
-    return topics.find((t) => t.id === selectedTopicId) ?? null;
-  }, [topics, selectedTopicId]);
+    return (
+      topics.find((t) => t.id === selectedTopicId) ??
+      fallbackSelectedTopic ??
+      null
+    );
+  }, [topics, selectedTopicId, fallbackSelectedTopic]);
 
   // Target sense change handler (resets stale results)
   const handleSenseChange = useCallback((newSenseId: string) => {
@@ -910,12 +973,9 @@ function EnrichmentDialogContent({
                 <span className="flex size-5 items-center justify-center rounded-md bg-primary/10 text-primary shrink-0">
                   <FolderTree className="size-3" aria-hidden />
                 </span>
-                <label
-                  htmlFor="topic-switch-select"
-                  className="font-bold uppercase tracking-wider text-text-muted text-[11px] shrink-0"
-                >
+                <span className="font-bold uppercase tracking-wider text-text-muted text-[11px] shrink-0">
                   Chủ đề đối chiếu:
-                </label>
+                </span>
                 {selectedTopic ? (
                   <span className="font-semibold text-foreground">
                     {selectedTopic.title}{' '}
@@ -935,32 +995,75 @@ function EnrichmentDialogContent({
                     {selectedTopic.cefrLevel}
                   </span>
                 )}
+                {topicsError && (
+                  <span className="text-destructive font-normal text-[11px] flex items-center gap-1">
+                    <span className="truncate max-w-[180px]" title={topicsError}>
+                      ({topicsError})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void loadTopics()}
+                      className="underline font-semibold hover:text-foreground cursor-pointer"
+                    >
+                      Thử lại
+                    </button>
+                  </span>
+                )}
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5">
                 <label
                   htmlFor="topic-switch-select"
                   className="text-[11px] text-text-muted font-medium shrink-0"
                 >
                   Gắn vào chủ đề:
                 </label>
+                <input
+                  id="topic-search-input"
+                  type="search"
+                  placeholder="Lọc / tìm chủ đề..."
+                  value={topicSearchTerm}
+                  onChange={(e) => setTopicSearchTerm(e.target.value)}
+                  className="h-11 w-28 sm:w-32 text-xs rounded-lg border border-border/80 bg-surface/90 px-2 py-0 placeholder:text-text-muted/60 focus:outline-none focus:ring-1 focus:ring-primary shadow-2xs"
+                  aria-label="Lọc tìm chủ đề"
+                />
                 <NativeSelect
                   id="topic-switch-select"
                   value={selectedTopicId ?? ''}
                   onChange={(e) => handleTopicChange(e.target.value)}
-                  className="h-7 text-xs font-medium rounded-lg border-border/80 bg-surface/90 py-0 pl-2 pr-6 shadow-2xs"
+                  className="h-7 text-xs font-medium rounded-lg border-border/80 bg-surface/90 py-0 pl-2 pr-6 shadow-2xs max-w-full sm:max-w-xs"
                 >
                   <option value="">
                     {isTopicsLoading
                       ? 'Đang nạp danh sách chủ đề…'
-                      : '-- Tra cứu độc lập (Không chọn chủ đề) --'}
+                      : topicsError
+                        ? '-- Lỗi tải chủ đề (Vẫn có thể tra cứu độc lập) --'
+                        : '-- Tra cứu độc lập (Không chọn chủ đề) --'}
                   </option>
-                  {topics.map((t) => (
+                  {selectedTopic &&
+                    !filteredTopics.some((t) => t.id === selectedTopic.id) && (
+                      <option key={selectedTopic.id} value={selectedTopic.id}>
+                        [{selectedTopic.cefrLevel}] {selectedTopic.title} ({selectedTopic.slug})
+                        {selectedTopic.status === 'PUBLISHED' ? ' [PUBLISHED]' : ''}
+                      </option>
+                    )}
+                  {filteredTopics.map((t) => (
                     <option key={t.id} value={t.id}>
                       [{t.cefrLevel}] {t.title} ({t.slug}){t.status === 'PUBLISHED' ? ' [PUBLISHED]' : ''}
                     </option>
                   ))}
                 </NativeSelect>
+                {topicsError && (
+                  <button
+                    type="button"
+                    onClick={() => void loadTopics()}
+                    className="inline-flex items-center gap-1 text-[11px] text-amber-700 dark:text-amber-400 hover:underline shrink-0"
+                    title={topicsError}
+                  >
+                    <span>Lỗi tải chủ đề</span>
+                    <span className="font-semibold underline">(Thử lại)</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>

@@ -13,6 +13,7 @@ import { authEnvironment, authApp } from './support/auth-app';
 import { MemoryAuthRepository } from './support/memory-auth.repository';
 import { validateEnvironment } from '../src/config/environment';
 import type { OpenAPIObject } from '@nestjs/swagger';
+import type { ErrorResponse } from '../src/common/http/api-response';
 
 const origin = 'http://localhost:3000';
 export const adminRoutes = [
@@ -541,6 +542,85 @@ describe('ADMIN content authorization and DTO contracts (offline)', () => {
   ])('bounds admin topic query %s', async (query) => {
     await send('get', 'topics?' + query, admin).expect(400);
   });
+  it.each([
+    ['', 1, 20],
+    ['limit=1', 1, 1],
+    ['limit=50', 1, 50],
+    ['page=2&limit=50', 2, 50],
+    ['page=100000&limit=1', 100000, 1],
+  ])(
+    'forwards topic pagination defaults/boundaries %s',
+    async (query, page, limit) => {
+      await send('get', 'topics?' + query, admin).expect(200);
+      expect(service.listTopics).toHaveBeenCalledTimes(1);
+      expect(service.listTopics).toHaveBeenCalledWith({ page, limit });
+    },
+  );
+  it.each([
+    ['limit=51', 'limit', 'max'],
+    ['limit=100', 'limit', 'max'],
+    ['limit=0', 'limit', 'min'],
+    ['limit=-1', 'limit', 'isInt'],
+    ['limit=nope', 'limit', 'isInt'],
+    ['limit=1.5', 'limit', 'isInt'],
+    ['limit=', 'limit', 'isInt'],
+    ['limit=1&limit=50', 'limit', 'isInt'],
+    ['page=0', 'page', 'min'],
+    ['page=-1', 'page', 'isInt'],
+    ['page=nope', 'page', 'isInt'],
+    ['page=1.5', 'page', 'isInt'],
+    ['page=100001', 'page', 'max'],
+    ['page=1&page=2', 'page', 'isInt'],
+    ['offset=0', 'offset', 'whitelistValidation'],
+    ['cursor=next', 'cursor', 'whitelistValidation'],
+  ])(
+    'rejects topic query with a safe field error before service: %s',
+    async (query, field, code) => {
+      const response = await send('get', 'topics?' + query, admin).expect(400);
+      const body = response.body as ErrorResponse;
+      expect(body).toMatchObject({
+        success: false,
+        message: 'Request validation failed',
+        error: {
+          code: 'VALIDATION_ERROR',
+        },
+        requestId: 'admin-http',
+      });
+      expect(
+        body.error.details.find((detail) => detail.field === field)?.codes,
+      ).toContain(code);
+      if (query === 'limit=100')
+        expect(body.error.details).toEqual([
+          {
+            field: 'limit',
+            codes: ['max'],
+            messages: ['Exceeds the allowed maximum.'],
+          },
+        ]);
+      expect(service.listTopics).not.toHaveBeenCalled();
+    },
+  );
+  it('rejects an expired ADMIN access token before listing topics', async () => {
+    const user = [...repository.users.values()].find((u) => u.role === 'ADMIN');
+    if (!user || !config.AUTH) throw new Error('Missing admin fixture');
+    const expired = await new JwtService().signAsync(
+      { tokenUse: 'access' },
+      {
+        subject: user.id,
+        secret: config.AUTH.secret,
+        issuer: config.AUTH.issuer,
+        audience: config.AUTH.audience,
+        expiresIn: -60,
+      },
+    );
+    const response = await send('get', 'topics?limit=50', expired).expect(401);
+    expect(response.body).toMatchObject({
+      success: false,
+      error: { code: 'UNAUTHORIZED', details: [] },
+      requestId: 'admin-http',
+    });
+    expect(service.listTopics).not.toHaveBeenCalled();
+  });
   it('documents every admin operation as bearer-protected with envelopes and errors', async () => {
     const response = await request(app.getHttpServer())
       .get('/api/docs-json')
@@ -561,6 +641,20 @@ describe('ADMIN content authorization and DTO contracts (offline)', () => {
     }
     expect(document.components?.schemas).toHaveProperty('AdminTopicCreateDto');
     expect(document.components?.schemas).toHaveProperty('AdminMediaDto');
+    for (const [name, defaultValue, maximum] of [
+      ['limit', 20, 50],
+      ['page', 1, 100000],
+    ] as const) {
+      const parameter = document.paths[
+        '/api/v1/admin/topics'
+      ]?.get?.parameters?.find((item) => 'name' in item && item.name === name);
+      expect(parameter).toMatchObject({
+        name,
+        in: 'query',
+        required: false,
+        schema: { default: defaultValue, minimum: 1, maximum },
+      });
+    }
   });
   it('does not bypass the disabled auth feature flag', async () => {
     const disabled = await authApp(validateEnvironment({ NODE_ENV: 'test' }));
