@@ -14,6 +14,7 @@
     "e2e:local:web": "node apps/api/scripts/local-e2e.cjs web",
     "e2e:local:smoke": "node apps/api/scripts/local-e2e.cjs smoke",
     "media:smoke:r2": "pnpm --filter @vocastep/api media:smoke:r2",
+    "media:enrichment:smoke:r2": "pnpm --filter @vocastep/api media:enrichment:smoke:r2",
     "dev": "pnpm --parallel --filter @vocastep/web --filter @vocastep/api dev",
     "dev:web": "pnpm --filter @vocastep/web dev",
     "dev:api": "pnpm --filter @vocastep/api dev",

@@ -1,4 +1,10 @@
 import { Injectable, Optional } from '@nestjs/common';
+import {
+  enrichmentRightsValid,
+  enrichmentTargetValid,
+  enrichmentTextValid,
+  enrichmentStorageValid,
+} from '../media-enrichment/media-rights';
 import { ConfigService } from '@nestjs/config';
 import type { Environment } from '../config/environment';
 import { browserMediaUrl, mediaGatewayUrl } from '../config/media-url';
@@ -56,6 +62,24 @@ export class PublicationService {
     approvalRequired = false,
   ): FieldValidationError[] {
     const errors: FieldValidationError[] = [];
+    if (
+      !enrichmentStorageValid(media, this.config?.get('MEDIA', { infer: true }))
+    )
+      errors.push(
+        issue(
+          `${field}.storageScope`,
+          'mediaStorageScopeMismatch',
+          'Provider media must use the configured managed storage scope.',
+        ),
+      );
+    if (!enrichmentRightsValid(media))
+      errors.push(
+        issue(
+          `${field}.license`,
+          'mediaRightsInvalid',
+          'Provider media rights must remain verified and match the reviewed license.',
+        ),
+      );
     const add = (suffix: string, code: string, message: string) =>
       errors.push(issue(`${field}.${suffix}`, code, message));
     if (
@@ -204,7 +228,22 @@ export class PublicationService {
             'mediaRequired',
             `Attach a usable approved ${key} asset.`,
           );
-        else errors.push(...this.mediaIssues(asset, `${field}.${key}`, true));
+        else {
+          errors.push(...this.mediaIssues(asset, `${field}.${key}`, true));
+          if (
+            !enrichmentTargetValid(
+              asset,
+              kind === 'IMAGE' ? sense.id : sense.entry.id,
+            ) ||
+            (kind === 'AUDIO' &&
+              !enrichmentTextValid(asset, sense.entry.headword))
+          )
+            add(
+              `${field}.${key}`,
+              'mediaTargetMismatch',
+              'Generated media must match its intended sense or current headword.',
+            );
+        }
       }
     }
     if (topic.coverMediaId) {

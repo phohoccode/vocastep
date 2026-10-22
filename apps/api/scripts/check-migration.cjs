@@ -85,6 +85,30 @@ const isImport = (s) =>
   /^(?:CREATE|ALTER) TABLE `ContentImport(?:Batch|Row|Action)`/.test(s);
 const isEnrichment = (s) =>
   /^(?:CREATE|ALTER) TABLE `Enrichment(?:Suggestion|Decision)`/.test(s);
+const isMediaEnrichment = (s) =>
+  /^(?:CREATE|ALTER) TABLE `MediaEnrichmentOperation`/.test(s);
+const mediaEnrichmentMigration = readFileSync(
+  path.join(
+    root,
+    'prisma/migrations/20261022000000_media_enrichment/migration.sql',
+  ),
+  'utf8',
+);
+const mediaEnrichmentExpected =
+  statements(result.stdout).filter(isMediaEnrichment).join(';') +
+  ';ALTER TABLE `MediaAsset` ADD COLUMN `enrichmentProvenance` JSON NULL;';
+if (
+  canonical(mediaEnrichmentMigration) !== canonical(mediaEnrichmentExpected)
+) {
+  console.error('Media enrichment migration drift.');
+  process.exit(1);
+}
+result.stdout =
+  statements(
+    result.stdout.replace('    `enrichmentProvenance` JSON NULL,\n', ''),
+  )
+    .filter((s) => !isMediaEnrichment(s))
+    .join(';\n') + ';';
 const enrichmentColumn =
   '    `syntheticOnly` BOOLEAN NOT NULL DEFAULT false,\n';
 const enrichmentMigration = readFileSync(
@@ -343,5 +367,5 @@ if (
   process.exit(1);
 }
 console.log(
-  'PASS: all eleven reviewed migrations and expression CHECKs match the schema (offline).',
+  'PASS: all twelve reviewed migrations and expression CHECKs match the schema (offline).',
 );

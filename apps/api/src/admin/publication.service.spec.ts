@@ -7,6 +7,7 @@ function asset(type: 'IMAGE' | 'AUDIO'): MediaAsset {
   return {
     id: type.toLowerCase(),
     type,
+    enrichmentProvenance: null,
     status: 'APPROVED',
     publicUrl: `https://media.example.test/fixture.${type === 'IMAGE' ? 'png' : 'mp3'}`,
     storageKey: null,

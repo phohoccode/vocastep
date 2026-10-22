@@ -906,7 +906,7 @@ export function MediaCreateModal({
             </Button>
             <Button
               type="button"
-              className="rounded-control bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className="rounded-control bg-destructive text-destructive-foreground hover:bg-destructive/90 text-white"
               onClick={() => {
                 setConfirmCloseOpen(false);
                 resetForm();

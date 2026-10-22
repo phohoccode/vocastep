@@ -1,5 +1,32 @@
 # Bulk Import04N-A — backend validation audit
 
+## Revalidation at main/507e811 — 2026-10-22
+
+The user supplied Prompt04N-A again. The existing runtime fix and regression tests are already present in this revision. This section records the new verification; the original investigation below remains historical evidence. Initial working tree was clean, with one worktree at E:/Project/VocaStep. This pass changes only this report; no additional backend defect was demonstrated and no source, frontend, schema, migration or real environment file was changed.
+
+Current source still enforces **1..100 explicit decisions, including SKIP**, and `buildImportDecisions` still includes SKIP before the local `DECISION_LIMIT_EXCEEDED` guard. Thus 453 CREATE +47 SKIP is not a valid policy-sized commit. The existing safe validation mapper preserves `arrayMaxSize` and `equals`; the retained HTTP and real DB regressions verify their field paths, confirmations, stale state, replay, authorization and DRAFT behavior.
+
+The frontend has changed since the original audit: `admin-errors.ts` now specifically maps `DECISION_LIMIT_EXCEEDED`/`arrayMaxSize` to a meaningful reason and `decisions` field error. Therefore the original generic-error mapping described below must not be read as the current frontend implementation. A remaining source mismatch for Gemini to verify is that the confirmation UI counts CREATE+REUSE against100, while the request builder and backend count explicit SKIP too. Selecting100 CREATE among500 source rows still builds500 explicit decisions with the current builder. Do not infer that the frontend suggestion to select fewer active rows alone produces a valid request. A deliberate policy-sized request may omit unselected rows only with clear disclosure that they become permanently SKIPPED. No browser/Next proxy test or original screenshot Network trace was captured by this backend pass.
+
+Fresh results, all exit0 unless stated otherwise:
+
+| Check | Command | Observed result |
+| --- | --- | --- |
+| Unit | `pnpm --filter @vocastep/api exec jest --runInBand` | PASS:33 suites,416 tests;11.660s |
+| HTTP with isolated process configuration | `pnpm --filter @vocastep/api exec jest --config ./test/jest-e2e.json --runInBand` | PASS:19 suites,726 tests;32.260s, with `NODE_ENV=test` and `MEDIA_STORAGE_PROVIDER=disabled` |
+| Guarded database identity/history | `pnpm db:status:learning-test` | PASS: loopback MariaDB10.4.32, dedicated `vocastep_learning_engine_test_f04a38c912b7`, eleven migration checksums, empty application tables before writes |
+| Full real DB regression | `pnpm db:test:learning-test` | PASS:91 tests,0 failed/skipped/cancelled;55.659s; includes both04N regressions and all13 import DB tests; exact fixtures removed and migration history intact afterward |
+| Lint | `pnpm --filter @vocastep/api lint` | PASS, zero warnings |
+| Typecheck | `pnpm --filter @vocastep/api exec tsc --noEmit` | PASS |
+| Build | `pnpm --filter @vocastep/api build` | PASS, Prisma7.10.1 generation and Nest build |
+| Live browser/Next proxy/production/external providers | Not invoked | NOT RUN; outside this backend verification |
+
+The first HTTP invocation inherited local media configuration and failed during application bootstrap: `MEDIA_PUBLIC_BASE_URL` did not meet the HTTPS gateway rule under the test runtime (15 suites failed,4 passed;667 failed,59 passed;22.596s). The corrected invocation above explicitly disabled storage in the test process, as required by the existing report's test setup, and all726 tests passed. This was an environment precondition, not evidence of an import DTO defect; no `.env` was edited. HTTP tests use actual Nest guards/DTO/filter and mocked persistence/service where configured. The DB run uses real Nest/Prisma/MariaDB with synthetic self-authored fixtures, disabled external storage and the same explicit test-schema confirmation documented below. Simulated500/503 cases intentionally log safe diagnostics.
+
+**Current conclusion: BACKEND OK — existing diagnostic fix verified; no additional runtime change needed.** The453/500-decision plan remains correctly rejected. Frontend request/count alignment and browser acceptance remain Gemini-owned and unverified here. No commit, push, deploy, production write, reset or drop was performed.
+
+---
+
 2026-10-22 Asia/Saigon. Initial Git: main/85b43a2, one worktree E:/Project/VocaStep. Existing modified frontend `apps/web/src/features/admin/bulk-import/bulk-import-studio.tsx` belongs to parallel work; Codex does not edit/revert/format it. No commit/push/deploy, schema/migration/env change, production or provider writes.
 
 ## Early handoff to Gemini — verified source, not browser inference

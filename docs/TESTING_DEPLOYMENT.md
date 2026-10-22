@@ -123,6 +123,33 @@ Do not place real student data or production credentials in seed files.
 - Add health/readiness endpoints and structured logs with request IDs.
 - Configure error monitoring and basic uptime checks when the project is deployed for real users.
 
+### Google TTS credentials
+
+`MEDIA_ENRICHMENT_GOOGLE_CREDENTIALS_FILE` is a filesystem path inside the running
+API environment. The backend reads this file at runtime; a local Windows path
+does not identify a file on the production server.
+
+- Local: keep the JSON in Git-ignored `apps/api/secrets/` and set
+  `MEDIA_ENRICHMENT_GOOGLE_CREDENTIALS_FILE=./secrets/google-service-account.json`.
+  Relative paths resolve from the process working directory. The API's pnpm
+  scripts run from `apps/api`.
+- Production: provision the service-account JSON through the host's secret-file
+  facility or a read-only mount accessible to the API process. Set the variable
+  in the host environment to that runtime path, for example
+  `MEDIA_ENRICHMENT_GOOGLE_CREDENTIALS_FILE=/run/secrets/google-service-account.json`.
+  This is an example mount location, not a file created by the application.
+- Set `MEDIA_ENRICHMENT_GOOGLE_PROJECT` to the JSON's `project_id`, enable Cloud
+  Text-to-Speech API for that project, and supply the existing terms-review
+  settings before enabling the provider. Restart the API after configuration changes.
+
+Keep the JSON out of the repository, frontend, build artifacts and container
+images. Git ignore rules do not exclude files from a container build context;
+if adding a container build, exclude `.env` files and `apps/api/secrets/` there
+as well. Deployment must supply its own credentials rather than copying local
+`.env` files. The current provider requires a readable JSON file; a host that
+only supports secret environment values must materialize it privately before
+starting the API, or use a provider implementation adapted to that host.
+
 ## 6. Release checklist
 
 - [ ] Lint, type-check and tests pass.

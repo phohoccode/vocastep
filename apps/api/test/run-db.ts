@@ -19,3 +19,4 @@ import './enrichment-topicless.db-spec';
 import './topic-editor.db-spec';
 import './topic-sense-note.db-spec';
 import './admin-media-picker.db-spec';
+import './media-enrichment.db-spec';

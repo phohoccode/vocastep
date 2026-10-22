@@ -1,5 +1,5 @@
 import { ConfigService } from '@nestjs/config';
-import { S3Client } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import { randomBytes } from 'node:crypto';
 import type { Environment } from '../config/environment';
 import { S3StorageProvider } from './storage.provider';
@@ -22,6 +22,36 @@ describe('S3 provider (offline signing / mocked SDK)', () => {
       new ConfigService<Environment, true>({ MEDIA: settings }),
     );
   afterEach(() => jest.restoreAllMocks());
+  it('stages server bytes with exact size, MIME, checksum and conditional create in pending scope', async () => {
+    const send = jest
+        .spyOn(S3Client.prototype, 'send')
+        .mockResolvedValue({} as never),
+      p = provider();
+    const bytes = Buffer.from('ID3synthetic');
+    try {
+      await p.stage(key, bytes, 'audio/mpeg', 'b'.repeat(64));
+      const command = send.mock.calls[0][0] as PutObjectCommand;
+      expect(command).toBeInstanceOf(PutObjectCommand);
+      expect(command.input).toMatchObject({
+        Key: key,
+        Body: bytes,
+        ContentLength: bytes.length,
+        ContentType: 'audio/mpeg',
+        Metadata: { sha256: 'b'.repeat(64) },
+        IfNoneMatch: '*',
+      });
+      expect(() =>
+        p.stage(
+          key.replace('/pending/', '/verified/'),
+          bytes,
+          'audio/mpeg',
+          'b'.repeat(64),
+        ),
+      ).toThrow();
+    } finally {
+      p.onModuleDestroy();
+    }
+  });
   it('private GET signatures expire after 60 seconds and are never permanent URLs', async () => {
     const p = provider();
     try {

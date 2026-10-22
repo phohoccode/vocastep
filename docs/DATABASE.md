@@ -230,3 +230,14 @@ All nine migrations were applied only to isolated MariaDB 10.4.32 database
 `vocastep_learning_engine_test_29a0b8e74c12`. Native suite PASS 38/38 including three
 attendance scenarios; postflight verified fixture cleanup/checksum history. The
 shared vocastep_dev was not migrated or mutated. Oracle MySQL 8.4 remains NOT RUN.
+
+## Stage5 media enrichment
+
+Migration `20261022000000_media_enrichment` adds nullable
+`MediaAsset.enrichmentProvenance` and `MediaEnrichmentOperation` for owner-scoped
+request/input identity, conservative daily character reservations and durable
+finalize recovery. Existing assets remain unchanged; no domain content is seeded.
+See [Stage5 contract](./STAGE5_MEDIA_ENRICHMENT_API_CONTRACT.md) and
+[backend evidence](./STAGE5_CODEX_BACKEND_IMPLEMENTATION_REPORT.md).
+Disable the feature to roll back application usage; retain additive columns/table
+and their audit/provenance records. Never reset/drop data to downgrade.

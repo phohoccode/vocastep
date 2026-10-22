@@ -102,6 +102,33 @@ export class LocalE2eStorage extends StorageProvider {
       mediaError('STORAGE_PROVIDER_FAILURE', 503);
     }
   }
+  async stage(key: string, data: Buffer, mime: string, checksum: string) {
+    if (!key.startsWith('vocastep-media/pending/'))
+      mediaError('UPLOAD_INVALID_INTENT');
+    try {
+      await this.client.send(
+        new PutObjectCommand({
+          Bucket: this.settings.bucket,
+          Key: this.key(key, 'SERVER_STAGE_REQUESTED'),
+          Body: data,
+          ContentType: mime,
+          ContentLength: data.length,
+          Metadata: { sha256: checksum },
+          IfNoneMatch: '*',
+        }),
+      );
+      this.key(key, 'SERVER_STAGE_CONFIRMED');
+    } catch (e) {
+      if (
+        e &&
+        typeof e === 'object' &&
+        '$metadata' in e &&
+        (e.$metadata as { httpStatusCode?: number }).httpStatusCode === 412
+      )
+        return;
+      mediaError('STORAGE_PROVIDER_FAILURE', 503);
+    }
+  }
   async read(key: string, maximum: number) {
     const r = await this.client.send(
       new GetObjectCommand({

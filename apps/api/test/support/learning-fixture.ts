@@ -7,6 +7,7 @@ export function learningTopic(): EditorialTopic {
   const asset = (type: 'IMAGE' | 'AUDIO'): MediaAsset => ({
     id: randomBytes(12).toString('hex'),
     type,
+    enrichmentProvenance: null,
     status: 'APPROVED',
     publicUrl: `https://media.example.test/${randomBytes(12).toString('hex')}.${type === 'IMAGE' ? 'png' : 'mp3'}`,
     storageKey: 'private-key',

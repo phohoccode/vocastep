@@ -34,6 +34,7 @@ void describe('dedicated local database persistence', () => {
           '20261019040000_attendance',
           '20261020000000_content_import',
           '20261021000000_enrichment',
+          '20261022000000_media_enrichment',
         ],
       );
       stage = 'tables';
@@ -52,6 +53,7 @@ void describe('dedicated local database persistence', () => {
         'contentimportbatch',
         'contentimportrow',
         'contentimportaction',
+        'mediaenrichmentoperation',
       ]) {
         assert(tables.some((table) => table.name.toLowerCase() === name));
       }
@@ -96,6 +98,10 @@ void describe('dedicated local database persistence', () => {
         'AuditLog_actorId_createdAt_idx',
         'AuditLog_targetType_targetId_createdAt_idx',
         'MediaAsset_reviewedById_reviewedAt_idx',
+        'MediaEnrichmentOperation_ownerId_requestKey_key',
+        'MediaEnrichmentOperation_ownerId_inputHash_key',
+        'MediaEnrichmentOperation_uploadRequest_key',
+        'MediaEnrichmentOperation_mediaId_key',
       ])
         assert(indexes.some((index) => index.name === name));
       stage = 'relations';
@@ -105,7 +111,7 @@ void describe('dedicated local database persistence', () => {
         SELECT CONSTRAINT_NAME AS name, DELETE_RULE AS deletion, UPDATE_RULE AS updateRule
         FROM information_schema.REFERENTIAL_CONSTRAINTS
         WHERE CONSTRAINT_SCHEMA = DATABASE()`;
-      assert.equal(relations.length, 42);
+      assert.equal(relations.length, 44);
       assert(
         relations.some(
           (relation) =>
@@ -138,6 +144,8 @@ void describe('dedicated local database persistence', () => {
         'ContentImportBatch_topicId_fkey',
         'ContentImportRow_batchId_fkey',
         'ContentImportAction_batchId_fkey',
+        'MediaEnrichmentOperation_ownerId_fkey',
+        'MediaEnrichmentOperation_mediaId_fkey',
       ]) {
         assert(
           relations.some(

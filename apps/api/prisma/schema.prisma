@@ -165,6 +165,8 @@ model User {
   contentImports        ContentImportBatch[]
   enrichmentSuggestions EnrichmentSuggestion[]
 
+  mediaEnrichmentOperations MediaEnrichmentOperation[]
+
   @@index([role, status])
 }
 
@@ -399,34 +401,62 @@ model TopicVocabulary {
 }
 
 model MediaAsset {
-  id                   String            @id @default(cuid()) @db.VarChar(30)
+  id                   String                    @id @default(cuid()) @db.VarChar(30)
   type                 MediaType
-  status               MediaStatus       @default(DRAFT)
-  publicUrl            String?           @db.VarChar(2048)
-  storageKey           String?           @db.VarChar(512)
-  mimeType             String?           @db.VarChar(120)
-  storageProvider      String?           @db.VarChar(20)
-  storageScope         String?           @db.Char(64)
+  status               MediaStatus               @default(DRAFT)
+  publicUrl            String?                   @db.VarChar(2048)
+  storageKey           String?                   @db.VarChar(512)
+  mimeType             String?                   @db.VarChar(120)
+  storageProvider      String?                   @db.VarChar(20)
+  storageScope         String?                   @db.Char(64)
   byteSize             Int?
-  sha256               String?           @db.Char(64)
-  altText              String?           @db.VarChar(255)
-  locale               String?           @db.VarChar(20)
-  accent               String?           @db.VarChar(60)
-  source               String?           @db.VarChar(255)
-  attribution          String?           @db.VarChar(500)
-  license              String?           @db.VarChar(120)
-  reviewedById         String?           @db.VarChar(30)
-  reviewedAt           DateTime?         @db.DateTime(3)
-  rejectionReason      String?           @db.VarChar(500)
-  createdAt            DateTime          @default(now()) @db.DateTime(3)
-  updatedAt            DateTime          @updatedAt @db.DateTime(3)
-  topicCovers          Topic[]           @relation("TopicCover")
-  senseImages          VocabularySense[] @relation("SenseImage")
-  pronunciationEntries VocabularyEntry[] @relation("EntryPronunciation")
-  reviewedBy           User?             @relation("MediaReviewer", fields: [reviewedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  sha256               String?                   @db.Char(64)
+  enrichmentProvenance Json?
+  altText              String?                   @db.VarChar(255)
+  locale               String?                   @db.VarChar(20)
+  accent               String?                   @db.VarChar(60)
+  source               String?                   @db.VarChar(255)
+  attribution          String?                   @db.VarChar(500)
+  license              String?                   @db.VarChar(120)
+  reviewedById         String?                   @db.VarChar(30)
+  reviewedAt           DateTime?                 @db.DateTime(3)
+  rejectionReason      String?                   @db.VarChar(500)
+  createdAt            DateTime                  @default(now()) @db.DateTime(3)
+  updatedAt            DateTime                  @updatedAt @db.DateTime(3)
+  topicCovers          Topic[]                   @relation("TopicCover")
+  senseImages          VocabularySense[]         @relation("SenseImage")
+  pronunciationEntries VocabularyEntry[]         @relation("EntryPronunciation")
+  reviewedBy           User?                     @relation("MediaReviewer", fields: [reviewedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  enrichmentOperation  MediaEnrichmentOperation?
 
   @@index([type, status])
   @@index([reviewedById, reviewedAt])
+}
+
+// Durable input/charge reservation; editorial approval remains on MediaAsset.
+model MediaEnrichmentOperation {
+  id            String      @id @default(cuid()) @db.VarChar(30)
+  ownerId       String      @db.VarChar(30)
+  requestKey    String      @db.Char(36)
+  inputHash     String      @db.Char(64)
+  kind          String      @db.VarChar(10)
+  status        String      @default("RUNNING") @db.VarChar(20)
+  input         Json
+  uploadRequest String      @unique @db.Char(36)
+  mediaId       String?     @unique @db.VarChar(30)
+  characters    Int         @default(0)
+  errorCode     String?     @db.VarChar(60)
+  expiresAt     DateTime    @db.DateTime(3)
+  createdAt     DateTime    @default(now()) @db.DateTime(3)
+  updatedAt     DateTime    @updatedAt @db.DateTime(3)
+  owner         User        @relation(fields: [ownerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  media         MediaAsset? @relation(fields: [mediaId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([ownerId, requestKey])
+  @@unique([ownerId, inputHash])
+  @@index([createdAt])
+  @@index([ownerId, createdAt])
+  @@index([status, expiresAt])
 }
 
 // Operational upload state only. Editorial review continues to use MediaStatus.

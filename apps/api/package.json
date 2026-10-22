@@ -7,6 +7,7 @@
   "license": "UNLICENSED",
   "scripts": {
     "media:smoke:r2": "ts-node --project tsconfig.db.json scripts/media-smoke-r2.ts",
+    "media:enrichment:smoke:r2": "ts-node --project tsconfig.db.json test/media-enrichment-r2-smoke.ts",
     "build": "pnpm prisma:generate && nest build",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",

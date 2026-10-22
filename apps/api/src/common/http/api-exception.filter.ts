@@ -8,6 +8,7 @@ import { RequestValidationException } from './validation.exception';
 import { ContentConflictException } from '../../admin/content-errors';
 import { MediaStorageException } from '../../media/media-error';
 import { EnrichmentException } from '../../enrichment/enrichment.error';
+import { MediaEnrichmentException } from '../../media-enrichment/media-enrichment.error';
 
 const httpErrors: Record<number, readonly [string, string]> = {
   400: ['BAD_REQUEST', 'Bad request'],
@@ -37,6 +38,7 @@ export class ApiExceptionFilter implements ExceptionFilter<unknown> {
     const validation = exception instanceof RequestValidationException;
     const [code, message] =
       exception instanceof MediaStorageException ||
+      exception instanceof MediaEnrichmentException ||
       exception instanceof EnrichmentException
         ? [exception.code, exception.message]
         : validation

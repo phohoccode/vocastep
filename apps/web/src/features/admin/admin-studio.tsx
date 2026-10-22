@@ -1766,8 +1766,12 @@ function EntryForms({
               mediaTitle: 'Phát âm tiếng Anh',
               mediaPickerTitle: 'Chọn audio phát âm',
               mediaDescription:
-                'Âm thanh phát âm chuẩn cho từ này. Chọn từ thư viện hoặc tải lên tệp âm thanh (MP3, WAV, OGG).',
+                'Âm thanh phát âm chuẩn cho từ này. Chọn từ thư viện, tạo TTS hoặc tải lên tệp âm thanh (MP3, WAV, OGG).',
               mediaContextHint: `Phát âm cho từ: ${entry.headword}`,
+              mediaContext: {
+                entryId: entry.id,
+                headword: entry.headword,
+              },
               nullable: true,
               colSpan: 'full',
             },
@@ -1820,6 +1824,7 @@ function EntryForms({
           <SenseForm
             key={`${sense.id}-${sense.updatedAt}`}
             sense={sense}
+            entry={entry}
             busy={busy}
             action={action}
             onEnrich={(senseId) => {
@@ -1844,11 +1849,13 @@ function EntryForms({
 
 function SenseForm({
   sense,
+  entry,
   busy,
   action,
   onEnrich,
 }: {
   sense: AdminSense;
+  entry: AdminEntry;
   busy: boolean;
   action: (operation: () => Promise<unknown>) => Promise<void>;
   onEnrich: (senseId: string) => void;
@@ -1894,6 +1901,13 @@ function SenseForm({
               mediaPickerTitle: 'Chọn hình minh họa nghĩa',
               mediaDescription: `Hình ảnh cần mô tả phù hợp nét nghĩa cụ thể "${sense.meaningVi}", không đơn thuần khớp headword.`,
               mediaContextHint: `Minh họa cho nét nghĩa: ${sense.meaningVi}`,
+              mediaContext: {
+                entryId: entry.id,
+                headword: entry.headword,
+                senseId: sense.id,
+                meaningVi: sense.meaningVi,
+                definitionEn: sense.definitionEn || undefined,
+              },
               nullable: true,
               colSpan: 'full',
             },

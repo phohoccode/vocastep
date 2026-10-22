@@ -1,6 +1,10 @@
 import { authSettings, type AuthSettings } from './auth-settings';
 import { mediaSettings, type MediaSettings } from './media-settings';
 import {
+  mediaEnrichmentSettings,
+  type MediaEnrichmentSettings,
+} from './media-enrichment-settings';
+import {
   enrichmentEnvironment,
   type EnrichmentConfig,
 } from './enrichment-settings';
@@ -13,6 +17,7 @@ export interface Environment {
   DATABASE_URL?: string;
   AUTH?: AuthSettings;
   MEDIA?: MediaSettings;
+  MEDIA_ENRICHMENT?: MediaEnrichmentSettings;
   ENRICHMENT?: EnrichmentConfig;
 }
 
@@ -84,6 +89,7 @@ export function validateEnvironment(
   const auth = authSettings(input);
   const media = mediaSettings(input);
   const enrichment = enrichmentEnvironment(input);
+  const mediaEnrichment = mediaEnrichmentSettings(input);
   return {
     NODE_ENV: nodeEnv,
     PORT: port,
@@ -93,6 +99,9 @@ export function validateEnvironment(
     ...(typeof databaseUrl === 'string' ? { DATABASE_URL: databaseUrl } : {}),
     ...(auth ? { AUTH: auth } : {}),
     ...(media ? { MEDIA: media } : {}),
+    ...(Object.keys(input).some((key) => key.startsWith('MEDIA_ENRICHMENT_'))
+      ? { MEDIA_ENRICHMENT: mediaEnrichment }
+      : {}),
     ...(Object.keys(input).some(
       (key) => key.startsWith('ENRICHMENT_') || key.startsWith('VOCAB_'),
     )

@@ -41,6 +41,7 @@ import { CEFR_CODES } from '@/lib/types';
 import { inputClass, primaryButton, secondaryButton } from '@/components/ui';
 import { translateAdminError, generateSlug } from './admin-errors';
 import { AdminMediaField } from './admin-media-field';
+import type { MediaPickerContext } from './admin-media-picker-modal';
 
 export interface Field {
   name: string;
@@ -53,6 +54,7 @@ export interface Field {
   mediaPickerTitle?: string;
   mediaDescription?: string;
   mediaContextHint?: string;
+  mediaContext?: MediaPickerContext;
   nullable?: boolean;
   helperText?: string;
   placeholder?: string;
@@ -804,6 +806,7 @@ export function EditorForm({
                       pickerTitle={field.mediaPickerTitle}
                       description={field.mediaDescription}
                       contextHint={field.mediaContextHint}
+                      mediaContext={field.mediaContext}
                       helperText={field.helperText}
                       error={isInvalid ? errorMessage : undefined}
                       onChange={(mediaId, mediaObj) => {

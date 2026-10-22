@@ -264,21 +264,19 @@ export function AdminAudioPlayer({
         <div className="space-y-2">
           {/* Main Controls Row */}
           <div className="flex items-center gap-3">
-            <Button
+            <button
               type="button"
-              size="sm"
-              variant="default"
               onClick={togglePlay}
               disabled={!resolvedUrl}
               aria-label={isPlaying ? `Tạm dừng ${label}` : `Phát ${label}`}
-              className="size-9 rounded-full p-0 shadow-xs shrink-0"
+              className="size-9 min-w-9 min-h-9 aspect-square rounded-full bg-primary text-primary-foreground hover:bg-primary-hover disabled:opacity-50 disabled:pointer-events-none flex items-center justify-center p-0 shadow-xs shrink-0 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 active:scale-95 cursor-pointer"
             >
               {isPlaying ? (
-                <Pause className="size-4 fill-primary-foreground" />
+                <Pause className="size-4 fill-primary-foreground shrink-0" aria-hidden />
               ) : (
-                <Play className="size-4 fill-primary-foreground ml-0.5" />
+                <Play className="size-4 fill-primary-foreground ml-0.5 shrink-0" aria-hidden />
               )}
-            </Button>
+            </button>
 
             {/* Progress / Timeline slider */}
             <div className="flex-1 space-y-1">

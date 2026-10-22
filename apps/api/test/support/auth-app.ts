@@ -16,6 +16,7 @@ import type { MemoryAuthRepository } from './memory-auth.repository';
 import { DictionaryFetch } from '../../src/enrichment/dictionary-http';
 import { enrichmentEnvironment } from '../../src/config/enrichment-settings';
 import { StorageProvider } from '../../src/media/storage.provider';
+import { MediaProviderTransport } from '../../src/media-enrichment/provider-http';
 
 export function authEnvironment(
   overrides: Record<string, unknown> = {},
@@ -39,6 +40,7 @@ export async function authApp(
   overrides: Record<string, unknown> = {},
   dictionaryFetch?: DictionaryFetch,
   storage?: StorageProvider,
+  mediaProvider?: MediaProviderTransport,
 ): Promise<INestApplication<App>> {
   const builder = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(ConfigService)
@@ -58,6 +60,8 @@ export async function authApp(
   if (dictionaryFetch)
     builder.overrideProvider(DictionaryFetch).useValue(dictionaryFetch);
   if (storage) builder.overrideProvider(StorageProvider).useValue(storage);
+  if (mediaProvider)
+    builder.overrideProvider(MediaProviderTransport).useValue(mediaProvider);
   const module = await builder.compile();
   const app = module.createNestApplication<INestApplication<App>>();
   configureApp(app, config);

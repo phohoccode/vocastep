@@ -4,7 +4,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { extname } from 'node:path';
 import type { Environment } from '../config/environment';
 import type { MediaSettings } from '../config/media-settings';
-import type { MediaUploadIntent } from '../generated/prisma/client';
+import type { MediaUploadIntent, Prisma } from '../generated/prisma/client';
 import type { UploadIntentDto } from './media.dto';
 import { MediaRepository } from './media.repository';
 import { StorageProvider } from './storage.provider';
@@ -102,7 +102,11 @@ export class MediaService {
     if (i.cancelledAt) mediaError('UPLOAD_INVALID_INTENT', 404);
     if (i.expiresAt <= new Date()) mediaError('UPLOAD_EXPIRED', 410);
   }
-  async create(actor: string, input: UploadIntentDto) {
+  async create(
+    actor: string,
+    input: UploadIntentDto,
+    provenance?: Prisma.InputJsonObject,
+  ) {
     const s = this.settings();
     if (
       input.filename
@@ -128,7 +132,12 @@ export class MediaService {
       input.byteSize > (input.type === 'IMAGE' ? s.imageBytes : s.audioBytes)
     )
       mediaError('UPLOAD_SIZE_EXCEEDED', 413);
-    const fields = metadata(input);
+    const fields = {
+      ...metadata(input),
+      ...(provenance
+        ? { enrichmentProvenance: JSON.stringify(provenance) }
+        : {}),
+    };
     if (
       !fields.source ||
       !fields.attribution ||
@@ -216,7 +225,9 @@ export class MediaService {
       if (!(await this.verified(i.verifiedKey, i)))
         mediaError('UPLOAD_MISSING_OBJECT', 409);
     }
-    const m = i.metadata as ReturnType<typeof metadata>;
+    const { enrichmentProvenance, ...m } = i.metadata as ReturnType<
+      typeof metadata
+    > & { enrichmentProvenance?: string };
     try {
       return await this.repository.finalize(id, actor, new Date(), {
         id: i.assetId,
@@ -230,6 +241,13 @@ export class MediaService {
         sha256: i.sha256,
         publicUrl: null,
         ...m,
+        ...(enrichmentProvenance
+          ? {
+              enrichmentProvenance: JSON.parse(
+                enrichmentProvenance,
+              ) as Prisma.InputJsonObject,
+            }
+          : {}),
       });
     } catch (error) {
       // A concurrent cancellation can win after the object is sealed. Never
@@ -239,6 +257,41 @@ export class MediaService {
         await this.storage.remove(i.verifiedKey);
       throw error;
     }
+  }
+  /** Internal only: same intent, scope, MIME/size/SHA/signature and immutable seal. */
+  async ingest(
+    actor: string,
+    input: UploadIntentDto,
+    bytes: Buffer,
+    provenance: Prisma.InputJsonObject,
+  ) {
+    if (
+      bytes.length !== input.byteSize ||
+      createHash('sha256').update(bytes).digest('hex') !== input.sha256 ||
+      !matchesSignature(bytes, input.mimeType)
+    )
+      mediaError('UPLOAD_METADATA_MISMATCH');
+    const previous = await this.repository.byRequest(actor, input.requestId);
+    if (previous?.finalizedAt) return this.finalize(actor, previous.id);
+    const ticket = await this.create(actor, input, provenance);
+    const intent = await this.owned(ticket.id, actor);
+    await this.storage.stage(
+      intent.pendingKey,
+      bytes,
+      intent.mimeType,
+      intent.sha256,
+    );
+    return this.finalize(actor, intent.id);
+  }
+  /** Recovery never calls a billable provider. Missing bytes cannot be regenerated implicitly. */
+  async recoverIngest(actor: string, requestId: string) {
+    const intent = await this.repository.byRequest(actor, requestId);
+    if (!intent) return null;
+    return this.finalize(actor, intent.id);
+  }
+  async abandonIngest(actor: string, requestId: string) {
+    const intent = await this.repository.byRequest(actor, requestId);
+    if (intent) await this.cancel(actor, intent.id);
   }
   async cancel(actor: string, id: string) {
     await this.owned(id, actor);

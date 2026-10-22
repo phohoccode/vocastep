@@ -12,6 +12,13 @@ import { StorageProvider, ownedKey } from '../../src/media/storage.provider';
 export class MemoryMediaRepository extends MediaRepository {
   intents = new Map<string, MediaUploadIntent>();
   assets = new Map<string, MediaAsset>();
+  byRequest(actor: string, requestId: string) {
+    return Promise.resolve(
+      [...this.intents.values()].find(
+        (i) => i.createdById === actor && i.requestId === requestId,
+      ) ?? null,
+    );
+  }
   create(
     data: Prisma.MediaUploadIntentUncheckedCreateInput,
   ): Promise<MediaUploadIntent> {
@@ -106,6 +113,12 @@ export class MemoryMediaRepository extends MediaRepository {
 export class FakeStorageProvider extends StorageProvider {
   objects = new Map<string, { data: Buffer; mime: string }>();
   fail = false;
+  stage(key: string, bytes: Buffer, mime: string) {
+    this.check(key);
+    if (!this.objects.has(key))
+      this.objects.set(key, { data: Buffer.from(bytes), mime });
+    return Promise.resolve();
+  }
   signed: {
     key: string;
     mime: string;

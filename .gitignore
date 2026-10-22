@@ -11,6 +11,8 @@ next-env.d.ts
 .env.*
 !.env.example
 !.env.mysql.example
+# Private backend credentials (including Google service-account JSON).
+/apps/api/secrets/
 *.log
 .DS_Store
 Thumbs.db

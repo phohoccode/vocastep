@@ -1,4 +1,10 @@
 import { Injectable, NotFoundException, Optional } from '@nestjs/common';
+import {
+  enrichmentRightsValid,
+  enrichmentTargetValid,
+  enrichmentTextValid,
+  enrichmentStorageValid,
+} from '../media-enrichment/media-rights';
 import { ConfigService } from '@nestjs/config';
 import type { Environment } from '../config/environment';
 import { mediaGatewayUrl } from '../config/media-url';
@@ -101,9 +107,28 @@ export class AdminService {
     unit: AdminUnitOfWork,
     id: string | null | undefined,
     type: 'IMAGE' | 'AUDIO',
+    targetId?: string,
   ) {
     if (!id) return;
     const media = needed(await unit.media(id));
+    if (
+      !enrichmentStorageValid(media, this.config?.get('MEDIA', { infer: true }))
+    )
+      invalid(
+        'mediaId',
+        'mediaStorageScopeMismatch',
+        'Select a managed asset in the configured storage scope.',
+      );
+    if (
+      !enrichmentRightsValid(media) ||
+      (media.enrichmentProvenance &&
+        (!targetId || !enrichmentTargetValid(media, targetId)))
+    )
+      invalid(
+        'mediaId',
+        'mediaRightsOrTargetMismatch',
+        'Use verified media for its intended entry or sense.',
+      );
     if (media.type !== type)
       invalid('mediaId', 'mediaTypeMismatch', `Select a ${type} asset.`);
     // DRAFT metadata may be attached for editing, but never passes publication.
@@ -379,9 +404,22 @@ export class AdminService {
   }
   patchEntry(actor: string, id: string, input: AdminEntryPatchDto) {
     return this.repository.transaction(async (unit) => {
-      needed(await unit.entry(id));
+      const current = needed(await unit.entry(id));
       await this.noPublished(unit, this.entryReferences(id));
-      await this.mediaLink(unit, input.pronunciationAudioId, 'AUDIO');
+      await this.mediaLink(unit, input.pronunciationAudioId, 'AUDIO', id);
+      const effectiveAudioId =
+        input.pronunciationAudioId === undefined
+          ? current.pronunciationAudioId
+          : input.pronunciationAudioId;
+      if (effectiveAudioId) {
+        const audio = needed(await unit.media(effectiveAudioId));
+        if (!enrichmentTextValid(audio, input.headword ?? current.headword))
+          invalid(
+            'pronunciationAudioId',
+            'pronunciationTextMismatch',
+            'Unlink outdated generated audio before changing the headword.',
+          );
+      }
       const { pronunciationAudioId, headword, ...fields } = defined(input);
       const result = await unit.updateEntry(id, {
         ...fields,
@@ -452,7 +490,7 @@ export class AdminService {
           'levelMismatch',
           'Detach the sense from topics at other levels before changing its level.',
         );
-      await this.mediaLink(unit, input.imageMediaId, 'IMAGE');
+      await this.mediaLink(unit, input.imageMediaId, 'IMAGE', id);
       const { imageMediaId, ...fields } = defined(input);
       const result = await unit.updateSense(id, {
         ...fields,

@@ -21,11 +21,20 @@ export abstract class MediaRepository {
   ): Promise<MediaAsset>;
   abstract cancel(id: string, actor: string): Promise<MediaUploadIntent>;
   abstract outstanding(actor: string): Promise<MediaUploadIntent[]>;
+  abstract byRequest(
+    actor: string,
+    requestId: string,
+  ): Promise<MediaUploadIntent | null>;
 }
 @Injectable()
 export class PrismaMediaRepository extends MediaRepository {
   constructor(private readonly prisma: PrismaService) {
     super();
+  }
+  byRequest(actor: string, requestId: string) {
+    return this.prisma.client.mediaUploadIntent.findUnique({
+      where: { createdById_requestId: { createdById: actor, requestId } },
+    });
   }
   private async transaction<T>(
     run: (tx: Prisma.TransactionClient) => Promise<T>,

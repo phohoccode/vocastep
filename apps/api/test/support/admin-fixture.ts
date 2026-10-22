@@ -7,6 +7,12 @@ import { databaseFailure } from './local-database';
 import type { DictionaryFetch } from '../../src/enrichment/dictionary-http';
 import type { StorageProvider } from '../../src/media/storage.provider';
 import type { MediaSettings } from '../../src/config/media-settings';
+import type { MediaEnrichmentSettings } from '../../src/config/media-enrichment-settings';
+import type { MediaProviderTransport } from '../../src/media-enrichment/provider-http';
+interface MediaProviderFixture {
+  settings: MediaEnrichmentSettings;
+  transport: MediaProviderTransport;
+}
 
 interface MediaFixture {
   settings: MediaSettings;
@@ -35,12 +41,14 @@ export async function adminFixture(
   enrichmentOverrides: Record<string, unknown> = {},
   dictionaryFetch?: DictionaryFetch,
   media?: MediaFixture,
+  mediaProvider?: MediaProviderFixture,
 ): Promise<void> {
   const fixture = await createAdminFixture(
     enrichment,
     enrichmentOverrides,
     dictionaryFetch,
     media,
+    mediaProvider,
   );
   try {
     await run(fixture);
@@ -64,10 +72,12 @@ async function createAdminFixture(
   enrichmentOverrides: Record<string, unknown>,
   dictionaryFetch?: DictionaryFetch,
   media?: MediaFixture,
+  mediaProvider?: MediaProviderFixture,
 ) {
   const service = await verifiedTestDatabaseService();
   const config = authEnvironment();
   if (media) config.MEDIA = media.settings;
+  if (mediaProvider) config.MEDIA_ENRICHMENT = mediaProvider.settings;
   const namespace = 'adm-' + randomBytes(6).toString('hex');
   const owned = {
     topics: [] as string[],
@@ -94,6 +104,7 @@ async function createAdminFixture(
       : {},
     dictionaryFetch,
     media?.storage,
+    mediaProvider?.transport,
   );
   const cleanup = async () => {
     try {
@@ -138,6 +149,9 @@ async function createAdminFixture(
         select: { id: true },
       });
       await service.client.$transaction([
+        service.client.mediaEnrichmentOperation.deleteMany({
+          where: { ownerId: { in: owned.users } },
+        }),
         service.client.mediaUploadIntent.deleteMany({
           where: { createdById: { in: owned.users } },
         }),

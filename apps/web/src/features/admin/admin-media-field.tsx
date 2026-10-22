@@ -11,6 +11,8 @@ import {
   Check,
   AlertTriangle,
   Info,
+  Sparkles,
+  UploadCloud,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -26,8 +28,11 @@ import { uploadApi } from '@/lib/media-upload';
 import { adminApi } from '@/lib/admin-api';
 import type { AdminMedia } from '@/lib/admin-types';
 import { safeMediaUrl } from './admin-controls';
-import { primaryButton } from '@/components/ui';
-import { AdminMediaPickerModal } from './admin-media-picker-modal';
+import { primaryButton, secondaryButton } from '@/components/ui';
+import {
+  AdminMediaPickerModal,
+  type MediaPickerContext,
+} from './admin-media-picker-modal';
 import { AdminAudioPlayer } from './admin-audio-player';
 
 export interface AdminMediaFieldProps {
@@ -44,6 +49,7 @@ export interface AdminMediaFieldProps {
   contextHint?: string;
   helperText?: string;
   error?: string;
+  mediaContext?: MediaPickerContext;
 }
 
 export function AdminMediaField({
@@ -60,9 +66,13 @@ export function AdminMediaField({
   contextHint,
   helperText,
   error,
+  mediaContext,
 }: AdminMediaFieldProps) {
   const { session } = useAuth();
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerTab, setPickerTab] = useState<
+    'library' | 'discovery' | 'tts' | 'upload'
+  >('library');
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [unlinkConfirmOpen, setUnlinkConfirmOpen] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
@@ -184,14 +194,61 @@ export function AdminMediaField({
             <Button
               type="button"
               disabled={disabled}
-              onClick={() => setPickerOpen(true)}
-              className={`${primaryButton} text-xs h-8 px-3 gap-1.5`}
+              onClick={() => {
+                setPickerTab('library');
+                setPickerOpen(true);
+              }}
+              className={`${secondaryButton} text-xs h-8 px-3 gap-1.5`}
             >
               <Library className="size-3.5" aria-hidden />
               <span>
                 {mode === 'audio'
                   ? 'Chọn audio từ thư viện'
                   : 'Chọn ảnh từ thư viện'}
+              </span>
+            </Button>
+
+            {mode === 'image' ? (
+              <Button
+                type="button"
+                disabled={disabled}
+                onClick={() => {
+                  setPickerTab('discovery');
+                  setPickerOpen(true);
+                }}
+                className={`${primaryButton} text-xs h-8 px-3.5 gap-1.5`}
+              >
+                <Sparkles className="size-3.5" aria-hidden />
+                <span>Tìm ảnh minh họa</span>
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                disabled={disabled}
+                onClick={() => {
+                  setPickerTab('tts');
+                  setPickerOpen(true);
+                }}
+                className={`${primaryButton} text-xs h-8 px-3.5 gap-1.5`}
+              >
+                <Sparkles className="size-3.5" aria-hidden />
+                <span>Tạo phát âm TTS</span>
+              </Button>
+            )}
+
+            <Button
+              type="button"
+              disabled={disabled}
+              variant="outline"
+              onClick={() => {
+                setPickerTab('upload');
+                setPickerOpen(true);
+              }}
+              className="text-xs h-8 px-3 gap-1.5 border-border/80 text-text-muted hover:text-foreground"
+            >
+              <UploadCloud className="size-3.5" aria-hidden />
+              <span>
+                {mode === 'audio' ? 'Tải audio lên' : 'Tải ảnh lên'}
               </span>
             </Button>
           </div>
@@ -309,12 +366,47 @@ export function AdminMediaField({
                 </Button>
               )}
 
+              {mode === 'image' ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={disabled}
+                  onClick={() => {
+                    setPickerTab('discovery');
+                    setPickerOpen(true);
+                  }}
+                  className="h-8 gap-1.5 text-xs font-semibold text-primary border-primary/40 hover:bg-primary/10"
+                >
+                  <Sparkles className="size-3.5 text-primary" />
+                  <span>Tìm ảnh khác</span>
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={disabled}
+                  onClick={() => {
+                    setPickerTab('tts');
+                    setPickerOpen(true);
+                  }}
+                  className="h-8 gap-1.5 text-xs font-semibold text-primary border-primary/40 hover:bg-primary/10"
+                >
+                  <Sparkles className="size-3.5 text-primary" />
+                  <span>Tạo TTS khác</span>
+                </Button>
+              )}
+
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 disabled={disabled}
-                onClick={() => setPickerOpen(true)}
+                onClick={() => {
+                  setPickerTab('library');
+                  setPickerOpen(true);
+                }}
                 className="h-8 gap-1.5 text-xs font-semibold"
               >
                 <Library className="size-3.5 text-primary" />
@@ -356,6 +448,8 @@ export function AdminMediaField({
         onSelectMedia={handleSelectFromPicker}
         title={pickerTitle}
         contextHint={contextHint}
+        initialTab={pickerTab}
+        mediaContext={mediaContext}
         selectButtonLabel={
           mode === 'audio'
             ? 'Gắn audio vào từ'
