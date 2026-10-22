@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -24,7 +24,9 @@ import {
   X,
   Info,
   ImageIcon,
+  ImageOff,
   Volume2,
+  VolumeX,
   Layers,
   AlertTriangle,
   Search,
@@ -32,7 +34,20 @@ import {
   Check,
   FilePlus2,
   RotateCcw,
+  Save,
+  TableProperties,
+  LayoutGrid,
+  MoreHorizontal,
+  Link2Off,
 } from 'lucide-react';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 import { BulkImportStudio } from './bulk-import/bulk-import-studio';
 import { EnrichmentModal } from './enrichment/enrichment-modal';
 import { TopicCoverManager } from './topic-cover-manager';
@@ -606,6 +621,476 @@ function TopicEditor({ id }: { id: string }) {
   );
 }
 
+function TopicSenseRow({
+  link,
+  topic,
+  disabled,
+  action,
+  call,
+}: {
+  link: NonNullable<AdminTopic['vocabulary']>[number];
+  topic: AdminTopic;
+  disabled: boolean;
+  action: (operation: () => Promise<unknown>) => Promise<void>;
+  call: ReturnType<typeof useAdmin>;
+}) {
+  const [order, setOrder] = useState<string>(() =>
+    String(link.displayOrder ?? 0),
+  );
+  const [note, setNote] = useState<string>(() => link.note ?? '');
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+
+  const [actionOpen, setActionOpen] = useState(false);
+
+  useEffect(() => {
+    setOrder(String(link.displayOrder ?? 0));
+    setNote(link.note ?? '');
+    setDirty(false);
+  }, [link.displayOrder, link.note]);
+
+  const handleSubmit = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (disabled || saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const orderNum = Number(order);
+      const safeOrder =
+        isNaN(orderNum) || orderNum < 0 ? 0 : Math.min(orderNum, 100000);
+      const trimmedNote = note.trim();
+      const input: AdminInput = {
+        displayOrder: safeOrder,
+      };
+      if (trimmedNote) {
+        input.note = trimmedNote;
+      } else if (link.note) {
+        input.note = '';
+      }
+
+      await action(() =>
+        call((token) =>
+          adminApi.association(token, topic.id, link.vocabularySenseId, input),
+        ),
+      );
+      setDirty(false);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 3000);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const meaningVi = link.vocabularySense?.meaningVi ?? link.vocabularySenseId;
+  const isCefrMismatch =
+    !!link.vocabularySense?.cefrLevel &&
+    link.vocabularySense.cefrLevel !== topic.cefrLevel;
+  const imageStatus = link.vocabularySense?.imageMedia?.status;
+  const audioStatus = link.vocabularySense?.entry?.pronunciationAudio?.status;
+
+  return (
+    <form
+      role="form"
+      aria-label={`Thứ tự / ghi chú ${meaningVi}`}
+      onSubmit={handleSubmit}
+      className={`grid grid-cols-[64px_minmax(200px,2fr)_130px_minmax(160px,1.5fr)_64px] gap-3 items-center px-4 py-3 transition-colors ${
+        dirty
+          ? 'bg-primary/5 dark:bg-primary/10'
+          : 'hover:bg-muted/30 dark:hover:bg-muted/10'
+      }`}
+    >
+      {/* 1. Display Order (#) */}
+      <div className="flex items-center justify-center">
+        <Label htmlFor={`order-${link.vocabularySenseId}`} className="sr-only">
+          Thứ tự *
+        </Label>
+        <Input
+          id={`order-${link.vocabularySenseId}`}
+          aria-label="Thứ tự *"
+          type="number"
+          min={0}
+          max={100000}
+          value={order}
+          onChange={(e) => {
+            setOrder(e.target.value);
+            setDirty(true);
+            setSaved(false);
+          }}
+          disabled={disabled || saving}
+          className="h-8.5 w-16 text-center text-xs font-mono font-medium px-1 bg-surface"
+        />
+      </div>
+
+      {/* 2. Word & Meaning */}
+      <div className="min-w-0 pr-2">
+        <div className="flex items-baseline gap-1.5 flex-wrap">
+          <p className="break-words text-sm font-bold text-foreground">
+            {link.vocabularySense?.entry?.headword ?? 'Nghĩa'} —{' '}
+            <span className="text-primary font-semibold">
+              {link.vocabularySense?.meaningVi}
+            </span>{' '}
+            ·{' '}
+            <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-text-muted">
+              {link.vocabularySense?.cefrLevel}
+            </span>
+          </p>
+          {isCefrMismatch && (
+            <span
+              title={`CEFR ${link.vocabularySense?.cefrLevel} khác cấp độ chủ đề (${topic.cefrLevel})`}
+              className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 bg-amber-500/15 text-amber-700 dark:text-amber-400 text-[10px] font-medium"
+            >
+              <AlertTriangle className="size-3" aria-hidden />
+              Khác CEFR
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-2 mt-0.5 text-[11px] text-text-muted font-mono truncate">
+          <span>ID nghĩa: {link.vocabularySenseId}</span>
+          {link.vocabularySense?.partOfSpeech && (
+            <span className="font-sans italic text-text-muted/70">
+              ({link.vocabularySense.partOfSpeech})
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* 3. Media Status */}
+      <div className="min-w-0 text-xs">
+        <div className="sr-only">
+          Ảnh: {imageStatus ?? 'chưa có'} · Audio:{' '}
+          {audioStatus ?? 'chưa có'}
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center gap-1.5 text-[11px]">
+            <span className="text-text-muted text-[10px] w-8 shrink-0">Ảnh:</span>
+            {imageStatus === 'APPROVED' ? (
+              <span className="inline-flex items-center gap-1 rounded bg-success/15 text-success px-1.5 py-0.5 font-medium text-[11px]">
+                <ImageIcon className="size-3" aria-hidden />
+                Đã duyệt
+              </span>
+            ) : imageStatus === 'DRAFT' ? (
+              <span className="inline-flex items-center gap-1 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400 px-1.5 py-0.5 font-medium text-[11px]">
+                <ImageIcon className="size-3" aria-hidden />
+                Chờ duyệt
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded bg-muted text-text-muted px-1.5 py-0.5 text-[11px]">
+                <ImageOff className="size-3" aria-hidden />
+                chưa có
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 text-[11px]">
+            <span className="text-text-muted text-[10px] w-8 shrink-0">Audio:</span>
+            {audioStatus === 'APPROVED' ? (
+              <span className="inline-flex items-center gap-1 rounded bg-success/15 text-success px-1.5 py-0.5 font-medium text-[11px]">
+                <Volume2 className="size-3" aria-hidden />
+                Đã duyệt
+              </span>
+            ) : audioStatus === 'DRAFT' ? (
+              <span className="inline-flex items-center gap-1 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400 px-1.5 py-0.5 font-medium text-[11px]">
+                <Volume2 className="size-3" aria-hidden />
+                Chờ duyệt
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded bg-muted text-text-muted px-1.5 py-0.5 text-[11px]">
+                <VolumeX className="size-3" aria-hidden />
+                chưa có
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* 4. Editorial Note */}
+      <div className="min-w-0">
+        <Label htmlFor={`note-${link.vocabularySenseId}`} className="sr-only">
+          Ghi chú
+        </Label>
+        <Input
+          id={`note-${link.vocabularySenseId}`}
+          aria-label="Ghi chú"
+          type="text"
+          maxLength={255}
+          placeholder="Ghi chú thêm..."
+          value={note}
+          onChange={(e) => {
+            setNote(e.target.value);
+            setDirty(true);
+            setSaved(false);
+          }}
+          disabled={disabled || saving}
+          className="h-8.5 text-xs px-3 bg-surface w-full"
+        />
+      </div>
+
+      {/* 5. Actions (3-dots open action dialog) */}
+      <div className="flex items-center justify-center">
+        <Dialog open={actionOpen} onOpenChange={setActionOpen}>
+          <DialogTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-label={`Thao tác ${meaningVi}`}
+              title={`Thao tác cho nghĩa "${meaningVi}"`}
+              className={`h-8.5 w-8.5 p-0 rounded-lg relative transition-all ${
+                dirty
+                  ? 'border-primary/50 text-primary bg-primary/5 hover:bg-primary/10 ring-1 ring-primary/20'
+                  : 'hover:bg-muted text-text-muted hover:text-foreground'
+              }`}
+            >
+              <MoreHorizontal className="size-4" aria-hidden />
+              {dirty && (
+                <span
+                  className="absolute -top-1 -right-1 size-2.5 rounded-full bg-primary ring-2 ring-surface animate-pulse"
+                  title="Có thay đổi chưa lưu"
+                />
+              )}
+            </Button>
+          </DialogTrigger>
+
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-base font-bold">
+                <Sparkles className="size-4 text-primary" aria-hidden />
+                <span>Thao tác nghĩa từ vựng</span>
+              </DialogTitle>
+              <DialogDescription className="text-xs text-text-muted">
+                {link.vocabularySense?.entry?.headword ?? 'Nghĩa'} —{' '}
+                <span className="font-semibold text-foreground">
+                  {link.vocabularySense?.meaningVi}
+                </span>{' '}
+                · Cấp độ{' '}
+                <span className="font-semibold text-primary">
+                  {link.vocabularySense?.cefrLevel}
+                </span>
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-3 py-1">
+              {/* Summary info */}
+              <div className="rounded-xl border border-border/70 bg-muted/30 p-3 text-xs space-y-1.5">
+                <div className="flex items-center justify-between text-text-muted">
+                  <span>ID nghĩa từ vựng:</span>
+                  <span className="font-mono text-[11px] text-foreground font-semibold">
+                    {link.vocabularySenseId}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-text-muted">
+                  <span>Thứ tự hiển thị:</span>
+                  <span className="font-mono font-bold text-foreground">#{order}</span>
+                </div>
+                <div className="flex items-center justify-between text-text-muted">
+                  <span>Ghi chú nội bộ:</span>
+                  <span className="italic text-foreground truncate max-w-[200px]">
+                    {note || '(Chưa có ghi chú)'}
+                  </span>
+                </div>
+                {dirty && (
+                  <div className="pt-1 text-primary font-medium flex items-center gap-1.5 text-xs">
+                    <span className="size-2 rounded-full bg-primary animate-pulse" />
+                    Có thay đổi thứ tự / ghi chú chưa lưu
+                  </div>
+                )}
+              </div>
+
+              {/* Action 1: Lưu bản nháp */}
+              <div className="rounded-xl border border-border/80 bg-surface p-3.5 flex items-center justify-between gap-3 shadow-2xs">
+                <div className="space-y-0.5">
+                  <div className="font-semibold text-xs text-foreground flex items-center gap-1.5">
+                    <Save className="size-3.5 text-primary" aria-hidden />
+                    <span>Lưu bản nháp</span>
+                  </div>
+                  <p className="text-[11px] text-text-muted">
+                    Lưu các thay đổi thứ tự và ghi chú cho nghĩa này.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={dirty ? 'default' : 'outline'}
+                  disabled={disabled || saving}
+                  onClick={async () => {
+                    await handleSubmit();
+                  }}
+                  className={`h-8.5 px-3 text-xs font-semibold gap-1.5 shrink-0 ${
+                    dirty ? `${primaryButton} shadow-xs` : 'hover:bg-muted'
+                  }`}
+                >
+                  {saving ? (
+                    <RotateCcw className="size-3.5 animate-spin" aria-hidden />
+                  ) : saved ? (
+                    <Check className="size-3.5 text-success" aria-hidden />
+                  ) : (
+                    <Save className="size-3.5" aria-hidden />
+                  )}
+                  <span>{saving ? 'Đang lưu…' : saved ? 'Đã lưu' : 'Lưu bản nháp'}</span>
+                </Button>
+              </div>
+
+              {/* Action 2: Biên tập & Tra cứu */}
+              {link.vocabularySense?.entryId && (
+                <div className="rounded-xl border border-border/80 bg-surface p-3.5 flex items-center justify-between gap-3 shadow-2xs">
+                  <div className="space-y-0.5">
+                    <div className="font-semibold text-xs text-foreground flex items-center gap-1.5">
+                      <Pencil className="size-3.5 text-primary" aria-hidden />
+                      <span>Biên tập & Tra cứu</span>
+                    </div>
+                    <p className="text-[11px] text-text-muted">
+                      Mở trang chi tiết từ vựng để tra cứu nghĩa khác, sửa IPA, audio/ảnh.
+                    </p>
+                  </div>
+                  <Link
+                    href={`/admin/content/entries/${encodeURIComponent(link.vocabularySense.entryId)}?topicId=${encodeURIComponent(topic.id)}`}
+                    className={`${secondaryButton} h-8.5 px-3 text-xs gap-1.5 shrink-0`}
+                    title="Biên tập từ vựng & tra cứu nghĩa"
+                  >
+                    <Pencil aria-hidden className="size-3.5 text-primary" />
+                    <span>Biên tập</span>
+                  </Link>
+                </div>
+              )}
+
+              {/* Action 3: Bỏ liên kết */}
+              <div className="rounded-xl border border-destructive/20 bg-destructive/5 p-3.5 flex items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <div className="font-semibold text-xs text-destructive flex items-center gap-1.5">
+                    <Link2Off className="size-3.5" aria-hidden />
+                    <span>Bỏ liên kết khỏi chủ đề</span>
+                  </div>
+                  <p className="text-[11px] text-text-muted">
+                    Chỉ gỡ khỏi chủ đề này; không xóa dữ liệu gốc của từ vựng.
+                  </p>
+                </div>
+                <ConfirmAction
+                  label={`Bỏ liên kết ${meaningVi}`}
+                  description="Chỉ bỏ liên kết khỏi chủ đề; không xóa từ hoặc nghĩa."
+                  disabled={disabled}
+                  size="sm"
+                  className="h-8.5 px-3 text-xs text-destructive hover:text-destructive hover:bg-destructive/10 gap-1.5 border-destructive/30 hover:border-destructive/60 bg-surface shrink-0"
+                  onConfirm={async () => {
+                    await action(() =>
+                      call((token) =>
+                        adminApi.detach(token, topic.id, link.vocabularySenseId),
+                      ),
+                    );
+                    setActionOpen(false);
+                  }}
+                />
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      {error ? (
+        <div className="col-span-12 pt-1">
+          <AdminError error={error} />
+        </div>
+      ) : null}
+    </form>
+  );
+}
+
+function TopicSenseCard({
+  link,
+  topic,
+  disabled,
+  action,
+  call,
+}: {
+  link: NonNullable<AdminTopic['vocabulary']>[number];
+  topic: AdminTopic;
+  disabled: boolean;
+  action: (operation: () => Promise<unknown>) => Promise<void>;
+  call: ReturnType<typeof useAdmin>;
+}) {
+  const meaningVi = link.vocabularySense?.meaningVi ?? link.vocabularySenseId;
+  return (
+    <Card asChild key={link.vocabularySenseId}>
+      <article className="space-y-4 rounded-2xl border border-border/80 bg-surface p-6 shadow-xs">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border/40 pb-3">
+          <p className="break-words text-lg font-bold text-foreground">
+            {link.vocabularySense?.entry?.headword ?? 'Nghĩa'} —{' '}
+            <span className="text-primary font-semibold">
+              {link.vocabularySense?.meaningVi}
+            </span>{' '}
+            ·{' '}
+            <span className="rounded bg-muted px-2 py-0.5 text-xs font-semibold text-text-muted">
+              {link.vocabularySense?.cefrLevel}
+            </span>
+          </p>
+
+          {link.vocabularySense?.entryId && (
+            <Link
+              href={`/admin/content/entries/${encodeURIComponent(link.vocabularySense.entryId)}?topicId=${encodeURIComponent(topic.id)}`}
+              className={`${secondaryButton} text-xs gap-1.5`}
+            >
+              <Pencil aria-hidden className="size-3.5 text-primary" />
+              <span>Biên tập & Tra cứu</span>
+            </Link>
+          )}
+        </div>
+
+        <p className="break-all font-mono text-xs text-text-muted">
+          ID nghĩa: {link.vocabularySenseId} · Ảnh:{' '}
+          {link.vocabularySense?.imageMedia?.status ?? 'chưa có'} · Audio:{' '}
+          {link.vocabularySense?.entry?.pronunciationAudio?.status ?? 'chưa có'}
+        </p>
+
+        <EditorForm
+          title={`Thứ tự / ghi chú ${meaningVi}`}
+          fields={[
+            {
+              name: 'displayOrder',
+              label: 'Thứ tự',
+              kind: 'order',
+              required: true,
+              colSpan: 'half',
+            },
+            { name: 'note', label: 'Ghi chú', max: 255, colSpan: 'half' },
+          ]}
+          initial={{ ...link }}
+          disabled={disabled}
+          onSave={(input) =>
+            action(() =>
+              call((token) =>
+                adminApi.association(
+                  token,
+                  topic.id,
+                  link.vocabularySenseId,
+                  input,
+                ),
+              ),
+            )
+          }
+        />
+
+        <div className="pt-1">
+          <ConfirmAction
+            label={`Bỏ liên kết ${meaningVi}`}
+            description="Chỉ bỏ liên kết khỏi chủ đề; không xóa từ hoặc nghĩa."
+            disabled={disabled}
+            onConfirm={() =>
+              action(() =>
+                call((token) =>
+                  adminApi.detach(token, topic.id, link.vocabularySenseId),
+                ),
+              )
+            }
+          />
+        </div>
+      </article>
+    </Card>
+  );
+}
+
 function TopicVocabulary({
   topic,
   busy,
@@ -617,16 +1102,87 @@ function TopicVocabulary({
 }) {
   const call = useAdmin();
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filter, setFilter] = useState<'all' | 'missing_media' | 'mismatch_cefr'>('all');
+  const [sortBy, setSortBy] = useState<'order_asc' | 'order_desc' | 'alphabetical'>('order_asc');
+
   const disabled = busy || topic.status !== 'DRAFT';
+  const vocabulary = topic.vocabulary ?? [];
+
+  const withApprovedImage = vocabulary.filter(
+    (l) => l.vocabularySense?.imageMedia?.status === 'APPROVED',
+  ).length;
+  const withApprovedAudio = vocabulary.filter(
+    (l) => l.vocabularySense?.entry?.pronunciationAudio?.status === 'APPROVED',
+  ).length;
+  const cefrMismatchCount = vocabulary.filter(
+    (l) => l.vocabularySense && l.vocabularySense.cefrLevel !== topic.cefrLevel,
+  ).length;
+  const missingMediaCount = vocabulary.filter(
+    (l) =>
+      l.vocabularySense?.imageMedia?.status !== 'APPROVED' ||
+      l.vocabularySense?.entry?.pronunciationAudio?.status !== 'APPROVED',
+  ).length;
+
+  const filteredLinks = useMemo(() => {
+    return vocabulary
+      .filter((link) => {
+        if (searchQuery.trim()) {
+          const q = searchQuery.toLowerCase().trim();
+          const headword =
+            link.vocabularySense?.entry?.headword?.toLowerCase() ?? '';
+          const meaningVi =
+            link.vocabularySense?.meaningVi?.toLowerCase() ?? '';
+          const id = link.vocabularySenseId.toLowerCase();
+          const note = link.note?.toLowerCase() ?? '';
+          if (
+            !headword.includes(q) &&
+            !meaningVi.includes(q) &&
+            !id.includes(q) &&
+            !note.includes(q)
+          ) {
+            return false;
+          }
+        }
+
+        if (filter === 'missing_media') {
+          const hasImage =
+            link.vocabularySense?.imageMedia?.status === 'APPROVED';
+          const hasAudio =
+            link.vocabularySense?.entry?.pronunciationAudio?.status ===
+            'APPROVED';
+          if (hasImage && hasAudio) return false;
+        }
+
+        if (filter === 'mismatch_cefr') {
+          if (link.vocabularySense?.cefrLevel === topic.cefrLevel) return false;
+        }
+
+        return true;
+      })
+      .sort((a, b) => {
+        if (sortBy === 'order_desc') {
+          return (b.displayOrder ?? 0) - (a.displayOrder ?? 0);
+        }
+        if (sortBy === 'alphabetical') {
+          const wordA = a.vocabularySense?.entry?.headword ?? '';
+          const wordB = b.vocabularySense?.entry?.headword ?? '';
+          return wordA.localeCompare(wordB);
+        }
+        return (a.displayOrder ?? 0) - (b.displayOrder ?? 0);
+      });
+  }, [vocabulary, searchQuery, filter, sortBy, topic.cefrLevel]);
 
   return (
-    <section className="space-y-6 border-t border-border/60 pt-6">
+    <section className="space-y-4 border-t border-border/60 pt-6">
+      {/* Header section with counts and action button */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
             <span>Nghĩa trong chủ đề</span>
             <Badge variant="outline" className="text-xs font-semibold">
-              {topic.vocabulary?.length ?? 0} nghĩa
+              {vocabulary.length} nghĩa
             </Badge>
           </h2>
           <p className="text-xs text-text-muted mt-1 leading-relaxed max-w-xl">
@@ -642,7 +1198,7 @@ function TopicVocabulary({
           className={`${primaryButton} gap-2 text-xs font-semibold shadow-xs`}
         >
           <FolderPlus className="size-4" aria-hidden />
-          <span>Thêm từ / nghĩa vào chủ đề</span>
+          <span>+ Thêm từ / nghĩa vào chủ đề</span>
         </Button>
       </div>
 
@@ -663,7 +1219,8 @@ function TopicVocabulary({
         }}
       />
 
-      {topic.vocabulary?.length === 0 && (
+      {/* Empty State */}
+      {vocabulary.length === 0 && (
         <div className="space-y-3 rounded-2xl border border-dashed border-border/80 bg-muted/20 p-8 text-center">
           <BookOpen className="mx-auto size-8 text-text-muted" aria-hidden />
           <div className="space-y-1">
@@ -688,84 +1245,230 @@ function TopicVocabulary({
         </div>
       )}
 
-      {topic.vocabulary?.map((link) => (
-        <Card asChild key={link.vocabularySenseId}>
-          <article className="space-y-4 rounded-2xl border border-border/80 bg-surface p-6 shadow-xs">
-            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border/40 pb-3">
-              <p className="break-words text-lg font-bold text-foreground">
-                {link.vocabularySense?.entry?.headword ?? 'Nghĩa'} —{' '}
-                <span className="text-primary">
-                  {link.vocabularySense?.meaningVi}
-                </span>{' '}
-                ·{' '}
-                <span className="rounded bg-muted px-2 py-0.5 text-xs font-semibold text-text-muted">
-                  {link.vocabularySense?.cefrLevel}
+      {/* Toolbar & Filters (visible when there are vocabulary senses) */}
+      {vocabulary.length > 0 && (
+        <div className="space-y-3">
+          {/* Quick Metrics & Summary Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 text-xs bg-muted/30 border border-border/60 rounded-xl px-4 py-2.5">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="font-semibold text-foreground">
+                Tổng cộng: {vocabulary.length} nghĩa
+              </span>
+              <span className="text-border">|</span>
+              <span className="inline-flex items-center gap-1 text-text-muted">
+                <ImageIcon className="size-3.5 text-success" aria-hidden />
+                <span>Ảnh:</span>
+                <span className="font-medium text-foreground">
+                  {withApprovedImage}/{vocabulary.length}
                 </span>
-              </p>
-
-              {link.vocabularySense?.entryId && (
-                <Link
-                  href={`/admin/content/entries/${encodeURIComponent(link.vocabularySense.entryId)}?topicId=${encodeURIComponent(topic.id)}`}
-                  className={`${secondaryButton} text-xs gap-1.5`}
-                >
-                  <Pencil aria-hidden className="size-3.5 text-primary" />
-                  <span>Biên tập & Tra cứu</span>
-                </Link>
+              </span>
+              <span className="inline-flex items-center gap-1 text-text-muted">
+                <Volume2 className="size-3.5 text-success" aria-hidden />
+                <span>Audio:</span>
+                <span className="font-medium text-foreground">
+                  {withApprovedAudio}/{vocabulary.length}
+                </span>
+              </span>
+              {cefrMismatchCount > 0 && (
+                <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 font-medium">
+                  <AlertTriangle className="size-3.5" aria-hidden />
+                  <span>{cefrMismatchCount} khác CEFR</span>
+                </span>
               )}
             </div>
 
-            <p className="break-all font-mono text-xs text-text-muted">
-              ID nghĩa: {link.vocabularySenseId} · Ảnh:{' '}
-              {link.vocabularySense?.imageMedia?.status ?? 'chưa có'} · Audio:{' '}
-              {link.vocabularySense?.entry?.pronunciationAudio?.status ??
-                'chưa có'}
-            </p>
-
-            <EditorForm
-              title={`Thứ tự / ghi chú ${link.vocabularySense?.meaningVi ?? link.vocabularySenseId}`}
-              fields={[
-                {
-                  name: 'displayOrder',
-                  label: 'Thứ tự',
-                  kind: 'order',
-                  required: true,
-                  colSpan: 'half',
-                },
-                { name: 'note', label: 'Ghi chú', max: 255, colSpan: 'half' },
-              ]}
-              initial={{ ...link }}
-              disabled={disabled}
-              onSave={(input) =>
-                action(() =>
-                  call((token) =>
-                    adminApi.association(
-                      token,
-                      topic.id,
-                      link.vocabularySenseId,
-                      input,
-                    ),
-                  ),
-                )
-              }
-            />
-
-            <div className="pt-1">
-              <ConfirmAction
-                label={`Bỏ liên kết ${link.vocabularySense?.meaningVi ?? link.vocabularySenseId}`}
-                description="Chỉ bỏ liên kết khỏi chủ đề; không xóa từ hoặc nghĩa."
-                disabled={disabled}
-                onConfirm={() =>
-                  action(() =>
-                    call((token) =>
-                      adminApi.detach(token, topic.id, link.vocabularySenseId),
-                    ),
-                  )
-                }
-              />
+            {/* View Mode Toggle Buttons */}
+            <div className="flex items-center gap-1 bg-surface border border-border/80 rounded-lg p-0.5 shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setViewMode('table')}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+                  viewMode === 'table'
+                    ? 'bg-primary text-primary-foreground shadow-2xs'
+                    : 'text-text-muted hover:text-foreground'
+                }`}
+                title="Hiển thị dạng bảng gọn gàng"
+              >
+                <TableProperties className="size-3.5" aria-hidden />
+                <span>Dạng bảng</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('cards')}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+                  viewMode === 'cards'
+                    ? 'bg-primary text-primary-foreground shadow-2xs'
+                    : 'text-text-muted hover:text-foreground'
+                }`}
+                title="Hiển thị dạng thẻ chi tiết"
+              >
+                <LayoutGrid className="size-3.5" aria-hidden />
+                <span>Dạng thẻ</span>
+              </button>
             </div>
-          </article>
-        </Card>
-      ))}
+          </div>
+
+          {/* Search, Filter Pills, and Sort Controls */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {/* Search Input */}
+            <div className="relative flex-1 min-w-[240px] max-w-md">
+              <Search
+                aria-hidden
+                className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-text-muted pointer-events-none"
+              />
+              <Input
+                type="text"
+                placeholder="Tìm từ vựng, nghĩa tiếng Việt, ID, ghi chú..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-8 pr-8 h-8.5 text-xs bg-surface"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  aria-label="Xóa tìm kiếm"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-text-muted hover:text-foreground p-0.5"
+                >
+                  <X className="size-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* Filter Pills and Sort Select */}
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Filter Pills */}
+              <div className="flex items-center gap-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setFilter('all')}
+                  className={`px-2.5 py-1 rounded-full font-medium transition-colors ${
+                    filter === 'all'
+                      ? 'bg-primary/15 text-primary border border-primary/30'
+                      : 'bg-muted/40 text-text-muted hover:bg-muted border border-transparent'
+                  }`}
+                >
+                  Tất cả ({vocabulary.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFilter('missing_media')}
+                  className={`px-2.5 py-1 rounded-full font-medium transition-colors ${
+                    filter === 'missing_media'
+                      ? 'bg-primary/15 text-primary border border-primary/30'
+                      : 'bg-muted/40 text-text-muted hover:bg-muted border border-transparent'
+                  }`}
+                >
+                  Thiếu media ({missingMediaCount})
+                </button>
+                {cefrMismatchCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setFilter('mismatch_cefr')}
+                    className={`px-2.5 py-1 rounded-full font-medium transition-colors ${
+                      filter === 'mismatch_cefr'
+                        ? 'bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/40'
+                        : 'bg-muted/40 text-text-muted hover:bg-muted border border-transparent'
+                    }`}
+                  >
+                    Khác CEFR ({cefrMismatchCount})
+                  </button>
+                )}
+              </div>
+
+              {/* Sort Selector */}
+              <div className="flex items-center gap-1.5 text-xs">
+                <NativeSelect
+                  value={sortBy}
+                  onChange={(e) =>
+                    setSortBy(
+                      e.target.value as
+                        | 'order_asc'
+                        | 'order_desc'
+                        | 'alphabetical',
+                    )
+                  }
+                  className="h-8 text-xs py-0 pl-2 pr-7 bg-surface min-w-[130px]"
+                  aria-label="Sắp xếp danh sách nghĩa"
+                >
+                  <option value="order_asc">Thứ tự tăng dần</option>
+                  <option value="order_desc">Thứ tự giảm dần</option>
+                  <option value="alphabetical">Từ vựng (A-Z)</option>
+                </NativeSelect>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* No matching results in current filter */}
+      {vocabulary.length > 0 && filteredLinks.length === 0 && (
+        <div className="rounded-xl border border-dashed border-border/80 bg-muted/20 p-6 text-center space-y-2">
+          <p className="text-xs text-text-muted">
+            Không tìm thấy nghĩa từ vựng nào khớp với bộ lọc hiện tại.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setSearchQuery('');
+              setFilter('all');
+            }}
+            className="text-xs h-7 px-3"
+          >
+            Đặt lại bộ lọc
+          </Button>
+        </div>
+      )}
+
+      {/* Content Display: Table View (Default) */}
+      {viewMode === 'table' && filteredLinks.length > 0 && (
+        <div className="rounded-2xl border border-border/80 bg-surface shadow-xs overflow-hidden w-full">
+          <div className="overflow-x-auto w-full">
+            <div className="min-w-[760px]">
+              {/* Table Header Row */}
+              <div className="grid grid-cols-[64px_minmax(200px,2fr)_130px_minmax(160px,1.5fr)_64px] gap-3 px-4 py-2.5 bg-muted/40 border-b border-border/60 text-xs font-semibold text-text-muted select-none items-center">
+                <div className="text-center font-medium">Thứ tự</div>
+                <div>Từ vựng & Nghĩa tiếng Việt</div>
+                <div>Media & Trạng thái</div>
+                <div>Ghi chú nội bộ</div>
+                <div className="text-center font-medium">Thao tác</div>
+              </div>
+
+              {/* Table Body Rows */}
+              <div className="divide-y divide-border/40">
+                {filteredLinks.map((link) => (
+                  <TopicSenseRow
+                    key={link.vocabularySenseId}
+                    link={link}
+                    topic={topic}
+                    disabled={disabled}
+                    action={action}
+                    call={call}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Content Display: Card View (Optional Toggle) */}
+      {viewMode === 'cards' && filteredLinks.length > 0 && (
+        <div className="space-y-4">
+          {filteredLinks.map((link) => (
+            <TopicSenseCard
+              key={link.vocabularySenseId}
+              link={link}
+              topic={topic}
+              disabled={disabled}
+              action={action}
+              call={call}
+            />
+          ))}
+        </div>
+      )}
     </section>
   );
 }

@@ -11,8 +11,16 @@ import {
 test.beforeEach(async ({ page }) => auth(page, 'ADMIN'));
 const form = (page: Page, name: string) =>
   page.getByRole('form', { name, exact: true });
-const save = async (page: Page, name: string) =>
-  form(page, name).getByRole('button', { name: 'Lưu bản nháp' }).click();
+const save = async (page: Page, name: string) => {
+  const f = form(page, name);
+  const directBtn = f.getByRole('button', { name: 'Lưu bản nháp' });
+  if (await directBtn.isVisible()) {
+    await directBtn.click();
+    return;
+  }
+  await f.getByRole('button', { name: /Thao tác/i }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Lưu bản nháp' }).click();
+};
 const confirm = async (page: Page) =>
   page.getByRole('dialog').getByRole('button', { name: 'Xác nhận' }).click();
 const applicationAlert = (page: Page) => page.locator('main [role="alert"]');
@@ -198,6 +206,13 @@ test('association reorder uses the sense ID and DELETE only removes membership a
     path: '/topics/topic-1/vocabulary/sense-1',
     body: { displayOrder: 9, note: 'Editorial note' },
   });
+  const actionBtn = form(page, 'Thứ tự / ghi chú Nghĩa kiểm thử').getByRole(
+    'button',
+    { name: /Thao tác/i },
+  );
+  if (await actionBtn.isVisible()) {
+    await actionBtn.click();
+  }
   await page
     .getByRole('button', { name: 'Bỏ liên kết Nghĩa kiểm thử' })
     .click();
@@ -206,6 +221,9 @@ test('association reorder uses the sense ID and DELETE only removes membership a
     .getByRole('button', { name: 'Hủy', exact: true })
     .click();
   expect(state.calls).toHaveLength(1);
+  if (await actionBtn.isVisible()) {
+    await actionBtn.click();
+  }
   await page
     .getByRole('button', { name: 'Bỏ liên kết Nghĩa kiểm thử' })
     .click();

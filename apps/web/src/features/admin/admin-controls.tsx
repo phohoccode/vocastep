@@ -422,6 +422,8 @@ export function ConfirmAction({
   disabled = false,
   reason = false,
   context,
+  size,
+  className,
 }: {
   label: string;
   description: string;
@@ -429,6 +431,8 @@ export function ConfirmAction({
   disabled?: boolean;
   reason?: boolean;
   context?: { topic?: AdminTopic | null; entry?: AdminEntry | null };
+  size?: 'default' | 'sm' | 'lg' | 'icon';
+  className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const Icon = label.startsWith('Xuất bản')
@@ -454,7 +458,9 @@ export function ConfirmAction({
     >
       <DialogTrigger asChild>
         <Button
-          className={`${secondaryButton} gap-1.5`}
+          type="button"
+          size={size}
+          className={className ?? `${secondaryButton} gap-1.5`}
           disabled={disabled || busy}
           onClick={() => {
             setError(null);

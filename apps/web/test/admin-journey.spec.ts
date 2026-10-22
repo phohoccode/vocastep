@@ -94,7 +94,7 @@ test.describe('admin content studio', () => {
     await expect(page.getByText('Editor source')).toBeVisible();
     expect(count()).toBe(0);
     await expect(
-      page.getByRole('button', { name: /Duyệt media media-1/ }),
+      page.getByRole('button', { name: /^Duyệt/ }),
     ).toBeVisible();
   });
 
@@ -157,6 +157,10 @@ test.describe('admin content studio', () => {
         ),
       )
       .toBe(true);
+    const actionBtn = page.getByRole('button', { name: /Thao tác/i });
+    if (await actionBtn.isVisible()) {
+      await actionBtn.click();
+    }
     await page.getByRole('button', { name: /Bỏ liên kết/ }).click();
     await page.getByRole('button', { name: 'Xác nhận' }).click();
     await expect
@@ -170,7 +174,7 @@ test.describe('admin content studio', () => {
       .toBe(true);
 
     await page.goto('/admin/content/media');
-    await page.getByRole('button', { name: /Duyệt media media-1/ }).click();
+    await page.getByRole('button', { name: /^Duyệt/ }).click();
     await expect(
       page.getByText(/Duyệt là xác nhận của con người/),
     ).toBeVisible();
