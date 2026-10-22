@@ -51,6 +51,166 @@ const detail = async (f: Fixture, type: string, id: string) => {
 };
 
 void describe('Stage6 dashboard and readiness through actual Nest/Prisma/MariaDB', () => {
+  void it('06D: strict UTF8 commit above100KiB succeeds once; oversized/malformed requests preserve rows, revision and receipts', () =>
+    adminFixture(async (f) => {
+      const source = payload(f);
+      source.input = {
+        format: 'JSON',
+        rows: Array.from({ length: 100 }, (_, i) => ({
+          headword: `${f.namespace} utf8 ${i}`,
+          meaningVi: `self-authored ${i}`,
+          cefrLevel: 'A1',
+        })),
+      };
+      const post = (
+        path: string,
+        body: object | string,
+        key = randomUUID(),
+        role = 'ADMIN',
+      ) => {
+        const req = request(f.app.getHttpServer())
+          .post('/api/v1/admin/' + path)
+          .set('Origin', 'http://localhost:3000')
+          .set('Content-Type', 'application/json; charset=utf-8')
+          .set('Idempotency-Key', key)
+          .set('X-Request-ID', '06d-utf8-db');
+        const token = f.principals.get(role);
+        if (token) req.set('Authorization', 'Bearer ' + token);
+        return req.send(body);
+      };
+      const staged = await post('content-imports', source);
+      assert.equal(staged.status, 201);
+      const saved = (
+        staged.body as {
+          data: { batchId: string; previewHash: string; revision: number };
+        }
+      ).data;
+      const original = await f.service.client.contentImportRow.findMany({
+        where: { batchId: saved.batchId },
+        orderBy: { rowNumber: 'asc' },
+      });
+      assert.equal(original.length, 100);
+      const body = {
+        expectedRevision: saved.revision,
+        previewHash: saved.previewHash,
+        decisions: original.map((row, i) =>
+          i === 0
+            ? {
+                rowId: row.id,
+                action: 'CREATE',
+                confirmSourceRights: true,
+                confirmCefr: true,
+                confirmedFields: ['headword', 'meaningVi', 'cefrLevel'],
+              }
+            : {
+                rowId: row.id,
+                action: 'SKIP',
+                reason: String.fromCodePoint(0x1f600).repeat(255),
+              },
+        ),
+      };
+      const bytes = Buffer.byteLength(JSON.stringify(body));
+      assert(bytes > 100 * 1024 && bytes < 110 * 1024);
+      const base = `batches/IMPORT/${saved.batchId}`;
+      const noEffects = async () => {
+        const batch =
+          await f.service.client.contentImportBatch.findUniqueOrThrow({
+            where: { id: saved.batchId },
+          });
+        assert.equal(batch.revision, saved.revision);
+        assert.equal(batch.topicId, null);
+        assert.equal(
+          await f.service.client.contentImportAction.count({
+            where: { batchId: saved.batchId },
+          }),
+          0,
+        );
+        const rows = await f.service.client.contentImportRow.findMany({
+          where: { batchId: saved.batchId },
+          orderBy: { rowNumber: 'asc' },
+        });
+        assert.deepEqual(rows, original);
+      };
+      for (const operation of ['commit', 'retry']) {
+        const rejected = await post(
+          `${base}/${operation}`,
+          JSON.stringify(body) + ' '.repeat(4 * 1024 * 1024),
+        );
+        assert.equal(rejected.status, 413);
+        assert.equal(
+          (rejected.body as ErrorResponse).error.code,
+          'PAYLOAD_TOO_LARGE',
+        );
+        assert.equal((rejected.body as ErrorResponse).requestId, '06d-utf8-db');
+        assert.equal(rejected.headers['x-request-id'], '06d-utf8-db');
+        assert.equal(
+          (await post(`${base}/${operation}`, '{private-fixture-malformed'))
+            .status,
+          400,
+        );
+        await noEffects();
+      }
+      assert.equal(
+        (await post(`${base}/commit`, body, randomUUID(), 'ANONYMOUS')).status,
+        401,
+      );
+      for (const role of ['STUDENT', 'TEACHER'])
+        assert.equal(
+          (await post(`${base}/commit`, body, randomUUID(), role)).status,
+          403,
+        );
+      assert.equal(
+        (await post('batches/IMPORT/missing/commit', body)).status,
+        404,
+      );
+      await noEffects();
+      const key = randomUUID();
+      const committed = await post(`${base}/commit`, body, key);
+      assert.equal(committed.status, 200);
+      const result = (
+        committed.body as {
+          data: {
+            status: string;
+            topicId: string;
+            counts: Record<string, number>;
+          };
+        }
+      ).data;
+      assert.equal(result.status, 'SUCCEEDED');
+      assert.equal(result.counts.COMMITTED_DRAFT, 1);
+      assert.equal(result.counts.SKIPPED, 99);
+      const replay = await post(`${base}/commit`, body, key);
+      assert.equal(replay.status, 200);
+      assert.deepEqual(replay.body, committed.body);
+      assert.equal(
+        await f.service.client.contentImportAction.count({
+          where: { batchId: saved.batchId },
+        }),
+        1,
+      );
+      const finalRows = await f.service.client.contentImportRow.findMany({
+        where: { batchId: saved.batchId },
+        orderBy: { rowNumber: 'asc' },
+      });
+      assert.deepEqual(
+        finalRows.map((row) => row.attempts),
+        [1, ...Array<number>(99).fill(0)],
+      );
+      assert.equal(
+        (
+          await f.service.client.topic.findUniqueOrThrow({
+            where: { id: result.topicId },
+          })
+        ).status,
+        'DRAFT',
+      );
+      assert.equal(
+        await f.service.client.vocabularyEntry.count({
+          where: { headword: `${f.namespace} utf8 0` },
+        }),
+        1,
+      );
+    }));
   void it('paginates 0/1/50/51/101 owner ledgers, stable ties, type/status/date/literal search and foreign404 without provider calls', () =>
     adminFixture(async (f) => {
       assert.deepEqual((await list(f)).meta, {

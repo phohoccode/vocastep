@@ -8,6 +8,7 @@ import {
   isAdminMedia,
   isAdminAssociation,
   isTopicReadinessResult,
+  isEnrichmentSuggestionDetail,
   type AdminTopic,
   type AdminEntrySummary,
   type AdminMedia,
@@ -258,4 +259,36 @@ export const adminApi = {
     mutation(token, `media-assets/${id(value)}/reject`, isAdminMedia, {
       reason,
     }),
+  enrichmentSuggestion: (token: string, value: string) =>
+    request(
+      `/admin/enrichments/${id(value)}`,
+      isEnrichmentSuggestionDetail,
+      {},
+      token,
+    ),
+  decideEnrichment: (
+    token: string,
+    value: string,
+    decision: Record<string, unknown>,
+  ) =>
+    mutation(
+      token,
+      `enrichments/${id(value)}/decide`,
+      isEnrichmentSuggestionDetail,
+      decision as AdminInput,
+    ),
+  mediaOperation: (token: string, value: string) =>
+    request(
+      `/admin/media-enrichment/operations/${id(value)}`,
+      (v): v is Record<string, unknown> => typeof v === 'object' && v !== null,
+      {},
+      token,
+    ),
+  retryMediaOperation: (token: string, value: string) =>
+    mutation(
+      token,
+      `media-enrichment/operations/${id(value)}/retry`,
+      (v): v is Record<string, unknown> => typeof v === 'object' && v !== null,
+      {},
+    ),
 };

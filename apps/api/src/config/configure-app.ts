@@ -14,7 +14,10 @@ export function configureApp(app: INestApplication, config: Environment): void {
     exposedHeaders: ['X-Request-ID'],
   });
   // Parser errors must retain CORS headers so browsers can read the safe envelope.
-  app.use('/api/v1/admin/content-imports', importBodyParser);
+  app.use(
+    ['/api/v1/admin/content-imports', '/api/v1/admin/batches/IMPORT'],
+    importBodyParser,
+  );
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

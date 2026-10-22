@@ -74,6 +74,102 @@ describe('Stage6 actual HTTP validation/guards/strict outcome without database o
       .set('X-Request-ID', 'stage6-http');
     return key ? req.set('Idempotency-Key', key) : req;
   };
+  it('06D: accepts a DTO-valid 100-decision UTF8 body above100KiB on the strict encoded-ID path', async () => {
+    imports.commit.mockResolvedValue({
+      status: 'SUCCEEDED',
+      batchId: 'fixture',
+    });
+    const key = randomUUID();
+    const body = {
+      expectedRevision: 1,
+      previewHash: 'a'.repeat(64),
+      decisions: Array.from({ length: 100 }, (_, i) =>
+        i === 0
+          ? {
+              rowId: String(i).padStart(24, '0'),
+              action: 'CREATE',
+              confirmSourceRights: true,
+              confirmCefr: true,
+              confirmedFields: ['headword', 'meaningVi', 'cefrLevel'],
+            }
+          : {
+              rowId: String(i).padStart(24, '0'),
+              action: 'SKIP',
+              reason: String.fromCodePoint(0x1f600).repeat(255),
+            },
+      ),
+    };
+    expect(Buffer.byteLength(JSON.stringify(body))).toBeGreaterThan(100 * 1024);
+    expect(Buffer.byteLength(JSON.stringify(body))).toBeLessThan(110 * 1024);
+    await request(app.getHttpServer())
+      .post('/api/v1/admin/batches/IMPORT/%66ixture/commit')
+      .set('Authorization', 'Bearer ' + token)
+      .set('Origin', 'http://localhost:3000')
+      .set('Idempotency-Key', key)
+      .set('Content-Type', 'application/json; charset=utf-8')
+      .set('X-Request-ID', 'stage6-utf8')
+      .send(body)
+      .expect(200);
+    expect(imports.commit).toHaveBeenCalledTimes(1);
+    expect(imports.commit).toHaveBeenCalledWith(
+      expect.any(String),
+      'fixture',
+      key,
+      body,
+    );
+  });
+  it.each(['commit', 'retry'])(
+    '06D: strict %s maps oversize to413 and malformed JSON to400 without leaking input',
+    async (operation) => {
+      const marker = 'private-fixture-do-not-echo';
+      const oversized = await post(operation, randomUUID())
+        .send({ marker, padding: 'x'.repeat(4 * 1024 * 1024) })
+        .expect(413);
+      expect(oversized.body).toMatchObject({
+        success: false,
+        error: { code: 'PAYLOAD_TOO_LARGE', details: [] },
+        requestId: 'stage6-http',
+      });
+      expect(oversized.headers['x-request-id']).toBe('stage6-http');
+      expect(oversized.headers['access-control-allow-origin']).toBe(
+        'http://localhost:3000',
+      );
+      expect(JSON.stringify(oversized.body)).not.toContain(marker);
+      const malformed = await post(operation, randomUUID())
+        .set('Content-Type', 'application/json')
+        .send(`{"marker":"${marker}",broken`)
+        .expect(400);
+      expect(malformed.body).toMatchObject({
+        success: false,
+        error: { code: 'BAD_REQUEST', details: [] },
+        requestId: 'stage6-http',
+      });
+      expect(malformed.headers['x-request-id']).toBe('stage6-http');
+      expect(JSON.stringify(malformed.body)).not.toContain(marker);
+      expect(imports.commit).not.toHaveBeenCalled();
+      expect(imports.retry).not.toHaveBeenCalled();
+    },
+  );
+  it.each(['commit', 'retry'])(
+    '06D: strict %s rejects non-JSON, invalid UTF8 and encoded bodies before the service',
+    async (operation) => {
+      await post(operation, randomUUID())
+        .set('Content-Type', 'text/plain')
+        .send('{}')
+        .expect(415);
+      await post(operation, randomUUID())
+        .set('Content-Type', 'application/json')
+        .send(Buffer.from([0xff, 0xfe]))
+        .expect(400);
+      await post(operation, randomUUID())
+        .set('Content-Type', 'application/json')
+        .set('Content-Encoding', 'gzip')
+        .send(Buffer.from([1, 2, 3]))
+        .expect(415);
+      expect(imports.commit).not.toHaveBeenCalled();
+      expect(imports.retry).not.toHaveBeenCalled();
+    },
+  );
   it.each([
     '',
     'limit=1',

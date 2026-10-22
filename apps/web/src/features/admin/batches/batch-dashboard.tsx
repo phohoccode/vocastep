@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -17,6 +17,8 @@ import {
   ShieldAlert,
   UploadCloud,
   XCircle,
+  Sparkles,
+  ImagePlay,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -34,23 +36,20 @@ import {
 import { useAuth } from '@/components/auth-provider';
 import { adminImportApi } from '@/lib/admin-import-api';
 import { ApiClientError } from '@/lib/api-client';
-import type { ImportBatchView } from '@/lib/admin-import-contracts';
-import { getTrackedBatches } from './batch-tracker';
+import type { BatchSummary, BatchType } from '@/lib/admin-types';
 
 export function BatchDashboard() {
   const { session } = useAuth();
   const router = useRouter();
 
-  const [batches, setBatches] = useState<ImportBatchView[]>([]);
+  const [batches, setBatches] = useState<BatchSummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [isServerListingAvailable, setIsServerListingAvailable] = useState<
-    boolean | null
-  >(null);
 
   // Search & Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [typeFilter, setTypeFilter] = useState<'ALL' | BatchType>('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -60,7 +59,7 @@ export function BatchDashboard() {
   const [lookupId, setLookupId] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  // Debounce search
+  // Debounce search input (300ms)
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedSearch(searchQuery.trim());
@@ -74,72 +73,46 @@ export function BatchDashboard() {
     setError(null);
 
     try {
-      // 1. First attempt to call the server listing endpoint
+      // Call authoritative server listing endpoint GET /api/v1/admin/batches
       const res = await session.authenticated((token) =>
         adminImportApi.batches(token, {
           page,
           limit: 20,
+          type: typeFilter === 'ALL' ? undefined : typeFilter,
           status: statusFilter === 'ALL' ? undefined : statusFilter,
+          search: debouncedSearch || undefined,
         }),
       );
 
-      setIsServerListingAvailable(true);
       setBatches(res.data);
       setTotalPages(res.meta.totalPages || 1);
-      setTotalCount(res.meta.total || res.data.length);
+      setTotalCount(res.meta.total);
     } catch (err: unknown) {
-      if (err instanceof ApiClientError && (err.status === 404 || err.status === 405 || err.status === 501)) {
-        // Backend listing endpoint not yet exposed; fall back gracefully to tracked session batches
-        setIsServerListingAvailable(false);
-        const tracked = getTrackedBatches();
-
-        if (tracked.length === 0) {
-          setBatches([]);
-          setTotalCount(0);
-          setTotalPages(1);
-          return;
+      if (err instanceof ApiClientError) {
+        if (err.status === 403) {
+          setError(
+            '403 — Bạn không có quyền quản trị để truy cập danh sách đợt xử lý.',
+          );
+        } else if (err.status === 401) {
+          setError('401 — Phiên đăng nhập hết hạn hoặc không hợp lệ.');
+        } else {
+          setError(
+            err.message || 'Lỗi máy chủ khi tải danh sách đợt xử lý hàng loạt.',
+          );
         }
-
-        // Fetch live server state for each tracked batch
-        const batchResults: ImportBatchView[] = [];
-        for (const item of tracked.slice(0, 20)) {
-          try {
-            const batchRes = await session.authenticated((token) =>
-              adminImportApi.get(token, item.batchId),
-            );
-            batchResults.push(batchRes.data);
-          } catch {
-            // Deleted or non-existent batch ignored
-          }
-        }
-
-        setBatches(batchResults);
-        setTotalCount(batchResults.length);
-        setTotalPages(1);
-      } else if (err instanceof ApiClientError && err.status === 403) {
-        setError('403 — Bạn không có quyền quản trị để truy cập danh sách đợt nhập.');
       } else {
-        setError('Không thể kết nối máy chủ để tải danh sách đợt nhập.');
+        setError(
+          'Không thể kết nối máy chủ để tải danh sách đợt xử lý hàng loạt.',
+        );
       }
     } finally {
       setIsLoading(false);
     }
-  }, [session, page, statusFilter]);
+  }, [session, page, typeFilter, statusFilter, debouncedSearch]);
 
   useEffect(() => {
     void loadBatches();
   }, [loadBatches]);
-
-  // Client-side filtering when search query is active
-  const filteredBatches = useMemo(() => {
-    if (!debouncedSearch) return batches;
-    const lower = debouncedSearch.toLowerCase();
-    return batches.filter(
-      (b) =>
-        b.batchId.toLowerCase().includes(lower) ||
-        (b.topicId && b.topicId.toLowerCase().includes(lower)),
-    );
-  }, [batches, debouncedSearch]);
 
   const handleDirectLookup = (e: React.FormEvent) => {
     e.preventDefault();
@@ -156,13 +129,40 @@ export function BatchDashboard() {
     }
   };
 
-  const renderStatusBadge = (status: ImportBatchView['status']) => {
+  const renderTypeBadge = (type: BatchType) => {
+    switch (type) {
+      case 'IMPORT':
+        return (
+          <Badge className="bg-primary/15 text-primary border-primary/30 text-[10px] font-bold gap-1">
+            <Layers className="size-3" aria-hidden />
+            <span>NHẬP TỪ KHÓA (IMPORT)</span>
+          </Badge>
+        );
+      case 'ENRICHMENT':
+        return (
+          <Badge className="bg-purple-500/15 text-purple-800 dark:text-purple-300 border-purple-300 text-[10px] font-bold gap-1">
+            <Sparkles className="size-3" aria-hidden />
+            <span>LÀM GIÀU TỪ ĐIỂN</span>
+          </Badge>
+        );
+      case 'MEDIA':
+        return (
+          <Badge className="bg-sky-500/15 text-sky-800 dark:text-sky-300 border-sky-300 text-[10px] font-bold gap-1">
+            <ImagePlay className="size-3" aria-hidden />
+            <span>TÁC VỤ MEDIA</span>
+          </Badge>
+        );
+    }
+  };
+
+  const renderStatusBadge = (status: string) => {
     switch (status) {
       case 'SUCCEEDED':
+      case 'ACCEPTED':
         return (
           <Badge className="bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-300 text-xs font-semibold gap-1">
             <CheckCircle2 className="size-3.5" aria-hidden />
-            <span>Thành công (SUCCEEDED)</span>
+            <span>Thành công ({status})</span>
           </Badge>
         );
       case 'PARTIAL_FAILED':
@@ -173,32 +173,43 @@ export function BatchDashboard() {
           </Badge>
         );
       case 'FAILED':
+      case 'REJECTED':
         return (
           <Badge className="bg-destructive/15 text-destructive border-destructive/30 text-xs font-semibold gap-1">
             <XCircle className="size-3.5" aria-hidden />
-            <span>Thất bại (FAILED)</span>
+            <span>Thất bại ({status})</span>
           </Badge>
         );
       case 'RUNNING':
+      case 'FETCHING':
         return (
           <Badge className="bg-sky-500/15 text-sky-800 dark:text-sky-300 border-sky-300 text-xs font-semibold gap-1 animate-pulse">
             <RefreshCw className="size-3.5 animate-spin" aria-hidden />
-            <span>Đang thực thi (RUNNING)</span>
+            <span>Đang thực thi ({status})</span>
           </Badge>
         );
       case 'PREVIEW_READY':
+      case 'CANDIDATES_AVAILABLE':
         return (
           <Badge className="bg-indigo-500/15 text-indigo-800 dark:text-indigo-300 border-indigo-300 text-xs font-semibold gap-1">
             <Clock className="size-3.5" aria-hidden />
-            <span>Xem trước sẵn sàng (PREVIEW_READY)</span>
+            <span>Chờ duyệt / Sẵn sàng ({status})</span>
+          </Badge>
+        );
+      case 'UNKNOWN':
+        return (
+          <Badge className="bg-amber-500/15 text-amber-900 dark:text-amber-300 border-amber-300 text-xs font-semibold gap-1">
+            <AlertTriangle className="size-3.5" aria-hidden />
+            <span>Chưa rõ kết quả (UNKNOWN)</span>
           </Badge>
         );
       case 'NEEDS_REVIEW':
+      case 'NO_MATCH':
       default:
         return (
           <Badge className="bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-300 text-xs font-semibold gap-1">
             <Clock className="size-3.5" aria-hidden />
-            <span>Cần kiểm tra (NEEDS_REVIEW)</span>
+            <span>Cần kiểm tra ({status})</span>
           </Badge>
         );
     }
@@ -210,11 +221,11 @@ export function BatchDashboard() {
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/50 pb-5">
         <PageHeading
           step="Content Studio"
-          title="Theo dõi & Phục hồi Đợt nhập"
+          title="Theo dõi & Phục hồi Đợt xử lý Hàng loạt"
         >
           <p>
-            Giám sát trạng thái đợt nhập nội dung, tra cứu chi tiết từng dòng,
-            xử lý lỗi và phục hồi retry an toàn.
+            Giám sát trạng thái thực tế từ máy chủ cho các đợt nhập nội dung,
+            làm giàu từ điển và tác vụ sinh media.
           </p>
         </PageHeading>
 
@@ -272,26 +283,9 @@ export function BatchDashboard() {
         </form>
       </Card>
 
-      {/* Server Listing Status Notice */}
-      {isServerListingAvailable === false && (
-        <div className="flex items-start gap-3 rounded-2xl border border-amber-300/40 bg-amber-500/10 p-4 text-xs text-amber-900 dark:text-amber-300 shadow-2xs">
-          <AlertTriangle className="size-4 shrink-0 mt-0.5 text-amber-700" aria-hidden />
-          <div className="space-y-1">
-            <p className="font-bold">
-              Theo dõi đợt nhập qua danh sách gần đây & mã ID trực tiếp
-            </p>
-            <p className="text-text-muted leading-relaxed">
-              Endpoint danh sách toàn bộ `/admin/content-imports` đang được máy chủ chuẩn bị.
-              Hệ thống tự động đồng bộ trạng thái thực từ máy chủ cho các đợt nhập bạn vừa khởi tạo
-              hoặc tra cứu theo Mã đợt nhập (Batch ID) ở trên.
-            </p>
-          </div>
-        </div>
-      )}
-
       {/* Filter Toolbar */}
-      <Card className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 rounded-2xl border border-border/70 bg-surface/90 p-4 shadow-xs">
-        <div className="flex flex-wrap items-center gap-3">
+      <Card className="flex flex-col items-start justify-between gap-3 rounded-2xl border border-border/70 bg-surface/90 p-4 shadow-xs">
+        <div className="flex flex-wrap items-center gap-3 flex-1">
           <div className="relative w-full sm:w-64">
             <Search
               aria-hidden
@@ -299,13 +293,38 @@ export function BatchDashboard() {
             />
             <Input
               type="search"
-              placeholder="Lọc theo mã đợt hoặc chủ đề..."
+              placeholder="Tìm theo ID, nguồn, chủ đề..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="h-8 pl-8 text-xs rounded-xl"
             />
           </div>
 
+          {/* Type Filter */}
+          <div className="flex items-center gap-2">
+            <label
+              htmlFor="batch-type-filter"
+              className="text-xs text-text-muted font-medium shrink-0"
+            >
+              Loại:
+            </label>
+            <NativeSelect
+              id="batch-type-filter"
+              value={typeFilter}
+              onChange={(e) => {
+                setTypeFilter(e.target.value as 'ALL' | BatchType);
+                setPage(1);
+              }}
+              className="h-8 text-xs rounded-xl border-border/80"
+            >
+              <option value="ALL">Tất cả loại (ALL)</option>
+              <option value="IMPORT">Nhập nội dung (IMPORT)</option>
+              <option value="ENRICHMENT">Làm giàu từ điển (ENRICHMENT)</option>
+              <option value="MEDIA">Tác vụ Media (MEDIA)</option>
+            </NativeSelect>
+          </div>
+
+          {/* Status Filter */}
           <div className="flex items-center gap-2">
             <label
               htmlFor="batch-status-filter"
@@ -324,23 +343,33 @@ export function BatchDashboard() {
             >
               <option value="ALL">Tất cả trạng thái</option>
               <option value="SUCCEEDED">Thành công (SUCCEEDED)</option>
-              <option value="PARTIAL_FAILED">Thất bại một phần (PARTIAL_FAILED)</option>
+              <option value="PARTIAL_FAILED">
+                Thất bại một phần (PARTIAL_FAILED)
+              </option>
               <option value="FAILED">Thất bại (FAILED)</option>
               <option value="RUNNING">Đang chạy (RUNNING)</option>
-              <option value="PREVIEW_READY">Xem trước sẵn sàng (PREVIEW_READY)</option>
+              <option value="PREVIEW_READY">
+                Xem trước sẵn sàng (PREVIEW_READY)
+              </option>
               <option value="NEEDS_REVIEW">Cần kiểm tra (NEEDS_REVIEW)</option>
+              <option value="CANDIDATES_AVAILABLE">
+                Đề xuất chờ duyệt (CANDIDATES_AVAILABLE)
+              </option>
+              <option value="ACCEPTED">Đã chấp thuận (ACCEPTED)</option>
+              <option value="REJECTED">Đã từ chối (REJECTED)</option>
+              <option value="UNKNOWN">Chưa xác định (UNKNOWN)</option>
             </NativeSelect>
           </div>
         </div>
 
-        <div className="text-xs font-semibold text-text-muted">
-          Tổng số: <strong className="text-foreground">{totalCount}</strong> đợt nhập
+        <div className="text-xs font-semibold text-text-muted shrink-0">
+          Tổng số trên máy chủ: <strong className="text-foreground">{totalCount}</strong> đợt
         </div>
       </Card>
 
       {/* Batch List State Handling */}
       {isLoading ? (
-        <Loading>Đang tải danh sách đợt nhập từ máy chủ…</Loading>
+        <Loading>Đang tải danh sách đợt xử lý từ máy chủ…</Loading>
       ) : error ? (
         <Card className="space-y-4 rounded-2xl border border-destructive/30 bg-destructive/5 p-6 text-center">
           <span className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-destructive/10 text-destructive">
@@ -356,15 +385,15 @@ export function BatchDashboard() {
             Thử lại
           </Button>
         </Card>
-      ) : filteredBatches.length === 0 ? (
+      ) : batches.length === 0 ? (
         <EmptyState>
           <p className="font-bold text-foreground text-base">
-            Chưa có đợt nhập nào
+            Chưa có đợt xử lý nào
           </p>
           <p className="text-xs text-text-muted mt-1">
-            {debouncedSearch || statusFilter !== 'ALL'
-              ? 'Không tìm thấy đợt nhập nào phù hợp với bộ lọc hiện tại.'
-              : 'Chưa có đợt nhập nội dung nào được tạo. Bạn có thể nhập tệp CSV/JSON từ Bulk Import Studio.'}
+            {debouncedSearch || statusFilter !== 'ALL' || typeFilter !== 'ALL'
+              ? 'Không tìm thấy đợt xử lý nào phù hợp với bộ lọc hiện tại trên máy chủ.'
+              : 'Chưa có đợt xử lý nào được lưu trong cơ sở dữ liệu. Bạn có thể khởi tạo từ Bulk Import Studio.'}
           </p>
           <div className="pt-3">
             <Link
@@ -379,35 +408,30 @@ export function BatchDashboard() {
       ) : (
         <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-1 lg:grid-cols-2">
-            {filteredBatches.map((batch) => {
-              const total = batch.counts.totalRows || 0;
-              const committed =
-                (batch.counts.COMMITTED_DRAFT ?? 0) + (batch.counts.REUSED ?? 0);
-              const failed =
-                (batch.counts.FAILED ?? 0) + (batch.counts.INVALID ?? 0);
-              const skipped = batch.counts.SKIPPED ?? 0;
-              const queued = batch.counts.QUEUED ?? 0;
+            {batches.map((batch) => {
+              const { counts } = batch;
 
               return (
                 <Card
-                  key={batch.batchId}
+                  key={batch.id}
                   className="rounded-2xl border border-border/80 bg-surface/95 p-5 shadow-xs hover:border-primary/40 transition-all flex flex-col justify-between gap-4"
                 >
                   <div className="space-y-3">
-                    {/* Header: Batch ID & Status */}
+                    {/* Header: Type, Batch ID & Status */}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-bold text-foreground truncate max-w-[180px] sm:max-w-xs">
-                          {batch.batchId}
+                        {renderTypeBadge(batch.type)}
+                        <span className="font-mono text-xs font-bold text-foreground truncate max-w-[150px] sm:max-w-xs">
+                          {batch.id}
                         </span>
                         <button
                           type="button"
-                          onClick={() => handleCopyId(batch.batchId)}
+                          onClick={() => handleCopyId(batch.id)}
                           className="text-text-muted hover:text-foreground p-1 rounded-md transition-colors"
-                          title="Sao chép Batch ID"
-                          aria-label="Sao chép Batch ID"
+                          title="Sao chép ID"
+                          aria-label="Sao chép ID"
                         >
-                          {copiedId === batch.batchId ? (
+                          {copiedId === batch.id ? (
                             <Check className="size-3.5 text-success" />
                           ) : (
                             <Copy className="size-3.5" />
@@ -417,17 +441,16 @@ export function BatchDashboard() {
                       {renderStatusBadge(batch.status)}
                     </div>
 
-                    {/* Metadata & Phase */}
+                    {/* Metadata & Details */}
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text-muted">
                       <span>
-                        Giai đoạn:{' '}
-                        <strong className="text-foreground">
-                          {batch.phase === 'COMMIT' ? 'Cam kết DRAFT' : 'Xác thực'}
-                        </strong>
+                        Nguồn: <strong className="text-foreground">{batch.source}</strong>
                       </span>
-                      <span>
-                        Phiên bản: <strong className="text-foreground">r{batch.revision}</strong>
-                      </span>
+                      {batch.revision !== null && (
+                        <span>
+                          Phiên bản: <strong className="text-foreground">r{batch.revision}</strong>
+                        </span>
+                      )}
                       {batch.topicId && (
                         <span className="flex items-center gap-1">
                           <FolderOpen className="size-3 text-primary" aria-hidden />
@@ -439,37 +462,66 @@ export function BatchDashboard() {
                           </Link>
                         </span>
                       )}
+                      {batch.entryId && (
+                        <span>
+                          Entry: <strong className="font-mono">{batch.entryId}</strong>
+                        </span>
+                      )}
                     </div>
 
                     {/* Counts Summary Strip */}
-                    <div className="grid grid-cols-4 gap-2 rounded-xl border border-border/60 bg-muted/30 p-2.5 text-center text-xs">
+                    <div className="grid grid-cols-4 sm:grid-cols-5 gap-2 rounded-xl border border-border/60 bg-muted/30 p-2.5 text-center text-xs">
                       <div>
                         <p className="text-[10px] uppercase font-bold text-text-muted">
                           Tổng số
                         </p>
-                        <p className="font-bold text-foreground text-sm">{total}</p>
+                        <p className="font-bold text-foreground text-sm">
+                          {counts.total}
+                        </p>
                       </div>
                       <div>
                         <p className="text-[10px] uppercase font-bold text-emerald-700">
                           Thành công
                         </p>
-                        <p className="font-bold text-emerald-700 text-sm">{committed}</p>
+                        <p className="font-bold text-emerald-700 text-sm">
+                          {counts.succeeded}
+                        </p>
                       </div>
                       <div>
                         <p className="text-[10px] uppercase font-bold text-destructive">
                           Thất bại
                         </p>
-                        <p className="font-bold text-destructive text-sm">{failed}</p>
+                        <p className="font-bold text-destructive text-sm">
+                          {counts.failed}
+                        </p>
                       </div>
                       <div>
                         <p className="text-[10px] uppercase font-bold text-text-muted">
                           Bỏ qua
                         </p>
                         <p className="font-bold text-text-muted text-sm">
-                          {skipped + queued}
+                          {counts.skipped}
+                        </p>
+                      </div>
+                      <div className="hidden sm:block">
+                        <p className="text-[10px] uppercase font-bold text-amber-800 dark:text-amber-300">
+                          Thử lại
+                        </p>
+                        <p className="font-bold text-amber-800 dark:text-amber-300 text-sm">
+                          {counts.retryable}
                         </p>
                       </div>
                     </div>
+
+                    {/* Overlapping warnings indicator */}
+                    {counts.warnings > 0 && (
+                      <p className="text-[11px] text-amber-900 dark:text-amber-300 flex items-center gap-1">
+                        <AlertTriangle className="size-3 text-amber-700" />
+                        <span>
+                          Có <strong>{counts.warnings} dòng</strong> chứa cảnh báo (lưu ý: cảnh báo chồng lấn, không cộng vào tổng số).
+                        </span>
+                      </p>
+                    )}
                   </div>
 
                   {/* Card Footer: Timestamp & Action */}
@@ -481,13 +533,31 @@ export function BatchDashboard() {
                       })}
                     </span>
 
-                    <Link
-                      href={`/admin/content/batches/${encodeURIComponent(batch.batchId)}`}
-                      className="inline-flex items-center gap-1.5 font-bold text-primary hover:underline"
-                    >
-                      <span>Chi tiết & Xử lý lỗi</span>
-                      <ArrowRight className="size-3.5" aria-hidden />
-                    </Link>
+                    {batch.type === 'IMPORT' ? (
+                      <Link
+                        href={`/admin/content/batches/${encodeURIComponent(batch.id)}`}
+                        className="inline-flex items-center gap-1.5 font-bold text-primary hover:underline"
+                      >
+                        <span>Chi tiết & Sửa lỗi từng dòng</span>
+                        <ArrowRight className="size-3.5" aria-hidden />
+                      </Link>
+                    ) : batch.type === 'ENRICHMENT' ? (
+                      <Link
+                        href="/admin/content/review"
+                        className="inline-flex items-center gap-1.5 font-bold text-purple-700 dark:text-purple-300 hover:underline"
+                      >
+                        <span>Xem trong Hàng đợi duyệt</span>
+                        <ArrowRight className="size-3.5" aria-hidden />
+                      </Link>
+                    ) : (
+                      <Link
+                        href="/admin/content/review"
+                        className="inline-flex items-center gap-1.5 font-bold text-sky-700 dark:text-sky-300 hover:underline"
+                      >
+                        <span>Xem trong Kiểm duyệt Media</span>
+                        <ArrowRight className="size-3.5" aria-hidden />
+                      </Link>
+                    )}
                   </div>
                 </Card>
               );

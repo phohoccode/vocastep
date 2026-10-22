@@ -313,4 +313,298 @@ test.describe('Stage 6: Admin Batch Workflows — Contracts, Diagnostics, Safe R
 
     await expect(adminImportApi.batches('token-123')).rejects.toThrow();
   });
+
+  test('9. Real route verification: adminImportApi.batches calls /admin/batches (not legacy /content-imports)', async () => {
+    let capturedUrl = '';
+    global.fetch = async (url) => {
+      capturedUrl = String(url);
+      return new Response(
+        JSON.stringify({
+          success: true,
+          message: 'OK',
+          data: [
+            {
+              id: 'batch-test-1',
+              type: 'IMPORT',
+              ownerId: 'user-1',
+              source: 'CSV',
+              status: 'COMPLETED',
+              createdAt: '2026-10-22T00:00:00.000Z',
+              updatedAt: '2026-10-22T00:00:00.000Z',
+              topicId: null,
+              entryId: null,
+              senseId: null,
+              mediaId: null,
+              errorCode: null,
+              revision: 1,
+              expiresAt: null,
+              counts: {
+                total: 10,
+                processed: 10,
+                succeeded: 10,
+                failed: 0,
+                skipped: 0,
+                warnings: 0,
+                pending: 0,
+                retryable: 0,
+              },
+              execution: 'SYNCHRONOUS_WITH_DURABLE_RECEIPTS',
+              detailPath: '/admin/content-imports/batch-test-1',
+              itemsPath: '/admin/content-imports/batch-test-1/rows',
+              commands: [],
+              recovery: null,
+              policyCheckRequired: false,
+            },
+          ],
+          meta: { page: 1, limit: 50, total: 1, totalPages: 1 },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    };
+
+    const res = await adminImportApi.batches('token-123', { type: 'IMPORT' });
+    expect(capturedUrl).toContain('/admin/batches');
+    expect(capturedUrl).not.toContain('/admin/content-imports?');
+    expect(res.data.length).toBe(1);
+    expect(res.data[0].id).toBe('batch-test-1');
+  });
+
+  test('10. Server-side row filtering: adminImportApi.rows forwards status and retryable query params', async () => {
+    let capturedUrl = '';
+    global.fetch = async (url) => {
+      capturedUrl = String(url);
+      return new Response(
+        JSON.stringify({
+          success: true,
+          message: 'OK',
+          data: [],
+          meta: { page: 1, limit: 50, total: 0, totalPages: 0 },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    };
+
+    await adminImportApi.rows('token-123', 'batch-abc', {
+      status: 'FAILED',
+      retryable: true,
+      page: 2,
+    });
+
+    expect(capturedUrl).toContain('status=FAILED');
+    expect(capturedUrl).toContain('retryable=true');
+    expect(capturedUrl).toContain('page=2');
+  });
+
+  test('11. Complete multi-page retry scanner: fetchAllRetryableRowIds fetches across multiple pages (>50 rows)', async () => {
+    const urlsCalled: string[] = [];
+    const makeRow = (id: string, num: number) => ({
+      id,
+      clientRowId: `client-${num}`,
+      rowNumber: num,
+      revision: 1,
+      status: 'FAILED',
+      candidate: {
+        headword: `word-${num}`,
+        meaningVi: `nghĩa-${num}`,
+      },
+      diagnostics: [],
+      attempts: 1,
+      retryable: true,
+      result: null,
+    });
+
+    global.fetch = async (url) => {
+      const urlStr = String(url);
+      urlsCalled.push(urlStr);
+      const urlObj = new URL(urlStr, 'http://localhost');
+      const page = Number(urlObj.searchParams.get('page') || '1');
+
+      if (page === 1) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            message: 'OK',
+            data: Array.from({ length: 50 }, (_, i) => makeRow(`row-${i + 1}`, i + 1)),
+            meta: { page: 1, limit: 50, total: 101, totalPages: 3 },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      } else if (page === 2) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            message: 'OK',
+            data: Array.from({ length: 50 }, (_, i) => makeRow(`row-${i + 51}`, i + 51)),
+            meta: { page: 2, limit: 50, total: 101, totalPages: 3 },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      } else {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            message: 'OK',
+            data: [makeRow('row-101', 101)],
+            meta: { page: 3, limit: 50, total: 101, totalPages: 3 },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+    };
+
+    const rowIds = await adminImportApi.fetchAllRetryableRowIds('token-123', 'batch-101');
+    expect(urlsCalled.length).toBe(3);
+    expect(rowIds.length).toBe(101);
+    expect(rowIds[0]).toBe('row-1');
+    expect(rowIds[50]).toBe('row-51');
+    expect(rowIds[100]).toBe('row-101');
+  });
+
+  test('12. Media rejection: adminApi.rejectMedia sends POST with reason payload', async () => {
+    let capturedUrl = '';
+    let capturedMethod = '';
+    let capturedBody: Record<string, unknown> | null = null;
+
+    global.fetch = async (url, init) => {
+      capturedUrl = String(url);
+      capturedMethod = init?.method || 'GET';
+      capturedBody = init?.body ? JSON.parse(String(init.body)) : null;
+      return new Response(
+        JSON.stringify({
+          success: true,
+          message: 'Media rejected',
+          data: makeMedia('media-789', 'ARCHIVED'),
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    };
+
+    const res = await adminApi.rejectMedia(
+      'token-123',
+      'media-789',
+      'Vi phạm bản quyền hình ảnh theo DMCA.',
+    );
+
+    expect(capturedUrl).toContain('/media-assets/media-789/reject');
+    expect(capturedMethod).toBe('POST');
+    expect(capturedBody).toEqual({
+      reason: 'Vi phạm bản quyền hình ảnh theo DMCA.',
+    });
+    expect(res.data.id).toBe('media-789');
+  });
+
+  test('13. Media operations safe retry: adminApi.retryMediaOperation sends POST to /admin/media-enrichment/operations/:id/retry', async () => {
+    let capturedUrl = '';
+    let capturedMethod = '';
+
+    global.fetch = async (url, init) => {
+      capturedUrl = String(url);
+      capturedMethod = init?.method || 'GET';
+      return new Response(
+        JSON.stringify({
+          success: true,
+          message: 'Operation re-queued',
+          data: { operationId: 'op-456', status: 'RUNNING' },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    };
+
+    const res = await adminApi.retryMediaOperation('token-123', 'op-456');
+    expect(capturedUrl).toContain('/admin/media-enrichment/operations/op-456/retry');
+    expect(capturedMethod).toBe('POST');
+    expect(res.data.status).toBe('RUNNING');
+  });
+
+  test('14. Saved enrichment proposal single-item decision: adminApi.decideEnrichment sends POST with full DTO', async () => {
+    let capturedUrl = '';
+    let capturedMethod = '';
+    let capturedBody: Record<string, unknown> | null = null;
+
+    global.fetch = async (url, init) => {
+      capturedUrl = String(url);
+      capturedMethod = init?.method || 'GET';
+      capturedBody = init?.body ? JSON.parse(String(init.body)) : null;
+      return new Response(
+        JSON.stringify({
+          success: true,
+          message: 'Decision recorded',
+          data: {
+            id: 'enrich-1',
+            ownerId: 'admin-1',
+            provider: 'oxford',
+            status: 'ACCEPTED',
+            createdAt: '2026-10-22T00:00:00.000Z',
+            updatedAt: '2026-10-22T00:00:00.000Z',
+            topicId: null,
+            entryId: null,
+            senseId: null,
+            revision: 3,
+            targetHash: 'b'.repeat(64),
+            applyAllowed: true,
+            expiresAt: null,
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    };
+
+    const payload = {
+      key: '11111111-2222-3333-4444-555555555555',
+      expectedRevision: 2,
+      expectedTargetHash: 'a'.repeat(64),
+      action: 'ACCEPT' as const,
+      candidateId: 'cand-1',
+      fields: ['definitionEn' as const],
+      overwriteFields: [],
+      confirmSourceRights: true as const,
+      confirmCefr: true as const,
+    };
+
+    const res = await adminApi.decideEnrichment('token-123', 'enrich-1', payload);
+    expect(capturedUrl).toContain('/admin/enrichments/enrich-1/decide');
+    expect(capturedMethod).toBe('POST');
+    expect(capturedBody).toEqual(payload);
+    expect(res.data.status).toBe('ACCEPTED');
+  });
+
+  test('15. Strict batch actions: adminImportApi.strictCommit and strictRetry target /admin/batches/IMPORT/:id/*', async () => {
+    const capturedUrls: string[] = [];
+
+    global.fetch = async (url) => {
+      capturedUrls.push(String(url));
+      return new Response(
+        JSON.stringify({
+          success: true,
+          message: 'Batch action executed',
+          data: makeActionResult('batch-strict-1', 2),
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    };
+
+    await adminImportApi.strictCommit(
+      'token-123',
+      'batch-strict-1',
+      {
+        expectedRevision: 1,
+        previewHash: 'hash-abc',
+        decisions: [{ rowId: 'row-1', action: 'CREATE' }],
+      },
+      'key-commit-1',
+    );
+
+    await adminImportApi.strictRetry(
+      'token-123',
+      'batch-strict-1',
+      {
+        expectedRevision: 2,
+        rowIds: ['row-2'],
+      },
+      'key-retry-1',
+    );
+
+    expect(capturedUrls[0]).toContain('/admin/batches/IMPORT/batch-strict-1/commit');
+    expect(capturedUrls[1]).toContain('/admin/batches/IMPORT/batch-strict-1/retry');
+  });
 });

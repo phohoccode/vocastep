@@ -283,3 +283,135 @@ export const isTopicReadinessResult: Guard<TopicReadinessResult> = (
   typeof value.issuesTruncated === 'boolean' &&
   Array.isArray(value.activityTypes) &&
   typeof value.checkedAt === 'string';
+
+// Stage 6: Batch Dashboard and Review Queue contracts
+export type BatchType = 'IMPORT' | 'ENRICHMENT' | 'MEDIA';
+
+export interface BatchCounts {
+  total: number;
+  processed: number;
+  succeeded: number;
+  failed: number;
+  skipped: number;
+  warnings: number;
+  pending: number;
+  retryable: number;
+}
+
+export interface BatchCommand {
+  action: 'COMMIT' | 'RETRY_FAILED' | 'REVIEW' | 'RECOVER' | string;
+  method: 'POST';
+  path: string;
+}
+
+export interface BatchSummary {
+  id: string;
+  type: BatchType;
+  ownerId: string;
+  source: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+  topicId: string | null;
+  entryId: string | null;
+  senseId: string | null;
+  mediaId: string | null;
+  errorCode: string | null;
+  revision: number | null;
+  expiresAt: string | null;
+  counts: BatchCounts;
+  execution: 'SYNCHRONOUS_WITH_DURABLE_RECEIPTS' | 'SINGLE_PERSISTED_OPERATION';
+  detailPath: string;
+  itemsPath: string;
+  commands: BatchCommand[];
+  recovery: string | null;
+  policyCheckRequired: boolean;
+}
+
+export const isBatchCounts: Guard<BatchCounts> = (value): value is BatchCounts =>
+  record(value) &&
+  typeof value.total === 'number' &&
+  typeof value.processed === 'number' &&
+  typeof value.succeeded === 'number' &&
+  typeof value.failed === 'number' &&
+  typeof value.skipped === 'number' &&
+  typeof value.warnings === 'number' &&
+  typeof value.pending === 'number' &&
+  typeof value.retryable === 'number';
+
+export const isBatchCommand: Guard<BatchCommand> = (
+  value,
+): value is BatchCommand =>
+  record(value) &&
+  typeof value.action === 'string' &&
+  value.method === 'POST' &&
+  typeof value.path === 'string';
+
+export const isBatchSummary: Guard<BatchSummary> = (
+  value,
+): value is BatchSummary =>
+  record(value) &&
+  typeof value.id === 'string' &&
+  (value.type === 'IMPORT' ||
+    value.type === 'ENRICHMENT' ||
+    value.type === 'MEDIA') &&
+  typeof value.ownerId === 'string' &&
+  typeof value.source === 'string' &&
+  typeof value.status === 'string' &&
+  typeof value.createdAt === 'string' &&
+  typeof value.updatedAt === 'string' &&
+  isBatchCounts(value.counts) &&
+  typeof value.execution === 'string' &&
+  typeof value.detailPath === 'string' &&
+  typeof value.itemsPath === 'string' &&
+  Array.isArray(value.commands) &&
+  typeof value.policyCheckRequired === 'boolean';
+
+export interface EnrichmentProposalCandidate {
+  id: string;
+  headword?: string;
+  meaningVi?: string;
+  definitionEn?: string;
+  pos?: string;
+  partOfSpeech?: string;
+  cefrLevel?: string;
+  ipa?: string;
+  source?: string;
+  exampleSentence?: string;
+  exampleTranslationVi?: string;
+  [key: string]: unknown;
+}
+
+export interface EnrichmentSuggestionDetail {
+  id: string;
+  ownerId: string;
+  provider: string;
+  status: string;
+  mode?: string;
+  licenseStatus?: string;
+  createdAt: string;
+  updatedAt: string;
+  topicId: string | null;
+  entryId: string | null;
+  senseId: string | null;
+  revision: number;
+  targetHash: string;
+  candidates?: EnrichmentProposalCandidate[];
+  expiresAt: string | null;
+  failureCode?: string | null;
+  applyAllowed?: boolean;
+}
+
+export const isEnrichmentSuggestionDetail: Guard<EnrichmentSuggestionDetail> = (
+  value,
+): value is EnrichmentSuggestionDetail =>
+  record(value) &&
+  typeof value.id === 'string' &&
+  typeof value.ownerId === 'string' &&
+  typeof value.provider === 'string' &&
+  typeof value.status === 'string' &&
+  typeof value.createdAt === 'string' &&
+  typeof value.updatedAt === 'string' &&
+  typeof value.revision === 'number' &&
+  typeof value.targetHash === 'string';
+
