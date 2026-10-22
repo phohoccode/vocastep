@@ -7,11 +7,13 @@ import {
   isAdminSense,
   isAdminMedia,
   isAdminAssociation,
+  isTopicReadinessResult,
   type AdminTopic,
   type AdminEntrySummary,
   type AdminMedia,
   type AdminSense,
   type AdminPage,
+  type TopicReadinessResult,
 } from './admin-types';
 
 export type AdminInput = Record<string, string | number | null>;
@@ -143,6 +145,13 @@ export const adminApi = {
     value: string,
     action: 'publish' | 'unpublish' | 'archive',
   ) => mutation(token, `topics/${id(value)}/${action}`, isAdminTopic),
+  readiness: (token: string, value: string) =>
+    request<TopicReadinessResult>(
+      `/admin/topics/${id(value)}/readiness`,
+      isTopicReadinessResult,
+      {},
+      token,
+    ),
   topicSenseOptions: (
     token: string,
     topicId: string,

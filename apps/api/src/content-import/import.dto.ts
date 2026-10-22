@@ -1,4 +1,5 @@
 import { Type } from 'class-transformer';
+import { PaginationDto } from '../content/content.dto';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -165,4 +166,46 @@ export class RetryImportDto {
   @ArrayUnique()
   @Matches(/^[A-Za-z0-9_-]{1,30}$/, { each: true })
   rowIds!: string[];
+}
+export class ImportRowsQueryDto extends PaginationDto {
+  @ApiPropertyOptional({
+    enum: [
+      'INVALID',
+      'NEEDS_REVIEW',
+      'READY',
+      'SKIPPED',
+      'QUEUED',
+      'COMMITTED_DRAFT',
+      'REUSED',
+      'FAILED',
+    ],
+  })
+  @ValidateIf(present)
+  @IsIn([
+    'INVALID',
+    'NEEDS_REVIEW',
+    'READY',
+    'SKIPPED',
+    'QUEUED',
+    'COMMITTED_DRAFT',
+    'REUSED',
+    'FAILED',
+  ])
+  status?:
+    | 'INVALID'
+    | 'NEEDS_REVIEW'
+    | 'READY'
+    | 'SKIPPED'
+    | 'QUEUED'
+    | 'COMMITTED_DRAFT'
+    | 'REUSED'
+    | 'FAILED';
+  @ApiPropertyOptional({
+    enum: ['true', 'false'],
+    description:
+      'Filter stored retryable flag; attempts/status still enforced by retry.',
+  })
+  @ValidateIf(present)
+  @IsIn(['true', 'false'])
+  retryable?: 'true' | 'false';
 }

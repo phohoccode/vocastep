@@ -16,6 +16,7 @@ import {
   FolderOpen,
   FolderPlus,
   Info,
+  Layers,
   Maximize2,
   Pencil,
   RefreshCw,
@@ -209,6 +210,13 @@ export function BulkImportStudio() {
         </PageHeading>
 
         <div className="flex items-center gap-2">
+          <Link
+            className={`${secondaryButton} gap-2 shadow-xs`}
+            href="/admin/content/batches"
+          >
+            <Layers aria-hidden className="size-4 text-primary" />
+            <span>Theo dõi đợt nhập</span>
+          </Link>
           <Link
             className={`${secondaryButton} gap-2 shadow-xs`}
             href="/admin/content"
@@ -1897,15 +1905,26 @@ export function BulkImportStudio() {
               <span>Nhập lô từ vựng khác</span>
             </Button>
 
-            {batchView?.topicId && (
-              <Link
-                className={`${primaryButton} gap-2`}
-                href={`/admin/content/topics/${batchView.topicId}`}
-              >
-                <span>Mở chủ đề trong Content Studio</span>
-                <ArrowRight className="size-4" />
-              </Link>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {batchView?.batchId && (
+                <Link
+                  className={`${secondaryButton} gap-2`}
+                  href={`/admin/content/batches/${encodeURIComponent(batchView.batchId)}`}
+                >
+                  <Layers className="size-4 text-primary" />
+                  <span>Chi tiết đợt & Xử lý lỗi</span>
+                </Link>
+              )}
+              {batchView?.topicId && (
+                <Link
+                  className={`${primaryButton} gap-2`}
+                  href={`/admin/content/topics/${batchView.topicId}`}
+                >
+                  <span>Mở chủ đề trong Content Studio</span>
+                  <ArrowRight className="size-4" />
+                </Link>
+              )}
+            </div>
           </div>
         </div>
       )}

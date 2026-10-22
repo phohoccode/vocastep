@@ -36,6 +36,7 @@ import {
 } from './import-logic';
 import { loadAllImportRows } from './import-rows';
 import { SAMPLE_CSV_TEMPLATE, SAMPLE_JSON_TEMPLATE } from './mock-data';
+import { addTrackedBatch } from '../batches/batch-tracker';
 
 interface PendingImportOperation {
   type: 'CREATE' | 'COMMIT' | 'RETRY';
@@ -415,6 +416,13 @@ export function useBulkImportStudio() {
         setBatchId(currentBatchId);
         setCreatedBatch(batch);
         allServerRows = batch.rows;
+        addTrackedBatch(batch.batchId, {
+          topicTitle:
+            targetType === 'NEW_TOPIC' ? newTopicTitle : selectedTopicId,
+          topicId:
+            targetType === 'EXISTING_TOPIC' ? selectedTopicId : undefined,
+          totalRows: batch.summary.total,
+        });
       }
 
       // 2. If the batch has more rows than current in-memory rows, load all pages
@@ -505,6 +513,10 @@ export function useBulkImportStudio() {
         rows: resultRows,
       });
       setBatchView(commitRes.data);
+      addTrackedBatch(commitRes.data.batchId, {
+        topicId: commitRes.data.topicId ?? undefined,
+        totalRows: commitRes.data.counts?.totalRows,
+      });
       setIsCommitModalOpen(false);
       setActiveStep(4);
     } catch (err) {

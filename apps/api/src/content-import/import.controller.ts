@@ -26,25 +26,14 @@ import type { Identity } from '../auth/auth.repository';
 import { AdminGuard } from '../admin/admin.guard';
 import { AdminIdDto } from '../admin/admin.dto';
 import { AdminErrors } from '../admin/admin.swagger';
-import { PaginationDto } from '../content/content.dto';
 import {
   CommitImportDto,
   PreviewImportDto,
   RetryImportDto,
+  ImportRowsQueryDto,
 } from './import.dto';
 import { ImportService } from './import.service';
-import { invalid } from '../admin/content-errors';
-import { isUUID } from 'class-validator';
-
-const actionKey = (key: string | undefined) => {
-  if (!key || !isUUID(key))
-    invalid(
-      'Idempotency-Key',
-      'INVALID_IDEMPOTENCY_KEY',
-      'A UUID Idempotency-Key header is required.',
-    );
-  return key.toLowerCase();
-};
+import { importActionKey as actionKey } from './import.action-key';
 
 @ApiTags('Admin text imports')
 @ApiBearerAuth('accessToken')
@@ -114,7 +103,7 @@ export class ImportController {
   rows(
     @CurrentUser() actor: Identity,
     @Param() params: AdminIdDto,
-    @Query() query: PaginationDto,
+    @Query() query: ImportRowsQueryDto,
   ) {
     return this.service.rows(actor.id, params.id, query);
   }

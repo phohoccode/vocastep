@@ -2,6 +2,8 @@ import { ForbiddenException, Injectable } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AdminUnitOfWork } from '../admin/admin.repository';
+import { NotFoundException } from '@nestjs/common';
+import type { ImportRowsQueryDto } from './import.dto';
 
 export const importInclude = {
   rows: { orderBy: { rowNumber: 'asc' as const } },
@@ -81,6 +83,36 @@ export class ImportUnitOfWork extends AdminUnitOfWork {
 @Injectable()
 export class ImportRepository {
   constructor(private readonly prisma: PrismaService) {}
+  rows(actor: string, id: string, query: ImportRowsQueryDto) {
+    return this.prisma.client.$transaction(
+      async (tx) => {
+        const batch = await tx.contentImportBatch.findFirst({
+          where: { id, ownerId: actor },
+          select: { revision: true },
+        });
+        if (!batch) throw new NotFoundException();
+        const where: Prisma.ContentImportRowWhereInput = {
+          batchId: id,
+          status: query.status,
+          ...(query.retryable !== undefined
+            ? { retryable: query.retryable === 'true' }
+            : {}),
+        };
+        const records = await tx.contentImportRow.findMany({
+          where,
+          orderBy: [{ rowNumber: 'asc' }, { id: 'asc' }],
+          skip: (query.page - 1) * query.limit,
+          take: query.limit,
+        });
+        return {
+          records,
+          revision: batch.revision,
+          total: await tx.contentImportRow.count({ where }),
+        };
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
   async transaction<T>(
     run: (unit: ImportUnitOfWork) => Promise<T>,
   ): Promise<T> {

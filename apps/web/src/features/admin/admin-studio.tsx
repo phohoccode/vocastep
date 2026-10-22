@@ -55,6 +55,9 @@ import { TopicSensePickerModal } from './topic-sense-picker-modal';
 import { TopicCreateModal } from './topic-create-modal';
 import { MediaCreateModal } from './media-create-modal';
 import { MediaCleanupModal } from './media-cleanup-modal';
+import { BatchDashboard } from './batches/batch-dashboard';
+import { BatchDetail } from './batches/batch-detail';
+import { ReviewQueue } from './review-queue/review-queue';
 import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/components/auth-provider';
 import {
@@ -132,6 +135,11 @@ export function AdminStudio({ path }: { path: string[] }) {
   if (path.length === 1 && path[0] === 'media') return <MediaStudio />;
   if (path.length === 1 && path[0] === 'bulk-import')
     return <BulkImportStudio />;
+  if (path.length === 1 && path[0] === 'batches') return <BatchDashboard />;
+  if (path.length === 2 && path[0] === 'batches')
+    return <BatchDetail batchId={path[1]} />;
+  if (path.length === 1 && (path[0] === 'review' || path[0] === 'review-queue'))
+    return <ReviewQueue />;
   return (
     <div className="space-y-5 py-8 text-center">
       <h1 className="text-2xl font-extrabold tracking-tight text-foreground">

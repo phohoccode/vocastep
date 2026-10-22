@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   HttpCode,
+  Header,
   Param,
   Patch,
   Post,
@@ -87,6 +88,20 @@ export class AdminController {
     @Body() body: AdminTopicCreateDto,
   ) {
     return this.service.createTopic(actor.id, body);
+  }
+  @Get('topics/:id/readiness')
+  @Header('Cache-Control', 'no-store, private')
+  @ApiOperation({
+    summary:
+      'ADMIN: recheck publication and learning readiness without writes or provider calls.',
+  })
+  @ApiResponse({
+    status: 200,
+    description:
+      'Topic status, canPublish/publicationIssues, learningReady/learningIssues, activityTypes and checkedAt.',
+  })
+  readiness(@Param() params: AdminIdDto) {
+    return this.service.readiness(params.id);
   }
   @Get('topics/:id')
   @ApiOperation({

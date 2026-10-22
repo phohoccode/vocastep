@@ -20,6 +20,7 @@ import { ImportModule } from './content-import/import.module';
 import { EnrichmentModule } from './enrichment/enrichment.module';
 import { MediaEnrichmentModule } from './media-enrichment/media-enrichment.module';
 import { IntegrationsModule } from './integrations/integrations.module';
+import { BatchModule } from './batches/batch.module';
 
 @Module({
   imports: [
@@ -40,6 +41,7 @@ import { IntegrationsModule } from './integrations/integrations.module';
     EnrichmentModule,
     MediaEnrichmentModule,
     IntegrationsModule,
+    BatchModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: ApiExceptionFilter },

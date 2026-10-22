@@ -6,7 +6,6 @@ import {
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { conflict, ContentConflictException } from '../admin/content-errors';
 import { ResponsePayload } from '../common/http/api-response';
-import type { PaginationDto } from '../content/content.dto';
 import type { ContentImportRow, Prisma } from '../generated/prisma/client';
 import type {
   CommitImportDto,
@@ -14,6 +13,7 @@ import type {
   ImportTargetDto,
   PreviewImportDto,
   RetryImportDto,
+  ImportRowsQueryDto,
 } from './import.dto';
 import {
   assertDecision,
@@ -207,32 +207,29 @@ export class ImportService {
       batchView(needed(await unit.batch(batchId, actor))),
     );
   }
-  async rows(actor: string, batchId: string, query: PaginationDto) {
-    return this.repository.read(async (unit) => {
-      const batch = needed(await unit.batch(batchId, actor));
-      const start = (query.page - 1) * query.limit;
-      return new ResponsePayload(
-        batch.rows.slice(start, start + query.limit).map((row) => ({
-          id: row.id,
-          clientRowId: row.clientRowId,
-          rowNumber: row.rowNumber,
-          revision: batch.revision,
-          status: row.status,
-          candidate: row.candidate,
-          diagnostics: row.diagnostics,
-          decision: row.decision,
-          result: row.result,
-          attempts: row.attempts,
-          retryable: row.retryable,
-        })),
-        {
-          page: query.page,
-          limit: query.limit,
-          total: batch.rows.length,
-          totalPages: Math.ceil(batch.rows.length / query.limit),
-        },
-      );
-    });
+  async rows(actor: string, batchId: string, query: ImportRowsQueryDto) {
+    const batch = await this.repository.rows(actor, batchId, query);
+    return new ResponsePayload(
+      batch.records.map((row) => ({
+        id: row.id,
+        clientRowId: row.clientRowId,
+        rowNumber: row.rowNumber,
+        revision: batch.revision,
+        status: row.status,
+        candidate: row.candidate,
+        diagnostics: row.diagnostics,
+        decision: row.decision,
+        result: row.result,
+        attempts: row.attempts,
+        retryable: row.retryable,
+      })),
+      {
+        page: query.page,
+        limit: query.limit,
+        total: batch.total,
+        totalPages: Math.ceil(batch.total / query.limit),
+      },
+    );
   }
   commit(actor: string, batchId: string, key: string, input: CommitImportDto) {
     return this.execute(actor, batchId, 'COMMIT', key, input);

@@ -740,11 +740,55 @@ void describe('bulk text import on guarded local database', () => {
         service,
       );
       repo.failure = 'sense';
-      const first = await commit(f, saved, service);
+      const commitKey = randomUUID(),
+        originalBody = commitInput(saved);
+      const first = await commit(f, saved, service, originalBody, commitKey);
       assert.equal(first.status, 'PARTIAL_FAILED');
       assert(isImportActionResult(first));
       assert.equal(first.counts.COMMITTED_DRAFT, 1);
       assert.equal(first.counts.FAILED, 1);
+      const dashboard = async () => {
+        const response = await f.call(
+          'get',
+          `admin/batches/IMPORT/${saved.batchId}`,
+        );
+        assert.equal(response.status, 200);
+        return (
+          response.body as {
+            data: {
+              counts: {
+                total: number;
+                succeeded: number;
+                failed: number;
+                retryable: number;
+              };
+            };
+          }
+        ).data.counts;
+      };
+      assert.deepEqual(await dashboard(), {
+        total: 2,
+        succeeded: 1,
+        failed: 1,
+        retryable: 1,
+        skipped: 0,
+        warnings: 2,
+        processed: 2,
+        pending: 0,
+      });
+      for (let replay = 0; replay < 2; replay++) {
+        const response = await request(f.app.getHttpServer())
+          .post(`/api/v1/admin/batches/IMPORT/${saved.batchId}/commit`)
+          .set('Origin', 'http://localhost:3000')
+          .set('Authorization', 'Bearer ' + f.principals.get('ADMIN')!)
+          .set('Idempotency-Key', commitKey)
+          .send(originalBody);
+        assert.equal(response.status, 409);
+        assert.equal(
+          (response.body as { error: { code: string } }).error.code,
+          'BATCH_ITEMS_FAILED',
+        );
+      }
       assert.equal(
         await f.service.client.vocabularyEntry.count({
           where: { normalizedHeadword: `${f.namespace} second` },
@@ -756,12 +800,30 @@ void describe('bulk text import on guarded local database', () => {
           expectedRevision: first.revision,
           rowIds: saved.rows.map((row) => row.id),
         };
+      const attempts = await Promise.allSettled([
+        service.retry(actor(f), saved.batchId, retryKey, retryBody),
+        service.retry(actor(f), saved.batchId, retryKey, retryBody),
+      ]);
+      assert(attempts.some((attempt) => attempt.status === 'fulfilled'));
+      for (const attempt of attempts)
+        if (attempt.status === 'rejected')
+          assert(attempt.reason instanceof ContentConflictException);
       const retried = decode<Result>(
         await service.retry(actor(f), saved.batchId, retryKey, retryBody),
       );
       assert.equal(retried.status, 'SUCCEEDED');
       assert(isImportActionResult(retried));
       assert.equal(retried.counts.COMMITTED_DRAFT, 2);
+      assert.deepEqual(await dashboard(), {
+        total: 2,
+        succeeded: 2,
+        failed: 0,
+        retryable: 0,
+        skipped: 0,
+        warnings: 2,
+        processed: 2,
+        pending: 0,
+      });
       assert.deepEqual(
         await service.retry(actor(f), saved.batchId, retryKey, retryBody),
         retried,

@@ -29,7 +29,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       {/* Studio Header */}
       <header className="sticky top-0 z-40 w-full border-b border-border/60 bg-background/85 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 shrink-0">
             <Brand />
             <span className="hidden rounded-full border border-primary/20 bg-primary/10 px-2.5 py-0.5 text-xs font-bold tracking-wider text-primary sm:inline-block">
               STUDIO

@@ -10,5 +10,6 @@ import { ImportRepository } from './import.repository';
   imports: [AuthModule, PrismaModule],
   controllers: [ImportController],
   providers: [AdminGuard, ImportService, ImportRepository],
+  exports: [ImportService],
 })
 export class ImportModule {}

@@ -1,4 +1,10 @@
-import { Injectable, NotFoundException, Optional } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  Optional,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { ACTIVITY_ORDER, contentSnapshot } from '../learning/learning.engine';
 import {
   enrichmentRightsValid,
   enrichmentTargetValid,
@@ -175,6 +181,67 @@ export class AdminService {
   }
   async topic(id: string) {
     return needed(await this.repository.topic(id));
+  }
+  async readiness(id: string) {
+    const topic = needed(await this.repository.topic(id));
+    const publicationIssues = this.publication.topicIssues(topic);
+    const learningIssues = [...publicationIssues];
+    const published = topic.status === 'PUBLISHED';
+    if (!published || !topic.publishedAt || topic.publishedAt > new Date())
+      learningIssues.push(
+        issue(
+          'status',
+          'publicationRequired',
+          'Publish explicitly with an effective publication timestamp before learning.',
+        ),
+      );
+    for (const [index, link] of topic.vocabulary.entries())
+      if (
+        link.vocabularySense.status !== 'PUBLISHED' ||
+        link.vocabularySense.entry.status !== 'PUBLISHED'
+      )
+        learningIssues.push(
+          issue(
+            `vocabulary.${index}.status`,
+            'publishedContentRequired',
+            'The linked entry and sense must be published for learning.',
+          ),
+        );
+    let learningReady = false;
+    if (!learningIssues.length) {
+      try {
+        contentSnapshot(
+          topic,
+          this.publication,
+          this.config?.get('MEDIA', { infer: true })?.publicBaseUrl,
+          this.config?.get('NODE_ENV', { infer: true }),
+        );
+        learningReady = true;
+      } catch (error) {
+        if (!(error instanceof UnprocessableEntityException)) throw error;
+        learningIssues.push(
+          issue(
+            'vocabulary',
+            'learningAssetsInvalid',
+            'Use at least five distinct answers/images/audio with opaque, unpaired filenames in consistent directories; replace answer-revealing or shared media.',
+          ),
+        );
+      }
+    }
+    return {
+      topicId: id,
+      status: topic.status,
+      published,
+      publishedAt: topic.publishedAt,
+      canPublish: topic.status === 'DRAFT' && publicationIssues.length === 0,
+      publicationIssues,
+      learningReady,
+      learningIssues: learningIssues.slice(0, 50),
+      issuesTruncated:
+        publicationIssues.length === 50 || learningIssues.length > 50,
+      activityTypes: ACTIVITY_ORDER,
+      checkedAt: new Date().toISOString(),
+    };
   }
   createTopic(actor: string, input: AdminTopicCreateDto) {
     return this.repository.transaction(async (unit) => {

@@ -237,3 +237,49 @@ export interface AdminErrorState {
   details: FieldValidationError[];
   requestId?: string;
 }
+
+export interface TopicReadinessIssue {
+  field: string;
+  codes: string[];
+  messages: string[];
+}
+
+export interface TopicReadinessResult {
+  topicId: string;
+  status: string;
+  published: boolean;
+  publishedAt: string | null;
+  canPublish: boolean;
+  publicationIssues: TopicReadinessIssue[];
+  learningReady: boolean;
+  learningIssues: TopicReadinessIssue[];
+  issuesTruncated: boolean;
+  activityTypes: string[];
+  checkedAt: string;
+}
+
+export const isTopicReadinessIssue: Guard<TopicReadinessIssue> = (
+  value,
+): value is TopicReadinessIssue =>
+  record(value) &&
+  typeof value.field === 'string' &&
+  Array.isArray(value.codes) &&
+  Array.isArray(value.messages);
+
+export const isTopicReadinessResult: Guard<TopicReadinessResult> = (
+  value,
+): value is TopicReadinessResult =>
+  record(value) &&
+  typeof value.topicId === 'string' &&
+  typeof value.status === 'string' &&
+  typeof value.published === 'boolean' &&
+  (value.publishedAt === null || typeof value.publishedAt === 'string') &&
+  typeof value.canPublish === 'boolean' &&
+  Array.isArray(value.publicationIssues) &&
+  value.publicationIssues.every(isTopicReadinessIssue) &&
+  typeof value.learningReady === 'boolean' &&
+  Array.isArray(value.learningIssues) &&
+  value.learningIssues.every(isTopicReadinessIssue) &&
+  typeof value.issuesTruncated === 'boolean' &&
+  Array.isArray(value.activityTypes) &&
+  typeof value.checkedAt === 'string';

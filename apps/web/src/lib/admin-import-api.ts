@@ -49,6 +49,33 @@ export const adminImportApi = {
       token,
     ),
 
+  batches: async (
+    token: string,
+    query: { page?: number; limit?: number; status?: string; search?: string } = {},
+  ): Promise<AdminPage<ImportBatchView>> => {
+    const params = new URLSearchParams();
+    if (query.page) params.set('page', String(query.page));
+    const safeLimit = Math.min(Math.max(Number(query.limit) || 20, 1), 50);
+    params.set('limit', String(safeLimit));
+    if (query.status) params.set('status', query.status);
+    if (query.search?.trim()) params.set('search', query.search.trim());
+    const result = await request<ImportBatchView[]>(
+      `/admin/content-imports?${params}`,
+      arrayOf(isImportBatchView),
+      {},
+      token,
+    );
+    return {
+      data: result.data,
+      meta: result.meta ?? {
+        page: query.page ?? 1,
+        limit: safeLimit,
+        total: result.data.length,
+        totalPages: Math.ceil(result.data.length / safeLimit) || 1,
+      },
+    };
+  },
+
   get: (token: string, batchId: string) =>
     request<ImportBatchView>(
       `/admin/content-imports/${id(batchId)}`,
@@ -64,7 +91,8 @@ export const adminImportApi = {
   ): Promise<AdminPage<ImportPersistedRow>> => {
     const params = new URLSearchParams();
     if (query.page) params.set('page', String(query.page));
-    if (query.limit) params.set('limit', String(query.limit));
+    const safeLimit = Math.min(Math.max(Number(query.limit) || 20, 1), 50);
+    params.set('limit', String(safeLimit));
     const result = await request<ImportPersistedRow[]>(
       `/admin/content-imports/${id(batchId)}/rows?${params}`,
       arrayOf(isImportPersistedRow),
@@ -116,5 +144,22 @@ export const adminImportApi = {
         body: JSON.stringify(input),
       },
       token,
+    ),
+
+  retryRow: (
+    token: string,
+    batchId: string,
+    rowId: string,
+    expectedRevision: number,
+    idempotencyKey: string,
+  ) =>
+    adminImportApi.retry(
+      token,
+      batchId,
+      {
+        expectedRevision,
+        rowIds: [rowId],
+      },
+      idempotencyKey,
     ),
 };
