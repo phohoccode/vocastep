@@ -126,33 +126,27 @@ export function EnrichmentComparisonView({
           </p>
         </div>
 
-        {provenance.licenseNotice && (
-          <p
-            className={`text-xs p-2.5 rounded-lg border leading-relaxed ${
-              isApproved
-                ? 'bg-emerald-50/50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/20 dark:text-emerald-300'
-                : 'bg-destructive/10 border-destructive/30 text-destructive font-medium'
-            }`}
-          >
-            {provenance.licenseNotice}
-          </p>
+        {!isApproved && (
+          <div className="rounded-lg border border-amber-300/70 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-200 leading-relaxed flex items-start gap-2">
+            <ShieldAlert className="size-4 shrink-0 text-amber-700 dark:text-amber-400 mt-0.5" aria-hidden />
+            <div className="space-y-0.5 min-w-0">
+              <p className="font-semibold text-foreground">
+                Chỉ tham khảo (Chưa duyệt lưu DB):{' '}
+                <span className="font-normal text-text-muted">
+                  {provenance.licenseNotice || 'Giấy phép nguồn chưa được phê duyệt.'}
+                </span>
+              </p>
+              <p className="text-[11px] text-text-muted">
+                Admin có thể tham khảo để tự biên soạn độc lập (xuất xứ ghi nhận là <code className="font-mono font-bold text-foreground">admin_authored</code>).
+              </p>
+            </div>
+          </div>
         )}
 
-        {!isApproved && (
-          <div className="rounded-lg border border-amber-300 bg-amber-500/10 p-2.5 text-xs text-amber-800 dark:text-amber-300 leading-relaxed space-y-1">
-            <p className="font-semibold flex items-center gap-1">
-              <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
-              <span>Chính sách kiểm soát nguồn dữ liệu chưa cấp phép:</span>
-            </p>
-            <p>
-              Văn bản gốc từ nhà cung cấp này không được lưu vào cơ sở dữ liệu VocaStep.
-              Admin có thể dùng nội dung này làm tài liệu tham khảo và tự biên soạn độc lập.
-              Nội dung do Admin tự soạn sẽ có xuất xứ được ghi nhận là{' '}
-              <code className="font-mono font-bold bg-amber-100 dark:bg-amber-900/50 px-1 py-0.5 rounded text-[11px]">
-                admin_authored
-              </code>.
-            </p>
-          </div>
+        {isApproved && provenance.licenseNotice && (
+          <p className="text-xs p-2 rounded-lg border bg-emerald-50/50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/20 dark:text-emerald-300 leading-relaxed">
+            {provenance.licenseNotice}
+          </p>
         )}
       </Card>
 

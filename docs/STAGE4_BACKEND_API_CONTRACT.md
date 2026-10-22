@@ -1,5 +1,11 @@
 # Stage 4 — Backend API contract
 
+05C-A update: Topic is optional for transient read-only lookup/comparison on the
+existing endpoints. Durable proposal/decide retains the topic-scoped schema below.
+See [current live contract](./STAGE4_LIVE_PROVIDER_API_CONTRACT.md) and
+[05C-A handoff](./ENRICHMENT_TOPIC_DECOUPLING_BACKEND_05C_A_REPORT.md) for the nullable
+ID/Topic response branch, published lookup and unchanged write gates.
+
 Update04C-A: HTTP providers, ENV validation, lookup-only và manual authoring được mở rộng tại [live provider contract](./STAGE4_LIVE_PROVIDER_API_CONTRACT.md). Các nhận định04A bên dưới về external providers disabled/shape capabilities chỉ là baseline; dùng contract04C-A cho integration hiện tại. Production vẫn OFF, không provider thật được gọi trong lượt04C-A.
 
 Ngày 2026-10-21. Preflight tại `main`, HEAD `82f93b3`; chỉ có thay đổi chưa commit của frontend ở `bulk-import-studio.tsx` (giữ nguyên). Không chờ/tạo/chạy lại 03E theo chỉ đạo mới. Các báo cáo 03C/03D chỉ là lịch sử, không suy ra release GO.

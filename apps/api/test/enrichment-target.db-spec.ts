@@ -219,8 +219,10 @@ void describe('04E target resolution: real Stage 3/Nest/Prisma, intercepted upst
           const before = await domain(f);
           const service = f.app.get(EnrichmentService);
           const originalLookup = service.lookup.bind(service);
-          const entered: { target: EnrichmentTargetDto; provider: string }[] =
-            [];
+          const entered: {
+            target: Parameters<EnrichmentService['lookup']>[1]['target'];
+            provider: string;
+          }[] = [];
           // Forward every invocation to the real implementation; observe DTO transform only.
           const observe = mock.method(
             service,

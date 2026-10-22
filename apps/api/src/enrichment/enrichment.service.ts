@@ -21,6 +21,7 @@ import {
 } from './enrichment.types';
 import type {
   EnrichmentTargetDto,
+  EnrichmentLookupTargetDto,
   EnrichmentLookupDto,
   EnrichmentDecisionDto,
 } from './enrichment.dto';
@@ -63,13 +64,19 @@ export class EnrichmentService {
       },
     };
   }
-  target(actorId: string, target: EnrichmentTargetDto) {
+  target(actorId: string, target: EnrichmentLookupTargetDto) {
     this.settings.assertEnabled();
     return this.repository.transaction(async (unit) => {
       await unit.admin(actorId);
+      if (target.topicId == null)
+        return { ...(await unit.lookupTarget(target)), latestSuggestion: null };
+      const scoped: EnrichmentTargetDto = {
+        ...target,
+        topicId: target.topicId,
+      };
       return {
-        ...(await unit.target(target)),
-        latestSuggestion: await unit.latest(actorId, target),
+        ...(await unit.target(scoped)),
+        latestSuggestion: await unit.latest(actorId, scoped),
       };
     });
   }
@@ -80,6 +87,12 @@ export class EnrichmentService {
   ) {
     this.settings.approve(dto.provider);
     const selected = providerId(dto.provider);
+    if (dto.target.topicId == null)
+      return this.lookupReadOnly(actorId, dto, selected, signal);
+    const scoped: EnrichmentTargetDto = {
+      ...dto.target,
+      topicId: dto.target.topicId,
+    };
     const mode =
       selected === 'SYNTHETIC'
         ? 'SYNTHETIC_TEST_ONLY'
@@ -108,10 +121,10 @@ export class EnrichmentService {
           });
         return { id: prior.id, fresh: false, headword: '' };
       }
-      const target = await unit.target(dto.target);
+      const target = await unit.target(scoped);
       const row = await unit.create({
         ownerId: actorId,
-        ...dto.target,
+        ...scoped,
         provider: selected,
         requestKey: dto.key,
         requestHash,
@@ -128,52 +141,11 @@ export class EnrichmentService {
       return { id: row.id, fresh: true, headword: target.entry.headword };
     });
     if (!reservation.fresh) return this.get(actorId, reservation.id);
-    let candidates: Candidate[] = [],
-      failure: string | undefined;
-    try {
-      if (selected === 'MANUAL')
-        candidates = [
-          {
-            id: 'manual',
-            providerSenseId: 'manual',
-            values: {},
-            provenance: {},
-            unavailable: [...fields],
-            review: 'NEEDS_REVIEW',
-          },
-        ];
-      else {
-        const adapter =
-          selected === 'SYNTHETIC'
-            ? this.provider
-            : this.registry?.select(selected);
-        if (!adapter) throw new EnrichmentException('PROVIDER_NOT_APPROVED');
-        candidates = await this.runner.run(
-          adapter,
-          reservation.headword,
-          selected === 'SYNTHETIC' ? 1000 : this.settings.config.timeoutMs,
-          signal,
-          selected === 'SYNTHETIC'
-            ? undefined
-            : {
-                maxConcurrency: this.settings.config.maxConcurrency,
-                ratePerMinute: this.settings.config.ratePerMinute,
-                dailyBudget: this.settings.config.dailyBudget,
-                maxTimeoutMs: this.settings.config.timeoutMs,
-              },
-        );
-      }
-      this.registry?.observe(
-        selected,
-        candidates.length ? 'AVAILABLE' : 'NO_MATCH',
-      );
-    } catch (error) {
-      failure =
-        error instanceof EnrichmentException
-          ? error.code
-          : 'PROVIDER_UNAVAILABLE';
-      this.registry?.observe(selected, failure);
-    }
+    const { candidates, failure } = await this.fetchCandidates(
+      selected,
+      reservation.headword,
+      signal,
+    );
     await this.repository.transaction(async (unit) => {
       await unit.admin(actorId);
       const row = await unit.suggestion(actorId, reservation.id);
@@ -200,6 +172,116 @@ export class EnrichmentService {
       transient: !this.settings.status(selected).applyAllowed,
       refreshRequiresLookup: !this.settings.status(selected).applyAllowed,
     };
+  }
+  private async lookupReadOnly(
+    actorId: string,
+    dto: EnrichmentLookupDto,
+    selected: string,
+    signal?: AbortSignal,
+  ) {
+    const comparison = await this.repository.transaction(async (unit) => {
+      await unit.admin(actorId);
+      // A caller must not repurpose an existing durable key when dropping Topic.
+      if (await unit.existing(actorId, dto.key))
+        throw new EnrichmentException('IDEMPOTENCY_CONFLICT');
+      return unit.lookupTarget(dto.target);
+    });
+    const { candidates, failure } = await this.fetchCandidates(
+      selected,
+      comparison.entry.headword,
+      signal,
+    );
+    // Identity and policy can change while the provider request is in flight.
+    await this.repository.transaction((unit) => unit.admin(actorId));
+    this.settings.approve(selected);
+    return {
+      id: null,
+      provider: selected,
+      providerId: selected.toLowerCase(),
+      mode:
+        selected === 'SYNTHETIC'
+          ? 'SYNTHETIC_TEST_ONLY'
+          : selected === 'MANUAL'
+            ? 'MANUAL'
+            : 'LIVE',
+      licenseStatus: this.settings.status(selected).licenseStatus,
+      lookupOnly: true,
+      requiresTopicForApply: true,
+      applyAllowed: false,
+      transient: true,
+      refreshRequiresLookup: true,
+      target: {
+        entryId: dto.target.entryId,
+        senseId: dto.target.senseId ?? null,
+        topicId: null,
+      },
+      targetHash: comparison.targetHash,
+      revision: null,
+      status: failure
+        ? 'FAILED'
+        : candidates.length
+          ? 'CANDIDATES_AVAILABLE'
+          : 'NO_MATCH',
+      expired: false,
+      failureCode: failure ?? null,
+      candidates: failure ? [] : candidates,
+      expiresAt: null,
+      decisions: [],
+      comparison,
+    };
+  }
+  private async fetchCandidates(
+    selected: string,
+    headword: string,
+    signal?: AbortSignal,
+  ) {
+    let candidates: Candidate[] = [],
+      failure: string | undefined;
+    try {
+      if (selected === 'MANUAL')
+        candidates = [
+          {
+            id: 'manual',
+            providerSenseId: 'manual',
+            values: {},
+            provenance: {},
+            unavailable: [...fields],
+            review: 'NEEDS_REVIEW',
+          },
+        ];
+      else {
+        const adapter =
+          selected === 'SYNTHETIC'
+            ? this.provider
+            : this.registry?.select(selected);
+        if (!adapter) throw new EnrichmentException('PROVIDER_NOT_APPROVED');
+        candidates = await this.runner.run(
+          adapter,
+          headword,
+          selected === 'SYNTHETIC' ? 1000 : this.settings.config.timeoutMs,
+          signal,
+          selected === 'SYNTHETIC'
+            ? undefined
+            : {
+                maxConcurrency: this.settings.config.maxConcurrency,
+                ratePerMinute: this.settings.config.ratePerMinute,
+                dailyBudget: this.settings.config.dailyBudget,
+                maxTimeoutMs: this.settings.config.timeoutMs,
+              },
+        );
+      }
+      this.registry?.observe(
+        selected,
+        candidates.length ? 'AVAILABLE' : 'NO_MATCH',
+      );
+    } catch (error) {
+      failure =
+        error instanceof EnrichmentException
+          ? error.code
+          : 'PROVIDER_UNAVAILABLE';
+      this.registry?.observe(selected, failure);
+    }
+    return { candidates, failure };
   }
   get(actorId: string, id: string) {
     this.settings.assertEnabled();

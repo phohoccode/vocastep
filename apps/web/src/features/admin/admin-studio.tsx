@@ -319,7 +319,6 @@ function Topics() {
                           <Pencil aria-hidden className="size-4 text-primary" />
                           Biên tập chủ đề
                         </span>
-                        <span className="text-xs text-text-muted">Sửa →</span>
                       </Link>
                     </div>
                   </article>
@@ -394,10 +393,11 @@ function TopicPublicationChecklist({ topic }: { topic: AdminTopic }) {
         {readiness.items.map((item) => (
           <div
             key={item.id}
-            className={`flex items-start gap-3 rounded-xl border p-3 text-xs leading-relaxed transition-colors ${item.passed
+            className={`flex items-start gap-3 rounded-xl border p-3 text-xs leading-relaxed transition-colors ${
+              item.passed
                 ? 'border-emerald-200/80 bg-emerald-50/40'
                 : 'border-amber-200/80 bg-amber-50/40'
-              }`}
+            }`}
           >
             {item.passed ? (
               <CheckCircle2
@@ -416,8 +416,9 @@ function TopicPublicationChecklist({ topic }: { topic: AdminTopic }) {
                   {item.label}
                 </span>
                 <span
-                  className={`font-mono text-[11px] font-bold ${item.passed ? 'text-emerald-700' : 'text-amber-800'
-                    }`}
+                  className={`font-mono text-[11px] font-bold ${
+                    item.passed ? 'text-emerald-700' : 'text-amber-800'
+                  }`}
                 >
                   {item.currentValue}
                 </span>
@@ -761,12 +762,13 @@ function TopicSenseRow({
       {/* 3. Media Status */}
       <div className="min-w-0 text-xs">
         <div className="sr-only">
-          Ảnh: {imageStatus ?? 'chưa có'} · Audio:{' '}
-          {audioStatus ?? 'chưa có'}
+          Ảnh: {imageStatus ?? 'chưa có'} · Audio: {audioStatus ?? 'chưa có'}
         </div>
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center gap-1.5 text-[11px]">
-            <span className="text-text-muted text-[10px] w-8 shrink-0">Ảnh:</span>
+            <span className="text-text-muted text-[10px] w-8 shrink-0">
+              Ảnh:
+            </span>
             {imageStatus === 'APPROVED' ? (
               <span className="inline-flex items-center gap-1 rounded bg-success/15 text-success px-1.5 py-0.5 font-medium text-[11px]">
                 <ImageIcon className="size-3" aria-hidden />
@@ -786,7 +788,9 @@ function TopicSenseRow({
           </div>
 
           <div className="flex items-center gap-1.5 text-[11px]">
-            <span className="text-text-muted text-[10px] w-8 shrink-0">Audio:</span>
+            <span className="text-text-muted text-[10px] w-8 shrink-0">
+              Audio:
+            </span>
             {audioStatus === 'APPROVED' ? (
               <span className="inline-flex items-center gap-1 rounded bg-success/15 text-success px-1.5 py-0.5 font-medium text-[11px]">
                 <Volume2 className="size-3" aria-hidden />
@@ -884,7 +888,9 @@ function TopicSenseRow({
                 </div>
                 <div className="flex items-center justify-between text-text-muted">
                   <span>Thứ tự hiển thị:</span>
-                  <span className="font-mono font-bold text-foreground">#{order}</span>
+                  <span className="font-mono font-bold text-foreground">
+                    #{order}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between text-text-muted">
                   <span>Ghi chú nội bộ:</span>
@@ -930,7 +936,9 @@ function TopicSenseRow({
                   ) : (
                     <Save className="size-3.5" aria-hidden />
                   )}
-                  <span>{saving ? 'Đang lưu…' : saved ? 'Đã lưu' : 'Lưu bản nháp'}</span>
+                  <span>
+                    {saving ? 'Đang lưu…' : saved ? 'Đã lưu' : 'Lưu bản nháp'}
+                  </span>
                 </Button>
               </div>
 
@@ -943,7 +951,8 @@ function TopicSenseRow({
                       <span>Biên tập & Tra cứu</span>
                     </div>
                     <p className="text-[11px] text-text-muted">
-                      Mở trang chi tiết từ vựng để tra cứu nghĩa khác, sửa IPA, audio/ảnh.
+                      Mở trang chi tiết từ vựng để tra cứu nghĩa khác, sửa IPA,
+                      audio/ảnh.
                     </p>
                   </div>
                   <Link
@@ -977,7 +986,11 @@ function TopicSenseRow({
                   onConfirm={async () => {
                     await action(() =>
                       call((token) =>
-                        adminApi.detach(token, topic.id, link.vocabularySenseId),
+                        adminApi.detach(
+                          token,
+                          topic.id,
+                          link.vocabularySenseId,
+                        ),
                       ),
                     );
                     setActionOpen(false);
@@ -1104,8 +1117,12 @@ function TopicVocabulary({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
   const [searchQuery, setSearchQuery] = useState('');
-  const [filter, setFilter] = useState<'all' | 'missing_media' | 'mismatch_cefr'>('all');
-  const [sortBy, setSortBy] = useState<'order_asc' | 'order_desc' | 'alphabetical'>('order_asc');
+  const [filter, setFilter] = useState<
+    'all' | 'missing_media' | 'mismatch_cefr'
+  >('all');
+  const [sortBy, setSortBy] = useState<
+    'order_asc' | 'order_desc' | 'alphabetical'
+  >('order_asc');
 
   const disabled = busy || topic.status !== 'DRAFT';
   const vocabulary = topic.vocabulary ?? [];
@@ -1383,9 +1400,7 @@ function TopicVocabulary({
                   onChange={(e) =>
                     setSortBy(
                       e.target.value as
-                        | 'order_asc'
-                        | 'order_desc'
-                        | 'alphabetical',
+                        'order_asc' | 'order_desc' | 'alphabetical',
                     )
                   }
                   className="h-8 text-xs py-0 pl-2 pr-7 bg-surface min-w-[130px]"
@@ -1608,7 +1623,6 @@ function Entries() {
                           <Pencil aria-hidden className="size-4 text-primary" />
                           Biên tập từ & nghĩa
                         </span>
-                        <span className="text-xs text-text-muted">Sửa →</span>
                       </Link>
                     </div>
                   </article>
@@ -1822,7 +1836,7 @@ function EntryForms({
         entry={entry}
         topicId={topicId}
         initialSenseId={enrichmentSenseId}
-        onSuccess={() => action(async () => { })}
+        onSuccess={() => action(async () => {})}
       />
     </div>
   );
@@ -2649,11 +2663,11 @@ function MediaCard({
               fields={
                 media.storageProvider
                   ? mediaFields.filter(
-                    (field) =>
-                      !['publicUrl', 'storageKey', 'mimeType'].includes(
-                        field.name,
-                      ),
-                  )
+                      (field) =>
+                        !['publicUrl', 'storageKey', 'mimeType'].includes(
+                          field.name,
+                        ),
+                    )
                   : mediaFields
               }
               initial={{ ...media }}

@@ -17,10 +17,7 @@ import {
 } from 'class-validator';
 import { fields, type EnrichmentField } from './enrichment.types';
 const present = (_object: unknown, value: unknown) => value !== undefined;
-export class EnrichmentTargetDto {
-  @ApiProperty()
-  @Matches(/^[A-Za-z0-9_-]{1,30}$/)
-  topicId!: string;
+export class EnrichmentEntryTargetDto {
   @ApiProperty()
   @Matches(/^[A-Za-z0-9_-]{1,30}$/)
   entryId!: string;
@@ -29,20 +26,40 @@ export class EnrichmentTargetDto {
   @Matches(/^[A-Za-z0-9_-]{1,30}$/)
   senseId?: string;
 }
+/** Durable proposal/apply target; membership remains mandatory. */
+export class EnrichmentTargetDto extends EnrichmentEntryTargetDto {
+  @ApiProperty()
+  @Matches(/^[A-Za-z0-9_-]{1,30}$/)
+  topicId!: string;
+}
+export class EnrichmentLookupTargetDto extends EnrichmentEntryTargetDto {
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      'Omit/null for transient read-only lookup; a real topic retains the existing durable proposal workflow.',
+  })
+  @ValidateIf(
+    (_object: unknown, value: unknown) => value !== undefined && value !== null,
+  )
+  @Matches(/^[A-Za-z0-9_-]{1,30}$/)
+  topicId?: string | null;
+}
 export class EnrichmentKeyDto {
   @ApiProperty({
     format: 'uuid',
-    description: 'UUID v4 idempotency key, retained for retries.',
+    description:
+      'UUID v4 retained for durable-action retries. Transient lookups have no stored receipt.',
   })
   @IsUUID('4')
   key!: string;
 }
 export class EnrichmentLookupDto extends EnrichmentKeyDto {
-  @ApiProperty({ type: EnrichmentTargetDto })
+  @ApiProperty({ type: EnrichmentLookupTargetDto })
   @IsObject()
   @ValidateNested()
-  @Type(() => EnrichmentTargetDto)
-  target!: EnrichmentTargetDto;
+  @Type(() => EnrichmentLookupTargetDto)
+  target!: EnrichmentLookupTargetDto;
   @ApiProperty({
     enum: [
       'SYNTHETIC',

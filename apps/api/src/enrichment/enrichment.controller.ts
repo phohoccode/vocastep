@@ -27,7 +27,7 @@ import { EnrichmentService } from './enrichment.service';
 import {
   EnrichmentDecisionDto,
   EnrichmentLookupDto,
-  EnrichmentTargetDto,
+  EnrichmentLookupTargetDto,
 } from './enrichment.dto';
 
 @ApiTags('Admin enrichment')
@@ -42,7 +42,7 @@ export class EnrichmentController {
   }
   @Get('target') @Header('Cache-Control', 'no-store, private') target(
     @CurrentUser() actor: Identity,
-    @Query() dto: EnrichmentTargetDto,
+    @Query() dto: EnrichmentLookupTargetDto,
   ) {
     return this.service.target(actor.id, dto);
   }

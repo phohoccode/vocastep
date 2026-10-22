@@ -30,7 +30,10 @@ import {
   KeyRound,
   Globe2,
   FolderTree,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { useAuth } from '@/components/auth-provider';
 import { adminApi } from '@/lib/admin-api';
 import type { AdminEntry, AdminTopic } from '@/lib/admin-types';
@@ -181,6 +184,13 @@ function EnrichmentDialogContent({
   const [overwriteOpen, setOverwriteOpen] = useState(false);
   const [overwrites, setOverwrites] = useState<OverwriteFieldSummary[]>([]);
 
+  // Topic selection prompt modal when applying from topicless lookup
+  const [topicPromptOpen, setTopicPromptOpen] = useState(false);
+  const [promptTopicId, setPromptTopicId] = useState<string>('');
+
+  // Fullscreen modal toggle state
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
   // Fetch capabilities on mount and manual refresh
   const fetchCapabilities = useCallback(async () => {
     setIsCapabilitiesLoading(true);
@@ -221,18 +231,11 @@ function EnrichmentDialogContent({
       .then((res) => {
         if (!cancelled) {
           setTopics(res.data);
-          setSelectedTopicId((current) => {
-            if (current) return current;
-            if (topicId) return topicId;
-            if (res.data.length === 1) return res.data[0].id;
-            if (activeSense?.cefrLevel) {
-              const match = res.data.find(
-                (t) => t.cefrLevel === activeSense.cefrLevel,
-              );
-              if (match) return match.id;
-            }
-            return res.data[0]?.id;
-          });
+          // If topicId was explicitly provided in props (e.g. navigated from topic detail), keep it.
+          // Otherwise, leave selectedTopicId undefined to allow independent dictionary lookup without forcing a topic.
+          if (topicId) {
+            setSelectedTopicId(topicId);
+          }
         }
       })
       .catch(() => {
@@ -246,7 +249,7 @@ function EnrichmentDialogContent({
     return () => {
       cancelled = true;
     };
-  }, [session, topicId, activeSense?.cefrLevel]);
+  }, [session, topicId]);
 
   // Selected topic object
   const selectedTopic = useMemo(() => {
@@ -263,14 +266,10 @@ function EnrichmentDialogContent({
     setLifecycle('IDLE');
   }, []);
 
-  // Target topic change handler (resets stale results)
+  // Target topic change handler (does NOT wipe out candidate results)
   const handleTopicChange = useCallback((newTopicId: string) => {
     setSelectedTopicId(newTopicId || undefined);
-    setLookupResult(null);
-    setSelectedCandidateId(null);
     setErrorMessage(null);
-    setErrorGuidance(null);
-    setLifecycle('IDLE');
   }, []);
 
   // Selected candidate object
@@ -331,22 +330,15 @@ function EnrichmentDialogContent({
         targetQuery.preventDefault();
       }
 
-      // 1. Target Topic Context validation: Cannot look up without valid target topic
-      if (!selectedTopicId) {
-        const guidance = getProviderErrorGuidance(
-          'MISSING_TOPIC_CONTEXT',
-          providerFilter || 'SYNTHETIC',
-        );
-        setErrorGuidance(guidance);
-        setLifecycle('POLICY_BLOCKED');
-        setErrorMessage(guidance.message);
-        return;
-      }
-
-      // 2. Target Sense validation
+      // 1. Target Sense validation
       if (!selectedSenseId) {
         setErrorMessage('Vui lòng chọn nghĩa mục tiêu trước khi tra cứu.');
         setLifecycle('ERROR');
+        return;
+      }
+
+      // 2. Query validation
+      if (!query.trim()) {
         return;
       }
 
@@ -372,8 +364,8 @@ function EnrichmentDialogContent({
       try {
         const result = await session.authenticated((token) =>
           adminEnrichmentApi.lookup(token, {
-            headword: entry.headword,
-            topicId: selectedTopicId,
+            headword: query.trim() || entry.headword,
+            topicId: selectedTopicId || undefined,
             entryId: entry.id,
             senseId: selectedSenseId,
             provider: providerFilter || undefined,
@@ -496,23 +488,52 @@ function EnrichmentDialogContent({
   }, [selectedCandidate, capabilities]);
 
   // Perform apply execution
-  const executeApply = async () => {
-    if (!selectedCandidate || !isCandidateApproved) return;
+  const executeApply = async (targetTopicIdOverride?: string) => {
+    const effectiveTopicId = targetTopicIdOverride || selectedTopicId;
+    if (!selectedCandidate || !isCandidateApproved || !effectiveTopicId) return;
 
     setLifecycle('APPLYING');
     setErrorMessage(null);
 
     try {
+      let durableSuggestionId = lookupResult?.suggestionId;
+      let durableRevision = lookupResult?.revision;
+      let durableTargetHash = lookupResult?.targetHash;
+
+      // If the lookup was transient (topicless), create a durable proposal reservation first
+      if (!durableSuggestionId || lookupResult?.isTransient) {
+        const durableResult = await session.authenticated((token) =>
+          adminEnrichmentApi.lookup(token, {
+            headword: query.trim() || entry.headword,
+            topicId: effectiveTopicId,
+            entryId: entry.id,
+            senseId: selectedSenseId,
+            provider: selectedCandidate.provenance.provider,
+          }),
+        );
+        durableSuggestionId = durableResult.suggestionId;
+        durableRevision = durableResult.revision;
+        durableTargetHash = durableResult.targetHash;
+      }
+
+      if (
+        !durableSuggestionId ||
+        durableRevision == null ||
+        !durableTargetHash
+      ) {
+        throw new Error('Không thể tạo bản ghi đề xuất bền vững trên máy chủ.');
+      }
+
       await session.authenticated((token) =>
         adminEnrichmentApi.apply(token, {
           entryId: entry.id,
-          topicId: selectedTopicId,
+          topicId: effectiveTopicId,
           senseId: selectedSenseId,
           candidateId: selectedCandidate.candidateId,
           provider: selectedCandidate.provenance.provider,
-          suggestionId: lookupResult?.suggestionId,
-          revision: lookupResult?.revision,
-          targetHash: lookupResult?.targetHash,
+          suggestionId: durableSuggestionId,
+          revision: durableRevision,
+          targetHash: durableTargetHash,
           selectedFields,
           appliedValues: editedValues,
           overwriteFields: overwrites.map((o) => o.field),
@@ -524,11 +545,19 @@ function EnrichmentDialogContent({
       if (onSuccess) {
         onSuccess();
       }
-    } catch (err) {
+    } catch (err: unknown) {
       if (err instanceof ApiClientError && err.status === 409) {
         setLifecycle('CONFLICT');
         setErrorMessage(
           'Xung đột phiên bản (Revision Conflict): Bản ghi đã được người khác chỉnh sửa trên máy chủ. Vui lòng tải lại dữ liệu.',
+        );
+      } else if (
+        err instanceof ApiClientError &&
+        (err.code === 'DRAFT_REQUIRED' || err.status === 422)
+      ) {
+        setLifecycle('ERROR');
+        setErrorMessage(
+          'Chủ đề hoặc từ vựng mục tiêu phải ở trạng thái DRAFT để có thể áp dụng dữ liệu.',
         );
       } else {
         setLifecycle('ERROR');
@@ -541,7 +570,15 @@ function EnrichmentDialogContent({
 
   // Click handler for Apply button
   const handleApplyClick = () => {
-    if (!selectedCandidate || !isCandidateApproved) return;
+    if (!selectedCandidate || !isCandidateApproved || isPublished) return;
+
+    // If no topic selected, prompt user to select a target topic to bind
+    if (!selectedTopicId) {
+      const firstDraft = topics.find((t) => t.status === 'DRAFT')?.id ?? '';
+      setPromptTopicId(firstDraft);
+      setTopicPromptOpen(true);
+      return;
+    }
 
     // Build overwrite list for existing non-empty fields
     const overwriteList: OverwriteFieldSummary[] = [];
@@ -695,16 +732,51 @@ function EnrichmentDialogContent({
   return (
     <>
       <DialogContent
-        className="sm:max-w-5xl md:max-w-5xl lg:max-w-6xl w-full h-[90vh] max-h-[92dvh] flex flex-col p-0 gap-0 overflow-hidden rounded-3xl border border-border/80 bg-background shadow-2xl transition-all duration-200"
-        style={{
-          maxWidth: 'min(95vw, 1180px)',
-          height: 'min(90vh, 880px)',
-          width: '100%',
-        }}
+        className={cn(
+          'flex flex-col p-0 gap-0 overflow-hidden border border-border/80 bg-background shadow-2xl',
+          isFullscreen
+            ? '!fixed !inset-0 !top-0 !left-0 !translate-x-0 !translate-y-0 !w-screen !h-screen !max-w-none !max-h-none !rounded-none !border-0 z-50'
+            : 'sm:max-w-5xl md:max-w-5xl lg:max-w-6xl w-full h-[90vh] max-h-[92dvh] rounded-3xl transition-all duration-150',
+        )}
+        style={
+          isFullscreen
+            ? {
+                width: '100vw',
+                height: '100vh',
+                maxWidth: '100vw',
+                maxHeight: '100vh',
+                top: 0,
+                left: 0,
+                transform: 'none',
+                borderRadius: 0,
+              }
+            : {
+                maxWidth: 'min(95vw, 1180px)',
+                height: 'min(90vh, 880px)',
+                width: '100%',
+              }
+        }
       >
+        {/* Fullscreen Toggle Button - positioned beside the close button */}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          onClick={() => setIsFullscreen((prev) => !prev)}
+          className="absolute top-2 right-10 z-20 text-text-muted hover:text-foreground cursor-pointer"
+          title={isFullscreen ? 'Thu nhỏ cửa sổ' : 'Toàn màn hình'}
+          aria-label={isFullscreen ? 'Thu nhỏ cửa sổ' : 'Toàn màn hình'}
+        >
+          {isFullscreen ? (
+            <Minimize2 className="size-4" aria-hidden />
+          ) : (
+            <Maximize2 className="size-4" aria-hidden />
+          )}
+        </Button>
+
         {/* Header Section */}
         <div className="shrink-0 border-b border-border/60 bg-gradient-to-b from-surface via-surface/95 to-surface/90 p-4 sm:p-5 md:p-6 space-y-3 sm:space-y-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-3 pr-8 sm:pr-9">
+          <div className="flex flex-wrap items-center justify-between gap-3 pr-20 sm:pr-22">
             <div className="flex items-center gap-3">
               <span className="flex size-10 sm:size-11 items-center justify-center rounded-2xl bg-gradient-to-br from-primary/20 via-primary/10 to-primary/5 text-primary border border-primary/20 shadow-xs shrink-0">
                 <Sparkles className="size-5 sm:size-6" aria-hidden />
@@ -841,7 +913,7 @@ function EnrichmentDialogContent({
                   htmlFor="topic-switch-select"
                   className="font-bold uppercase tracking-wider text-text-muted text-[11px] shrink-0"
                 >
-                  Chủ đề mục tiêu:
+                  Chủ đề đối chiếu:
                 </label>
                 {selectedTopic ? (
                   <span className="font-semibold text-foreground">
@@ -851,10 +923,10 @@ function EnrichmentDialogContent({
                     </span>
                   </span>
                 ) : (
-                  <span className="text-amber-600 dark:text-amber-400 font-medium">
+                  <span className="text-text-muted font-normal text-[11px]">
                     {isTopicsLoading
                       ? 'Đang tải chủ đề…'
-                      : 'Chưa chọn chủ đề liên kết'}
+                      : 'Chưa chọn (Tra cứu độc lập)'}
                   </span>
                 )}
                 {selectedTopic?.cefrLevel && (
@@ -869,26 +941,22 @@ function EnrichmentDialogContent({
                   htmlFor="topic-switch-select"
                   className="text-[11px] text-text-muted font-medium shrink-0"
                 >
-                  Chọn chủ đề:
+                  Gắn vào chủ đề:
                 </label>
                 <NativeSelect
                   id="topic-switch-select"
                   value={selectedTopicId ?? ''}
                   onChange={(e) => handleTopicChange(e.target.value)}
-                  className={`h-7 text-xs font-medium rounded-lg border-border/80 bg-surface/90 py-0 pl-2 pr-6 shadow-2xs ${
-                    !selectedTopicId
-                      ? 'border-amber-400 bg-amber-500/10 text-amber-800 dark:text-amber-200'
-                      : ''
-                  }`}
+                  className="h-7 text-xs font-medium rounded-lg border-border/80 bg-surface/90 py-0 pl-2 pr-6 shadow-2xs"
                 >
                   <option value="">
                     {isTopicsLoading
                       ? 'Đang nạp danh sách chủ đề…'
-                      : '-- Vui lòng chọn Chủ đề --'}
+                      : '-- Tra cứu độc lập (Không chọn chủ đề) --'}
                   </option>
                   {topics.map((t) => (
                     <option key={t.id} value={t.id}>
-                      [{t.cefrLevel}] {t.title} ({t.slug})
+                      [{t.cefrLevel}] {t.title} ({t.slug}){t.status === 'PUBLISHED' ? ' [PUBLISHED]' : ''}
                     </option>
                   ))}
                 </NativeSelect>
@@ -896,15 +964,12 @@ function EnrichmentDialogContent({
             </div>
           </div>
 
-          {/* Publication Warning */}
+          {/* Publication Notice: Informative, compact 1-line strip */}
           {isPublished && (
-            <div className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300">
-              <AlertTriangle className="size-4 shrink-0 mt-0.5" aria-hidden />
-              <p>
-                <strong>Nội dung đang ở trạng thái PUBLISHED:</strong> Để bảo vệ
-                quy trình kiểm duyệt và không làm ảnh hưởng đến học viên, bạn
-                phải gỡ xuất bản chủ đề/từ này về DRAFT trước khi ghi đè dữ
-                liệu.
+            <div className="flex items-center gap-2 rounded-lg border border-sky-300/40 bg-sky-500/10 px-3 py-1.5 text-xs text-sky-800 dark:text-sky-300">
+              <BookOpen className="size-3.5 shrink-0" aria-hidden />
+              <p className="truncate">
+                <strong>Chế độ tra cứu & đối chiếu (Nội dung PUBLISHED):</strong> Bạn có thể tự do tra cứu từ điển; thao tác lưu DB bị khóa cho đến khi về DRAFT.
               </p>
             </div>
           )}
@@ -998,7 +1063,6 @@ function EnrichmentDialogContent({
               type="submit"
               disabled={
                 lifecycle === 'FETCHING' ||
-                !selectedTopicId ||
                 !selectedSenseId ||
                 !query.trim() ||
                 (selectedProviderCap
@@ -1007,11 +1071,9 @@ function EnrichmentDialogContent({
               }
               className="h-10 px-5 gap-2 rounded-xl font-semibold bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm transition-all active:scale-[0.98] shrink-0 cursor-pointer disabled:opacity-50"
               title={
-                !selectedTopicId
-                  ? 'Vui lòng chọn Chủ đề mục tiêu trước khi tra cứu'
-                  : selectedProviderCap && !selectedProviderCap.lookupAllowed
-                    ? 'Nguồn này hiện chưa cho phép tra cứu trực tiếp'
-                    : 'Bắt đầu tra cứu từ điển'
+                selectedProviderCap && !selectedProviderCap.lookupAllowed
+                  ? 'Nguồn này hiện chưa cho phép tra cứu trực tiếp'
+                  : 'Bắt đầu tra cứu từ điển'
               }
             >
               {lifecycle === 'FETCHING' ? (
@@ -1062,14 +1124,12 @@ function EnrichmentDialogContent({
 
           {selectedProviderCap &&
             selectedProviderCap.lookupAllowed &&
-            !selectedProviderCap.applyAllowed && (
-              <div className="flex items-start gap-2.5 rounded-xl border border-sky-300/40 bg-sky-500/10 p-2.5 text-xs text-sky-800 dark:text-sky-300">
-                <Globe2 className="size-4 shrink-0 mt-0.5" aria-hidden />
-                <p>
-                  <strong>Tra cứu trực tiếp khả dụng:</strong> Dữ liệu từ{' '}
-                  {selectedProviderCap.name} chỉ phục vụ đối chiếu và tham khảo.
-                  Quyền lưu trực tiếp vào cơ sở dữ liệu VocaStep bị khóa do
-                  chính sách bản quyền (Wiktionary / Third-party license).
+            !selectedProviderCap.applyAllowed &&
+            !lookupResult && (
+              <div className="flex items-center gap-2 rounded-lg border border-sky-300/40 bg-sky-500/10 px-3 py-1.5 text-xs text-sky-800 dark:text-sky-300">
+                <Globe2 className="size-3.5 shrink-0" aria-hidden />
+                <p className="truncate">
+                  <strong>Tra cứu trực tiếp:</strong> Dữ liệu từ {selectedProviderCap.name} chỉ phục vụ đối chiếu và tham khảo (chính sách bản quyền).
                 </p>
               </div>
             )}
@@ -1385,12 +1445,30 @@ function EnrichmentDialogContent({
                 </span>
               </span>
             )}
-            {selectedCandidate && isCandidateApproved && !isPublished && (
-              <span className="text-emerald-700 dark:text-emerald-400 font-semibold flex items-center gap-1.5 rounded-lg bg-emerald-500/10 px-2.5 py-1 border border-emerald-500/20">
-                <ShieldCheck className="size-4" aria-hidden />
-                <span>Sẵn sàng áp dụng vào bản nháp</span>
+            {selectedCandidate && isCandidateApproved && isPublished && (
+              <span className="text-amber-800 dark:text-amber-300 font-semibold flex items-center gap-1.5 rounded-lg bg-amber-500/10 px-2.5 py-1 border border-amber-300/40">
+                <AlertTriangle className="size-4" aria-hidden />
+                <span>Nội dung PUBLISHED — Chỉ xem đối chiếu, không thể ghi</span>
               </span>
             )}
+            {selectedCandidate &&
+              isCandidateApproved &&
+              !isPublished &&
+              !selectedTopicId && (
+                <span className="text-sky-800 dark:text-sky-300 font-semibold flex items-center gap-1.5 rounded-lg bg-sky-500/10 px-2.5 py-1 border border-sky-300/40">
+                  <Target className="size-4" aria-hidden />
+                  <span>Tra cứu độc lập — Sẽ chọn chủ đề khi bấm Áp dụng</span>
+                </span>
+              )}
+            {selectedCandidate &&
+              isCandidateApproved &&
+              !isPublished &&
+              selectedTopicId && (
+                <span className="text-emerald-700 dark:text-emerald-400 font-semibold flex items-center gap-1.5 rounded-lg bg-emerald-500/10 px-2.5 py-1 border border-emerald-500/20">
+                  <ShieldCheck className="size-4" aria-hidden />
+                  <span>Sẵn sàng áp dụng vào bản nháp</span>
+                </span>
+              )}
             {!selectedCandidate && selectedTopic && (
               <div className="flex items-center gap-2 text-xs text-text-muted">
                 <span className="flex size-5 items-center justify-center rounded-md bg-primary/10 text-primary shrink-0">
@@ -1407,10 +1485,10 @@ function EnrichmentDialogContent({
                 </span>
               </div>
             )}
-            {!selectedCandidate && !selectedTopic && !isTopicsLoading && (
-              <div className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400 font-medium">
-                <AlertTriangle className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
-                <span>Vui lòng chọn Chủ đề mục tiêu để đối chiếu dữ liệu</span>
+            {!selectedCandidate && !selectedTopic && (
+              <div className="flex items-center gap-1.5 text-xs text-text-muted">
+                <BookOpen className="size-3.5 shrink-0 text-text-muted" aria-hidden />
+                <span>Tra cứu từ điển độc lập (Không yêu cầu chọn chủ đề)</span>
               </div>
             )}
           </div>
@@ -1488,6 +1566,83 @@ function EnrichmentDialogContent({
         }}
         busy={lifecycle === 'APPLYING'}
       />
+
+      {/* Target Topic Selection Prompt (when applying from topicless lookup) */}
+      <Dialog open={topicPromptOpen} onOpenChange={setTopicPromptOpen}>
+        <DialogContent className="sm:max-w-md rounded-2xl border border-border bg-background p-6 space-y-4">
+          <div className="flex items-center gap-3">
+            <span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary shrink-0">
+              <FolderTree className="size-5" aria-hidden />
+            </span>
+            <div>
+              <DialogTitle className="text-base font-bold text-foreground">
+                Chọn Chủ đề để lưu bản nháp
+              </DialogTitle>
+              <DialogDescription className="text-xs text-text-muted mt-0.5">
+                Tra cứu từ điển được thực hiện độc lập. Để áp dụng dữ liệu và lưu
+                vết kiểm duyệt, vui lòng chọn một Chủ đề mục tiêu (DRAFT) để liên
+                kết.
+              </DialogDescription>
+            </div>
+          </div>
+
+          <div className="space-y-2 pt-2">
+            <label
+              htmlFor="prompt-topic-select"
+              className="text-xs font-semibold text-foreground"
+            >
+              Chủ đề mục tiêu:
+            </label>
+            <NativeSelect
+              id="prompt-topic-select"
+              value={promptTopicId}
+              onChange={(e) => setPromptTopicId(e.target.value)}
+              className="w-full text-xs font-medium rounded-xl border-border bg-surface p-2"
+            >
+              <option value="">-- Chọn một chủ đề DRAFT --</option>
+              {topics.map((t) => (
+                <option key={t.id} value={t.id}>
+                  [{t.cefrLevel}] {t.title} ({t.slug}){' '}
+                  {t.status === 'PUBLISHED'
+                    ? '[PUBLISHED - Không thể ghi]'
+                    : '[DRAFT]'}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+
+          <DialogFooter className="pt-3 flex items-center justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setTopicPromptOpen(false)}
+              className="h-8 px-3 text-xs rounded-xl"
+            >
+              Hủy
+            </Button>
+            <Button
+              type="button"
+              disabled={!promptTopicId}
+              onClick={() => {
+                const chosenTopic = topics.find((t) => t.id === promptTopicId);
+                if (chosenTopic?.status === 'PUBLISHED') {
+                  setErrorMessage(
+                    'Chủ đề đã chọn đang ở trạng thái PUBLISHED. Vui lòng chọn một chủ đề DRAFT.',
+                  );
+                  setTopicPromptOpen(false);
+                  return;
+                }
+                setSelectedTopicId(promptTopicId);
+                setTopicPromptOpen(false);
+                void executeApply(promptTopicId);
+              }}
+              className="h-8 px-4 text-xs font-semibold rounded-xl bg-primary text-primary-foreground hover:bg-primary/90"
+            >
+              Xác nhận & Áp dụng
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

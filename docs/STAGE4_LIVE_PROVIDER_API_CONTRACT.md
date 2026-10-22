@@ -1,5 +1,30 @@
 # Stage 4 live providers — API contract
 
+## 05C-A: lookup without a Topic (additive)
+
+Existing POST `/api/v1/admin/enrichments/lookup` and GET `/admin/enrichments/target`
+accept target `entryId` + optional `senseId`, without `topicId`. POST `topicId:null`
+also means no topic; empty/malformed strings remain400, valid-shaped missing ID404.
+No raw headword field: the selected DB entry supplies authoritative spelling.
+Published entry/sense may be looked up without unpublishing.
+
+Topicless POST is transient/read-only: no suggestion/audit/domain writes,
+`id:null,revision:null,expiresAt:null,lookupOnly:true,requiresTopicForApply:true,
+applyAllowed:false,transient:true,refreshRequiresLookup:true`. Candidate shape,
+provider gates, failure outcomes and response envelope remain the same. Comparison
+has `topic:null`; GET target returns latestSuggestion:null. No durable key receipt
+is created, so an explicit repeated transient request can call provider again;
+do not treat it as a paid-call replay. A key already used by a durable lookup
+cannot be repurposed without topic (409 IDEMPOTENCY_CONFLICT).
+
+Non-null topic retains the existing durable/idempotent proposal and decide flow
+below, including DRAFT/membership/CEFR/provenance/license/publication checks. To
+apply, explicitly choose a valid linked topic and obtain a durable proposal through
+the same POST; transient candidate/ID cannot be applied. No schema migration,
+default topic, auto-link, auto-unpublish or parallel endpoint. Full contract/error
+mapping and measured tests: [05C-A report](./ENRICHMENT_TOPIC_DECOUPLING_BACKEND_05C_A_REPORT.md).
+The04C baseline sections below describe the retained topic-scoped branch.
+
 Preflight 2026-10-21: `main`, HEAD `b7530893cd6860ac01d6d0d2b05e0da8439a73bc`, worktree clean. Mở rộng module enrichment 04A đã có; không đổi frontend/Stage3/Prisma schema, không chờ03E.
 
 | Capability hiện tại | Mapping đã xác minh trước code | Thay đổi 04C-A |

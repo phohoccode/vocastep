@@ -56,14 +56,7 @@ export const adminEnrichmentApi = {
     token: string,
     params: EnrichmentLookupParams,
   ): Promise<EnrichmentLookupResult> => {
-    if (!params.topicId || !params.topicId.trim()) {
-      throw new ApiClientError(
-        400,
-        'MISSING_TOPIC_CONTEXT',
-        'Yêu cầu ngữ cảnh Chủ đề (Topic ID) hợp lệ để thực hiện làm giàu từ điển. Vui lòng chọn một chủ đề trước khi tra cứu.',
-      );
-    }
-    const targetTopicId = params.topicId.trim();
+    const targetTopicId = params.topicId?.trim() || null;
     const isLiveProvider =
       Boolean(params.provider) && params.provider !== 'SYNTHETIC';
 
@@ -74,7 +67,7 @@ export const adminEnrichmentApi = {
           target: {
             topicId: targetTopicId,
             entryId: params.entryId,
-            senseId: params.senseId,
+            ...(params.senseId ? { senseId: params.senseId } : {}),
           },
           provider: params.provider || 'SYNTHETIC',
         };
@@ -95,17 +88,20 @@ export const adminEnrichmentApi = {
 
         return {
           query: params.headword,
-          suggestionId: suggestion.id,
-          revision: suggestion.revision,
+          suggestionId: suggestion.id ?? undefined,
+          revision: suggestion.revision ?? undefined,
           targetHash: suggestion.targetHash,
-          targetTopicId: suggestion.target.topicId,
+          targetTopicId: suggestion.target.topicId ?? undefined,
           targetEntryId: suggestion.target.entryId,
-          targetSenseId: suggestion.target.senseId,
+          targetSenseId: suggestion.target.senseId ?? undefined,
           candidates: normalizedCandidates,
           totalMatches: normalizedCandidates.length,
           retrievedAt: new Date().toISOString(),
           provider: params.provider || suggestion.provider,
           isLive: suggestion.mode !== 'SYNTHETIC_TEST_ONLY',
+          isTransient: suggestion.id === null || suggestion.transient === true,
+          lookupOnly: suggestion.lookupOnly ?? false,
+          requiresTopicForApply: suggestion.requiresTopicForApply ?? false,
           sourcePolicyNotice:
             suggestion.mode === 'SYNTHETIC_TEST_ONLY'
               ? 'Dữ liệu synthetic offline phục vụ kiểm thử và review nội bộ.'

@@ -7,7 +7,10 @@ import { PrismaService } from '../prisma/prisma.service';
 import type { Prisma } from '../generated/prisma/client';
 import { AdminUnitOfWork } from '../admin/admin.repository';
 import { EnrichmentException } from './enrichment.error';
-import type { EnrichmentTargetDto } from './enrichment.dto';
+import type {
+  EnrichmentEntryTargetDto,
+  EnrichmentTargetDto,
+} from './enrichment.dto';
 import { createHash } from 'node:crypto';
 
 const ordered = (value: unknown): unknown => {
@@ -44,17 +47,7 @@ export class EnrichmentUnitOfWork extends AdminUnitOfWork {
     const topic = await this.client.topic.findUnique({
       where: { id: target.topicId },
     });
-    const entry = await this.client.vocabularyEntry.findUnique({
-      where: { id: target.entryId },
-      include: {
-        senses: {
-          orderBy: { id: 'asc' },
-          include: {
-            topics: { orderBy: { topicId: 'asc' }, include: { topic: true } },
-          },
-        },
-      },
-    });
+    const entry = await this.entryForLookup(target.entryId);
     if (!topic || !entry) throw new NotFoundException();
     const senses = entry.senses.filter((s) =>
       s.topics.some((link) => link.topicId === topic.id),
@@ -69,6 +62,33 @@ export class EnrichmentUnitOfWork extends AdminUnitOfWork {
       entry,
       senseIds: senses.map((s) => s.id),
       targetHash: hash({ topic, entry }),
+    };
+  }
+  private entryForLookup(entryId: string) {
+    return this.client.vocabularyEntry.findUnique({
+      where: { id: entryId },
+      include: {
+        senses: {
+          orderBy: { id: 'asc' },
+          include: {
+            topics: { orderBy: { topicId: 'asc' }, include: { topic: true } },
+          },
+        },
+      },
+    });
+  }
+  async lookupTarget(target: EnrichmentEntryTargetDto) {
+    const entry = await this.entryForLookup(target.entryId);
+    if (
+      !entry ||
+      (target.senseId && !entry.senses.some((s) => s.id === target.senseId))
+    )
+      throw new NotFoundException();
+    return {
+      topic: null,
+      entry,
+      senseIds: entry.senses.map((s) => s.id),
+      targetHash: hash({ topic: null, entry }),
     };
   }
   async suggestion(ownerId: string, id: string) {

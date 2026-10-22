@@ -21,8 +21,8 @@ test.describe('Enrichment Studio — Browser Journey & Verification [MOCKED UI O
       await auth(page, 'ADMIN');
       await mockAdmin(page);
 
-      // 1. Navigate to Entry Editor for entry-1
-      await page.goto('/admin/content/entries/entry-1');
+      // 1. Navigate to Entry Editor for entry-1 with topicId context
+      await page.goto('/admin/content/entries/entry-1?topicId=topic-1');
       await expect(
         page.getByRole('heading', { name: /Biên tập từ & nghĩa/i }),
       ).toBeVisible();
@@ -156,4 +156,247 @@ test.describe('Enrichment Studio — Browser Journey & Verification [MOCKED UI O
       expect(box.y).toBeGreaterThan(0);
     }
   });
+
+  test('topicless lookup: searches and compares candidates without topic, prompts for topic only upon apply', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await auth(page, 'ADMIN');
+    await mockAdmin(page);
+
+    // Navigate to Entry Editor without topicId in URL
+    await page.goto('/admin/content/entries/entry-1');
+    const openModalBtn = page
+      .getByRole('button', { name: /Tra cứu từ điển & CEFR/i })
+      .first();
+    await openModalBtn.click();
+
+    // Check modal opened
+    const modal = page.getByRole('dialog').first();
+    await expect(modal).toBeVisible();
+
+    // Context bar shows independent lookup option
+    await expect(
+      page.getByText(/Chưa chọn \(Tra cứu độc lập\)/i),
+    ).toBeVisible();
+
+    // Search button is NOT disabled!
+    const searchBtn = page.getByRole('button', { name: /Tra cứu bổ sung/i });
+    await expect(searchBtn).toBeEnabled();
+
+    // Run lookup for 'bank'
+    const queryInput = page.getByRole('textbox', {
+      name: /Từ khóa tra cứu/i,
+    });
+    await queryInput.fill('bank');
+    await searchBtn.click();
+
+    // Verify candidates are rendered
+    await expect(page.getByText(/Danh sách đề xuất/i)).toBeVisible();
+
+    // Footer shows indication that topic will be chosen upon applying
+    await expect(
+      page.getByText(/Tra cứu độc lập — Sẽ chọn chủ đề khi bấm Áp dụng/i),
+    ).toBeVisible();
+
+    await modal.screenshot({ path: 'test-results/enrichment-topicless-candidates.png' });
+
+    // Select the approved candidate
+    const approvedCard = page
+      .getByRole('radio')
+      .filter({ hasText: /Synthetic Offline Dictionary/i })
+      .first();
+    await approvedCard.click();
+
+    // Click "Áp dụng vào bản nháp" -> Opens Topic Selection Prompt Dialog!
+    const applyBtn = page.getByRole('button', {
+      name: /Áp dụng vào bản nháp/i,
+    });
+    await expect(applyBtn).toBeEnabled();
+    await applyBtn.click();
+
+    // Verify prompt dialog is shown
+    await expect(
+      page.getByRole('heading', { name: /Chọn Chủ đề để lưu bản nháp/i }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        /Tra cứu từ điển được thực hiện độc lập\. Để áp dụng dữ liệu và lưu vết kiểm duyệt/i,
+      ),
+    ).toBeVisible();
+
+    await page.screenshot({ path: 'test-results/enrichment-topic-prompt.png' });
+
+    // Select topic in prompt and confirm
+    const promptSelect = page.locator('#prompt-topic-select');
+    await expect(promptSelect).toBeVisible();
+    await promptSelect.selectOption('topic-1');
+
+    const confirmApplyBtn = page.getByRole('button', {
+      name: /Xác nhận & Áp dụng/i,
+    });
+    await expect(confirmApplyBtn).toBeEnabled();
+    await confirmApplyBtn.click();
+
+    // Verify apply completed and prompt closed
+    await expect(
+      page.getByRole('heading', { name: /Chọn Chủ đề để lưu bản nháp/i }),
+    ).not.toBeVisible();
+  });
+
+  test('PUBLISHED entry read-only mode: allows dictionary lookup and comparison but locks apply button', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await auth(page, 'ADMIN');
+
+    const adminState = await mockAdmin(page);
+    adminState.entry.headword = 'departure';
+    adminState.entry.status = 'PUBLISHED';
+    if (adminState.entry.senses?.[0]) {
+      adminState.entry.senses[0].meaningVi = 'Sự khởi hành, rời đi';
+      adminState.entry.senses[0].status = 'PUBLISHED';
+    }
+
+    await page.goto('/admin/content/entries/entry-1');
+    const openModalBtn = page
+      .getByRole('button', { name: /Tra cứu từ điển & CEFR/i })
+      .first();
+    await openModalBtn.click();
+
+    const modal = page.getByRole('dialog').first();
+    await expect(modal).toBeVisible();
+
+    // Check informative read-only banner is displayed (not blocking)
+    await expect(
+      page.getByText(
+        /Chế độ tra cứu & đối chiếu \(Nội dung PUBLISHED\): Bạn có thể tự do tra cứu từ điển/i,
+      ),
+    ).toBeVisible();
+
+    // Search button is active
+    const searchBtn = page.getByRole('button', { name: /Tra cứu bổ sung/i });
+    await expect(searchBtn).toBeEnabled();
+
+    // Perform search
+    const queryInput = page.getByRole('textbox', {
+      name: /Từ khóa tra cứu/i,
+    });
+    await queryInput.fill('bank');
+    await searchBtn.click();
+
+    // Candidates are displayed for review
+    await expect(page.getByText(/Danh sách đề xuất/i)).toBeVisible();
+
+    // Select candidate
+    const candidateCard = page
+      .getByRole('radio')
+      .filter({ hasText: /Synthetic Offline Dictionary/i })
+      .first();
+    await candidateCard.click();
+
+    // Apply button MUST be disabled because content is PUBLISHED!
+    const applyBtn = page.getByRole('button', {
+      name: /Áp dụng vào bản nháp/i,
+    });
+    await expect(applyBtn).toBeDisabled();
+
+    await modal.screenshot({ path: 'test-results/enrichment-published-readonly.png' });
+
+    // Footer clearly indicates read-only status
+    await expect(
+      page.getByText(/Nội dung PUBLISHED — Chỉ xem đối chiếu, không thể ghi/i),
+    ).toBeVisible();
+  });
+
+  test('fullscreen mode toggle: expands modal to occupy full viewport and toggles back', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await auth(page, 'ADMIN');
+    await mockAdmin(page);
+
+    await page.goto('/admin/content/entries/entry-1');
+    const openModalBtn = page
+      .getByRole('button', { name: /Tra cứu từ điển & CEFR/i })
+      .first();
+    await openModalBtn.click();
+
+    const modal = page.getByRole('dialog').first();
+    await expect(modal).toBeVisible();
+
+    // Find the fullscreen button
+    const fullscreenBtn = page.getByRole('button', { name: /Toàn màn hình/i });
+    await expect(fullscreenBtn).toBeVisible();
+
+    // Click to maximize
+    await fullscreenBtn.click();
+
+    // Now button switches to "Thu nhỏ cửa sổ"
+    const minimizeBtn = page.getByRole('button', { name: /Thu nhỏ cửa sổ/i });
+    await expect(minimizeBtn).toBeVisible();
+
+    // Verify modal occupies full viewport size
+    await expect.poll(async () => {
+      const box = await modal.boundingBox();
+      return box ? { width: Math.round(box.width), height: Math.round(box.height) } : null;
+    }, { timeout: 3000 }).toEqual({ width: 1280, height: 900 });
+
+    // Perform search in fullscreen mode
+    const searchBtn = page.getByRole('button', { name: /Tra cứu bổ sung/i });
+    const queryInput = page.getByRole('textbox', { name: /Từ khóa tra cứu/i });
+    await queryInput.fill('bank');
+    await searchBtn.click();
+    await expect(page.getByText(/Danh sách đề xuất/i)).toBeVisible();
+
+    // Select first candidate
+    const firstCandidate = page.getByRole('radio').first();
+    await firstCandidate.click();
+
+    // Capture screenshot of results in fullscreen mode
+    await page.screenshot({ path: 'test-results/enrichment-fullscreen-results.png' });
+
+    // Click minimize to toggle back
+    await minimizeBtn.click();
+    await expect(page.getByRole('button', { name: /Toàn màn hình/i })).toBeVisible();
+  });
+
+  for (const width of [320, 375, 390, 768, 1024, 1440]) {
+    test(`responsive check at ${width}px: topicless modal layout has no horizontal page spill and accessible controls`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await auth(page, 'ADMIN');
+      await mockAdmin(page);
+
+      await page.goto('/admin/content/entries/entry-1');
+      const openModalBtn = page
+        .getByRole('button', { name: /Tra cứu từ điển & CEFR/i })
+        .first();
+      await openModalBtn.click();
+
+      const modal = page.getByRole('dialog').first();
+      await expect(modal).toBeVisible();
+
+      // Check search input and button are visible
+      const queryInput = page.getByRole('textbox', {
+        name: /Từ khóa tra cứu/i,
+      });
+      await expect(queryInput).toBeVisible();
+
+      const searchBtn = page.getByRole('button', { name: /Tra cứu bổ sung/i });
+      await expect(searchBtn).toBeVisible();
+
+      const closeBtn = modal.getByRole('button', { name: 'Đóng' }).first();
+      await expect(closeBtn).toBeVisible();
+
+      // Verify no horizontal document scroll spill
+      const scrollWidth = await page.evaluate(
+        () => document.documentElement.scrollWidth,
+      );
+      expect(scrollWidth).toBeLessThanOrEqual(width + 5);
+    });
+  }
 });
+
+

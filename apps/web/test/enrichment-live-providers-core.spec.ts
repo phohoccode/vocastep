@@ -337,41 +337,34 @@ test.describe('Enrichment Live Providers — Capabilities, Non-Fallback & Securi
     expect(content).toContain(':path*');
   });
 
-  test('10. Enforces valid target Topic ID: Rejects with MISSING_TOPIC_CONTEXT if topicId is omitted or blank', async () => {
-    // Missing topicId
-    await expect(
-      adminEnrichmentApi.lookup('mock-token', {
-        headword: 'accommodation',
-        entryId: 'cmvfgoor0003lhgu1yh6fkh1x',
-        senseId: 'cmvfgoora003nhgu19cpegg04',
-        provider: 'FREE_DICTIONARY',
-      }),
-    ).rejects.toMatchObject({
-      code: 'MISSING_TOPIC_CONTEXT',
-      status: 400,
+  test('10. Decoupled Topic Context: Allows dictionary lookup without topicId for read-only preview', async () => {
+    // Missing topicId: Synthetic lookup succeeds without requiring topic context
+    const syntheticResult = await adminEnrichmentApi.lookup('mock-token', {
+      headword: 'bank',
+      entryId: 'cmvfgoor0003lhgu1yh6fkh1x',
+      senseId: 'cmvfgoora003nhgu19cpegg04',
+      provider: 'SYNTHETIC',
     });
+    expect(syntheticResult.query).toBe('bank');
+    expect(syntheticResult.candidates.length).toBeGreaterThanOrEqual(1);
 
-    // Whitespace only topicId
-    await expect(
-      adminEnrichmentApi.lookup('mock-token', {
-        headword: 'accommodation',
-        topicId: '   ',
-        entryId: 'cmvfgoor0003lhgu1yh6fkh1x',
-        senseId: 'cmvfgoora003nhgu19cpegg04',
-        provider: 'FREE_DICTIONARY',
-      }),
-    ).rejects.toMatchObject({
-      code: 'MISSING_TOPIC_CONTEXT',
-      status: 400,
+    // Whitespace only topicId is normalized to null/transient
+    const whitespaceTopicResult = await adminEnrichmentApi.lookup('mock-token', {
+      headword: 'bank',
+      topicId: '   ',
+      entryId: 'cmvfgoor0003lhgu1yh6fkh1x',
+      senseId: 'cmvfgoora003nhgu19cpegg04',
+      provider: 'SYNTHETIC',
     });
+    expect(whitespaceTopicResult.query).toBe('bank');
+    expect(whitespaceTopicResult.candidates.length).toBeGreaterThanOrEqual(1);
 
-    // Guidance check
+    // Guidance check for MISSING_TOPIC_CONTEXT remains available for apply flows
     const guidance = getProviderErrorGuidance(
       'MISSING_TOPIC_CONTEXT',
       'FREE_DICTIONARY',
     );
     expect(guidance.title).toBe('Chưa chọn Chủ đề mục tiêu');
-    expect(guidance.message).toContain('yêu cầu ngữ cảnh Chủ đề thực tế');
     expect(guidance.isRetryable).toBe(false);
   });
 });

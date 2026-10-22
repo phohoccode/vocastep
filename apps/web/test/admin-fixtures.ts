@@ -800,16 +800,35 @@ export async function mockAdmin(page: Page) {
         });
       }
       if (path === '/enrichments/lookup' && method === 'POST') {
+        const bodyObj = body as {
+          target?: {
+            topicId?: string | null;
+            entryId?: string;
+            senseId?: string;
+          };
+        } | null;
+        const target = bodyObj?.target;
+        const isTopicless = !target?.topicId;
+
         return reply(route, {
-          id: 'proposal-mock-1',
+          id: isTopicless ? null : 'proposal-mock-1',
           provider: 'SYNTHETIC',
           mode: 'SYNTHETIC_TEST_ONLY',
-          target: body?.target ?? { topicId: 'topic-1', entryId: 'entry-1' },
+          target: {
+            entryId: target?.entryId ?? 'entry-1',
+            senseId: target?.senseId ?? null,
+            topicId: target?.topicId ?? null,
+          },
           targetHash: 'b'.repeat(64),
-          revision: 1,
+          revision: isTopicless ? null : 1,
           status: 'CANDIDATES_AVAILABLE',
           expired: false,
           failureCode: null,
+          lookupOnly: isTopicless,
+          transient: isTopicless,
+          requiresTopicForApply: isTopicless,
+          expiresAt: isTopicless ? null : '2026-10-28T00:00:00.000Z',
+          decisions: [],
           candidates: [
             {
               id: 'sense-mock-1',
@@ -874,8 +893,6 @@ export async function mockAdmin(page: Page) {
               review: 'NEEDS_REVIEW',
             },
           ],
-          expiresAt: '2026-10-28T00:00:00.000Z',
-          decisions: [],
         });
       }
       if (

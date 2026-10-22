@@ -55,12 +55,12 @@ export interface BackendCandidate {
 }
 
 export interface BackendSuggestionView {
-  id: string;
+  id: string | null;
   provider: string;
   mode: string;
-  target: { topicId: string; entryId: string; senseId?: string };
+  target: { topicId: string | null; entryId: string; senseId?: string | null };
   targetHash: string;
-  revision: number;
+  revision: number | null;
   status:
     | 'FETCHING'
     | 'CANDIDATES_AVAILABLE'
@@ -71,8 +71,13 @@ export interface BackendSuggestionView {
   expired: boolean;
   failureCode: string | null;
   candidates: BackendCandidate[];
-  expiresAt: string;
+  expiresAt: string | null;
   decisions: unknown[];
+  lookupOnly?: boolean;
+  requiresTopicForApply?: boolean;
+  applyAllowed?: boolean;
+  transient?: boolean;
+  refreshRequiresLookup?: boolean;
   comparison?: {
     topic: unknown;
     entry: unknown;
@@ -195,7 +200,7 @@ export interface EnrichmentCandidate {
 
 export interface EnrichmentLookupParams {
   headword: string;
-  topicId?: string;
+  topicId?: string | null;
   entryId?: string;
   senseId?: string;
   targetPos?: string;
@@ -216,6 +221,9 @@ export interface EnrichmentLookupResult {
   sourcePolicyNotice: string;
   provider?: string;
   isLive?: boolean;
+  isTransient?: boolean;
+  lookupOnly?: boolean;
+  requiresTopicForApply?: boolean;
 }
 
 export interface EnrichmentFieldSelection {
@@ -366,12 +374,19 @@ export const isBackendSuggestionView: Guard<BackendSuggestionView> = (
   v,
 ): v is BackendSuggestionView =>
   record(v) &&
-  text(v.id) &&
+  (v.id === null || text(v.id)) &&
   text(v.provider) &&
   text(v.mode) &&
   record(v.target) &&
+  text(v.target.entryId) &&
+  (v.target.topicId === null ||
+    v.target.topicId === undefined ||
+    text(v.target.topicId)) &&
+  (v.target.senseId === undefined ||
+    v.target.senseId === null ||
+    text(v.target.senseId)) &&
   text(v.targetHash) &&
-  Number.isSafeInteger(v.revision) &&
+  (v.revision === null || Number.isSafeInteger(v.revision)) &&
   [
     'FETCHING',
     'CANDIDATES_AVAILABLE',
@@ -383,7 +398,7 @@ export const isBackendSuggestionView: Guard<BackendSuggestionView> = (
   typeof v.expired === 'boolean' &&
   (v.failureCode === null || text(v.failureCode)) &&
   arrayOf(isBackendCandidate)(v.candidates) &&
-  iso(v.expiresAt) &&
+  (v.expiresAt === null || iso(v.expiresAt)) &&
   Array.isArray(v.decisions);
 
 export const isBackendDecisionResult: Guard<BackendDecisionResult> = (
