@@ -152,6 +152,16 @@ field, including optional fields. Current DB actor and server action time record
 assertions; reviewer/role/status/score cannot be submitted. Unselected rows become
 SKIPPED. Explicit SKIP accepts optional reason (255 chars).
 
+04N clarification: the100 cap counts **all explicit decisions including SKIP**,
+not just CREATE/REUSE. A500-row source is within the input-row cap but a453CREATE/
+47SKIP commit plan exceeds the decision cap; omitting SKIP still leaves453>100.
+Unselected rows are permanently skipped when this batch freezes, not left for a
+second commit. Topic capacity remains100; do not silently truncate/split/recommit
+the batch. See [04N backend audit](./BULK_IMPORT_04N_A_BACKEND_VALIDATION_AUDIT.md).
+DTO errors retain the existing envelope/field paths; reviewed `arrayMaxSize` and
+`equals` constraint codes now survive safe sanitization (previously `invalid`).
+Input schema, limits, consent requirements, statuses and idempotency are unchanged.
+
 - CREATE without entryId creates DRAFT entry/sense. Distinct senses for a new
   headword in one batch share that batch-created entry.
 - Existing entry requires explicit entryId on CREATE to add a DRAFT sense. Its

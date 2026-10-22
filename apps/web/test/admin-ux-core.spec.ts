@@ -276,4 +276,137 @@ test.describe('Admin UX Core — Actionable Error Translation', () => {
     const networkError = translateAdminError({ status: 0 });
     expect(networkError.title).toBe('Không thể kết nối máy chủ');
   });
+
+  test('translates DECISION_LIMIT_EXCEEDED (reproduction of 453/500 decisions case) with actionable Vietnamese copy and non-empty reasons', () => {
+    // 04N-B Root cause reproduction fixture:
+    // Local pre-commit throws ApiClientError with 400, DECISION_LIMIT_EXCEEDED, and details: []
+    const limitError = {
+      status: 400,
+      code: 'DECISION_LIMIT_EXCEEDED',
+      message:
+        'Số lượng quyết định (500) vượt quá giới hạn tối đa 100 dòng cho mỗi lần cam kết. Vui lòng chọn tối đa 100 dòng.',
+      details: [],
+      requestId: undefined,
+    };
+
+    const translated = translateAdminError(limitError);
+    expect(translated.title).toBe('Vượt quá giới hạn dòng cam kết');
+    expect(translated.summary).toBe(
+      'Mỗi lần nạp dữ liệu chỉ được xử lý tối đa 100 dòng quyết định.',
+    );
+    expect(translated.reasons.length).toBeGreaterThan(0);
+    expect(translated.reasons[0]).toContain(
+      'vượt quá giới hạn tối đa 100 dòng',
+    );
+    expect(translated.fieldErrors['decisions']).toBeDefined();
+    expect(translated.nextActions).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('Quay lại bước Xem trước'),
+      ]),
+    );
+  });
+
+  test('translates backend decisions arrayMaxSize error into clear Vietnamese reason and fieldError', () => {
+    const backendArrayLimitError = {
+      status: 400,
+      code: 'VALIDATION_ERROR',
+      message: 'Request validation failed',
+      details: [
+        {
+          field: 'decisions',
+          codes: ['arrayMaxSize'],
+          messages: ['Exceeds the allowed number of items.'],
+        },
+      ],
+      requestId: 'import-http-123',
+    };
+
+    const translated = translateAdminError(backendArrayLimitError);
+    expect(translated.title).toBe('Vượt quá giới hạn dòng cam kết');
+    expect(translated.reasons.length).toBeGreaterThan(0);
+    expect(translated.reasons[0]).toContain('tối đa 100');
+    expect(translated.fieldErrors['decisions']).toBeDefined();
+    expect(translated.technicalDetails?.requestId).toBe('import-http-123');
+  });
+
+  test('translates backend nested confirmation errors (confirmCefr, confirmSourceRights) with row numbers', () => {
+    const cefrError = {
+      status: 400,
+      code: 'VALIDATION_ERROR',
+      details: [
+        {
+          field: 'decisions.0.confirmCefr',
+          codes: ['equals'],
+          messages: ['Must match the required value.'],
+        },
+        {
+          field: 'decisions.2.confirmSourceRights',
+          codes: ['equals'],
+          messages: ['Must match the required value.'],
+        },
+      ],
+    };
+
+    const translated = translateAdminError(cefrError);
+    expect(translated.title).toBe('Thông tin chưa hợp lệ');
+    expect(translated.fieldErrors['confirmCefr']).toBeDefined();
+    expect(translated.fieldErrors['confirmSourceRights']).toBeDefined();
+    expect(translated.reasons).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('Dòng thứ 1 trong danh sách nạp: Chưa xác nhận cấp độ CEFR'),
+        expect.stringContaining('Dòng thứ 3 trong danh sách nạp: Chưa cam kết bản quyền'),
+      ]),
+    );
+  });
+
+  test('translates backend service conflict rows.N.decision and stale previewHash/revision 409', () => {
+    const rowConflict = {
+      status: 400,
+      code: 'VALIDATION_ERROR',
+      details: [
+        {
+          field: 'rows.7.decision',
+          codes: ['CONFIRMATION_REQUIRED'],
+          messages: ['Confirmation required before committing.'],
+        },
+      ],
+    };
+
+    const translatedRow = translateAdminError(rowConflict);
+    expect(translatedRow.fieldErrors['row-7']).toBeDefined();
+    expect(translatedRow.reasons[0]).toContain('Dòng 7: Chưa tích chọn đủ cam kết biên tập bắt buộc.');
+
+    const staleConflict = {
+      status: 409,
+      code: 'CONFLICT',
+      details: [
+        {
+          field: 'previewHash',
+          codes: ['PREVIEW_STALE'],
+          messages: ['Preview snapshot has changed.'],
+        },
+      ],
+      requestId: 'req-stale-409',
+    };
+
+    const translatedStale = translateAdminError(staleConflict);
+    expect(translatedStale.title).toBe('Phiên xem trước đã thay đổi hoặc hết hạn');
+    expect(translatedStale.reasons[0]).toContain('Preview snapshot has changed.');
+    expect(translatedStale.technicalDetails?.requestId).toBe('req-stale-409');
+  });
+
+  test('guarantees reasons is NEVER empty for arbitrary 400/422 without details and preserves requestId', () => {
+    const emptyDetailsError = {
+      status: 400,
+      code: 'CUSTOM_REJECTION',
+      message: 'Lô dữ liệu đã bị khóa bởi quản trị viên khác.',
+      details: [],
+      requestId: 'req-fallback-999',
+    };
+
+    const translated = translateAdminError(emptyDetailsError);
+    expect(translated.reasons.length).toBeGreaterThan(0);
+    expect(translated.reasons[0]).toBe('Lô dữ liệu đã bị khóa bởi quản trị viên khác.');
+    expect(translated.reasons[1]).toBe('Mã yêu cầu (Request ID): req-fallback-999');
+  });
 });

@@ -624,7 +624,9 @@ test.describe('Bulk Content Studio — Full Import Journey & Verification', () =
       await dialog.locator('#confirm-cefr-checkbox').check();
       await confirm.click();
       if (count > 100) {
-        await expect(dialog.getByText('Thông tin chưa hợp lệ')).toBeVisible();
+        await expect(
+          dialog.getByText('Vượt quá giới hạn dòng cam kết'),
+        ).toBeVisible();
         expect(commits).toHaveLength(0);
       } else {
         await expect(
@@ -742,5 +744,104 @@ test.describe('Bulk Content Studio — Full Import Journey & Verification', () =
       page.getByText('Nhập dữ liệu thành công hoàn toàn!'),
     ).toBeVisible();
     expect(commits).toBe(1);
+  });
+
+  test('confirmation dialog handles 400 validation error with specific reasons, jump buttons, and returns to preview', async ({
+    page,
+  }) => {
+    await auth(page, 'ADMIN');
+    await mockAdmin(page);
+
+    // Override commit endpoint to simulate backend validation error
+    await page.route(
+      '**/api/v1/admin/content-imports/*/commit',
+      (route) =>
+        route.fulfill({
+          status: 400,
+          json: failure(400, [
+            {
+              field: 'decisions',
+              codes: ['arrayMaxSize'],
+              messages: ['Exceeds the allowed number of items.'],
+            },
+          ]),
+        }),
+    );
+
+    await page.goto('/admin/content/bulk-import');
+    await page
+      .getByRole('button', { name: 'Nạp dữ liệu mẫu thử nghiệm' })
+      .click();
+    await page.getByRole('button', { name: 'Kiểm tra xem trước' }).click();
+    await page.getByRole('button', { name: /Tiến hành xác nhận nạp/ }).click();
+
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+
+    // Check both consent checkboxes
+    await dialog.locator('#confirm-source-rights-checkbox').check();
+    await dialog.locator('#confirm-cefr-checkbox').check();
+
+    // Trigger commit
+    await dialog.getByRole('button', { name: 'Xác nhận & Nạp dữ liệu' }).click();
+
+    // Assert rich error summary is rendered with specific title, reason, and jump button
+    await expect(
+      dialog.getByText('Vượt quá giới hạn dòng cam kết'),
+    ).toBeVisible();
+    await expect(
+      dialog.getByText(/tối đa 100/i).first(),
+    ).toBeVisible();
+
+    // The jump button to return to preview is present
+    const returnBtn = dialog.getByRole('button', {
+      name: /Quay lại Xem trước/,
+    }).first();
+    await expect(returnBtn).toBeVisible();
+
+    // Click return button: dialog closes and admin is back on Step 2
+    await returnBtn.click();
+    await expect(dialog).not.toBeVisible();
+    await expect(
+      page.getByText('Xem trước & Xác thực'),
+    ).toBeVisible();
+  });
+
+  test('confirmation dialog shows inline error on missing consent and clears immediately when checked', async ({
+    page,
+  }) => {
+    await auth(page, 'ADMIN');
+    await mockAdmin(page);
+
+    await page.goto('/admin/content/bulk-import');
+    await page
+      .getByRole('button', { name: 'Nạp dữ liệu mẫu thử nghiệm' })
+      .click();
+    await page.getByRole('button', { name: 'Kiểm tra xem trước' }).click();
+    await page.getByRole('button', { name: /Tiến hành xác nhận nạp/ }).click();
+
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+
+    const sourceCheckbox = dialog.locator('#confirm-source-rights-checkbox');
+    const cefrCheckbox = dialog.locator('#confirm-cefr-checkbox');
+    const confirmBtn = dialog.getByRole('button', {
+      name: 'Xác nhận & Nạp dữ liệu',
+    });
+
+    // Both checkboxes start unchecked; button is disabled
+    await expect(confirmBtn).toBeDisabled();
+
+    // Check source rights checkbox
+    await sourceCheckbox.check();
+    await expect(confirmBtn).toBeDisabled();
+
+    // Check CEFR checkbox; button is now enabled
+    await cefrCheckbox.check();
+    await expect(confirmBtn).toBeEnabled();
+
+    // Unchecking CEFR disables button and preserves clean state
+    await cefrCheckbox.uncheck();
+    await expect(confirmBtn).toBeDisabled();
   });
 });

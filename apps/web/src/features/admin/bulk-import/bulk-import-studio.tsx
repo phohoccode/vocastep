@@ -1,21 +1,31 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  Check,
   CheckCircle2,
+  Copy,
+  Eye,
+  FileCode2,
   FileSpreadsheet,
   FileText,
   FolderOpen,
   FolderPlus,
   Info,
+  Maximize2,
+  Pencil,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
+  Sparkles,
+  Trash2,
   Upload,
   UploadCloud,
+  X,
   XCircle,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -30,6 +40,8 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
+  DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
 import {
@@ -95,6 +107,7 @@ export function BulkImportStudio() {
     setIsCommitModalOpen,
     isCommitting,
     commitError,
+    setCommitError,
     batchView,
     actionResult,
     retryingRowId,
@@ -122,6 +135,68 @@ export function BulkImportStudio() {
     handleRefreshBatch,
     handleReset,
   } = useBulkImportStudio();
+
+  // Commit validation and attempt tracking
+  const [commitAttempted, setCommitAttempted] = useState(false);
+
+  // Source view/edit dialog states
+  const [isSourceDialogOpen, setIsSourceDialogOpen] = useState(false);
+  const [dialogDraftText, setDialogDraftText] = useState('');
+  const [isCopied, setIsCopied] = useState(false);
+  const [jsonFormatError, setJsonFormatError] = useState<string | null>(null);
+
+  const handleOpenEditDialog = () => {
+    setDialogDraftText(sourceText);
+    setJsonFormatError(null);
+    setIsCopied(false);
+    setIsSourceDialogOpen(true);
+  };
+
+  const handleSaveDialogDraft = () => {
+    const trimmed = dialogDraftText.trim();
+    if (format === 'JSON' && trimmed) {
+      try {
+        JSON.parse(dialogDraftText);
+      } catch (err) {
+        setJsonFormatError(
+          `Cú pháp JSON chưa hợp lệ: ${err instanceof Error ? err.message : String(err)}`,
+        );
+        return;
+      }
+    }
+
+    setSourceText(dialogDraftText);
+    setFileSize(new Blob([dialogDraftText]).size);
+    if (inputError) setInputError(null);
+    setJsonFormatError(null);
+    setIsSourceDialogOpen(false);
+  };
+
+  const handlePrettifyJson = () => {
+    try {
+      if (!dialogDraftText.trim()) return;
+      const parsed = JSON.parse(dialogDraftText);
+      const pretty = JSON.stringify(parsed, null, 2);
+      setDialogDraftText(pretty);
+      setJsonFormatError(null);
+    } catch (err) {
+      setJsonFormatError(
+        `Không thể định dạng do lỗi cú pháp JSON: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  };
+
+  const handleCopyContent = async () => {
+    if (!dialogDraftText) return;
+    try {
+      await navigator.clipboard.writeText(dialogDraftText);
+      setIsCopied(true);
+      setTimeout(() => setIsCopied(false), 2000);
+    } catch {
+      // Ignore clipboard write failure
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Top Header & Breadcrumb */}
@@ -282,7 +357,15 @@ export function BulkImportStudio() {
                         ? 'border-primary bg-primary text-primary-foreground shadow-xs'
                         : 'border-border hover:bg-muted/30'
                     }`}
-                    onClick={() => setFormat('CSV')}
+                    onClick={() => {
+                      if (format !== 'CSV') {
+                        setFormat('CSV');
+                        setFileName('');
+                        setFileSize(0);
+                        setSourceText('');
+                        setInputError(null);
+                      }
+                    }}
                   >
                     <FileSpreadsheet className="size-4" />
                     <span>CSV</span>
@@ -296,7 +379,15 @@ export function BulkImportStudio() {
                         ? 'border-primary bg-primary text-primary-foreground shadow-xs'
                         : 'border-border hover:bg-muted/30'
                     }`}
-                    onClick={() => setFormat('JSON')}
+                    onClick={() => {
+                      if (format !== 'JSON') {
+                        setFormat('JSON');
+                        setFileName('');
+                        setFileSize(0);
+                        setSourceText('');
+                        setInputError(null);
+                      }
+                    }}
                   >
                     <FileText className="size-4" />
                     <span>JSON</span>
@@ -572,31 +663,6 @@ export function BulkImportStudio() {
               </div>
             </div>
 
-            {/* File info banner if uploaded */}
-            {fileName && (
-              <div className="flex items-center justify-between rounded-xl border border-primary/30 bg-primary/5 px-3.5 py-2.5 text-xs">
-                <div className="flex items-center gap-2 font-medium text-foreground">
-                  <FileText className="size-4 text-primary" />
-                  <span>{fileName}</span>
-                  <span className="text-text-muted">
-                    ({formatBytes(fileSize)})
-                  </span>
-                </div>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-6 px-2 text-xs text-text-muted hover:text-destructive"
-                  onClick={() => {
-                    setFileName('');
-                    setFileSize(0);
-                    setSourceText('');
-                  }}
-                >
-                  Gỡ bỏ tệp
-                </Button>
-              </div>
-            )}
-
             {/* Input Error Banner */}
             {inputError && (
               <Alert className="border-destructive/40 bg-destructive/10 text-destructive text-xs py-2.5">
@@ -607,39 +673,164 @@ export function BulkImportStudio() {
               </Alert>
             )}
 
-            {/* Textarea for CSV/JSON */}
-            <div className="space-y-1.5">
-              <Textarea
-                className="font-mono text-xs leading-relaxed min-h-[220px] resize-y"
-                placeholder={
-                  format === 'CSV'
-                    ? 'headword,meaningVi,cefrLevel,ipa,partOfSpeech\napple,quả táo,A1,/ˈæp.əl/,noun\nbanana,quả chuối,A1,/bəˈnæn.ə/,noun'
-                    : '[\n  {\n    "headword": "apple",\n    "meaningVi": "quả táo",\n    "cefrLevel": "A1"\n  }\n]'
-                }
-                value={sourceText}
-                onChange={(e) => {
-                  setSourceText(e.target.value);
-                  setFileSize(new Blob([e.target.value]).size);
-                  if (inputError) setInputError(null);
-                }}
-              />
-              <div className="flex items-center justify-between text-[11px] text-text-muted px-1">
-                <span>
-                  Độ dài: {sourceText.length} ký tự ({formatBytes(fileSize)} /
-                  tối đa 2 MiB)
-                </span>
-                <span>
-                  {format === 'CSV'
-                    ? 'Hỗ trợ UTF-8 với hoặc không có BOM'
-                    : 'Mảng JSON hợp lệ'}
-                </span>
+            {/* If file is uploaded or data is present */}
+            {Boolean(fileName || sourceText.trim()) ? (
+              <div className="space-y-3">
+                <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 transition-all">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary border border-primary/20">
+                        {format === 'CSV' ? (
+                          <FileSpreadsheet className="size-5" />
+                        ) : (
+                          <FileCode2 className="size-5" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-semibold text-sm text-foreground truncate max-w-[260px] sm:max-w-md">
+                            {fileName || `Dữ liệu văn bản trực tiếp`}
+                          </span>
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] font-bold uppercase text-primary border-primary/30"
+                          >
+                            {format}
+                          </Badge>
+                        </div>
+                        <div className="flex items-center gap-2 text-xs text-text-muted mt-0.5">
+                          <span>{formatBytes(fileSize || new Blob([sourceText]).size)}</span>
+                          <span>•</span>
+                          <span>
+                            ~{sourceText ? sourceText.split('\n').length.toLocaleString() : 0} dòng
+                          </span>
+                          <span>•</span>
+                          <span>{sourceText.length.toLocaleString()} ký tự</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 text-xs font-semibold gap-1.5 border-primary/40 text-primary hover:bg-primary/10 hover:border-primary shadow-2xs"
+                        onClick={handleOpenEditDialog}
+                      >
+                        <Pencil className="size-3.5" />
+                        <span>Xem & Chỉnh sửa</span>
+                      </Button>
+
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-8 px-2 text-xs text-text-muted hover:text-destructive"
+                        onClick={() => {
+                          setFileName('');
+                          setFileSize(0);
+                          setSourceText('');
+                        }}
+                      >
+                        <Trash2 className="size-3.5 text-destructive/70" />
+                        <span>Gỡ bỏ</span>
+                      </Button>
+                    </div>
+                  </div>
+
+                  {/* Compact Snippet Preview */}
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    className="relative mt-3 rounded-lg border border-border/70 bg-surface/90 p-3 font-mono text-xs text-foreground/80 overflow-hidden max-h-24 select-none cursor-pointer hover:border-primary/50 transition-colors focus:outline-none focus:ring-2 focus:ring-primary/40"
+                    onClick={handleOpenEditDialog}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleOpenEditDialog();
+                      }
+                    }}
+                    title="Bấm để mở hộp thoại xem và chỉnh sửa toàn bộ nội dung"
+                  >
+                    <pre className="line-clamp-3 whitespace-pre-wrap text-[11px] leading-relaxed text-text-muted">
+                      {sourceText.slice(0, 400)}
+                    </pre>
+                    <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-surface via-surface/85 to-transparent flex items-end justify-center pb-1">
+                      <span className="text-[11px] font-medium text-primary flex items-center gap-1.5">
+                        <Eye className="size-3" />
+                        <span>Bấm để xem và chỉnh sửa toàn bộ file</span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Hidden DOM textarea for form automation / test assertions */}
+                <Textarea
+                  className="sr-only"
+                  aria-hidden="true"
+                  tabIndex={-1}
+                  placeholder={
+                    format === 'CSV'
+                      ? 'headword,meaningVi,cefrLevel,ipa,partOfSpeech\napple,quả táo,A1,/ˈæp.əl/,noun\nbanana,quả chuối,A1,/bəˈnæn.ə/,noun'
+                      : '[\n  {\n    "headword": "apple",\n    "meaningVi": "quả táo",\n    "cefrLevel": "A1"\n  }\n]'
+                  }
+                  value={sourceText}
+                  readOnly
+                />
               </div>
-            </div>
+            ) : (
+              /* When no file is uploaded and no text is typed yet */
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs text-text-muted">
+                  <span>Nhập hoặc dán nội dung văn bản trực tiếp:</span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 text-xs text-primary gap-1 px-1.5 hover:bg-primary/10"
+                    onClick={handleOpenEditDialog}
+                  >
+                    <Maximize2 className="size-3" />
+                    <span>Mở hộp thoại soạn thảo</span>
+                  </Button>
+                </div>
+
+                <Textarea
+                  style={{ fieldSizing: 'fixed' }}
+                  className="font-mono text-xs leading-relaxed h-32 max-h-40 resize-y overflow-y-auto [field-sizing:fixed]"
+                  placeholder={
+                    format === 'CSV'
+                      ? 'headword,meaningVi,cefrLevel,ipa,partOfSpeech\napple,quả táo,A1,/ˈæp.əl/,noun\nbanana,quả chuối,A1,/bəˈnæn.ə/,noun'
+                      : '[\n  {\n    "headword": "apple",\n    "meaningVi": "quả táo",\n    "cefrLevel": "A1"\n  }\n]'
+                  }
+                  value={sourceText}
+                  onChange={(e) => {
+                    setSourceText(e.target.value);
+                    setFileSize(new Blob([e.target.value]).size);
+                    if (inputError) setInputError(null);
+                  }}
+                />
+
+                <div className="flex items-center justify-between text-[11px] text-text-muted px-1">
+                  <span>
+                    Độ dài: {sourceText.length} ký tự ({formatBytes(fileSize)} /
+                    tối đa 2 MiB)
+                  </span>
+                  <span>
+                    {format === 'CSV'
+                      ? 'Hỗ trợ UTF-8 với hoặc không có BOM'
+                      : 'Mảng JSON hợp lệ'}
+                  </span>
+                </div>
+              </div>
+            )}
 
             {/* Preview Action Button */}
-            <div className="flex items-center justify-end pt-3 border-t border-border/50">
+            <div className="flex items-center justify-between pt-3 border-t border-border/50">
+              <span className="text-xs text-text-muted hidden sm:inline">
+                Kiểm tra tính hợp lệ dữ liệu và CEFR trước khi cam kết nạp.
+              </span>
               <Button
-                className={`${primaryButton} gap-2`}
+                className={`${primaryButton} gap-2 ml-auto`}
                 disabled={isPreviewing}
                 onClick={handleRunPreview}
               >
@@ -988,30 +1179,46 @@ export function BulkImportStudio() {
           </Card>
 
           {/* Step 2 Bottom Navigation */}
-          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border/60 pt-4">
-            <Button
-              className={`${secondaryButton} gap-2`}
-              onClick={() => setActiveStep(1)}
-            >
-              <ArrowLeft className="size-4" />
-              <span>Chỉnh sửa cấu hình & tệp nguồn</span>
-            </Button>
+          <div className="space-y-3 border-t border-border/60 pt-4">
+            {decisionStats.create + decisionStats.reuse > 100 && (
+              <div
+                role="status"
+                className="flex items-center gap-2 text-xs text-amber-800 dark:text-amber-200 bg-amber-500/10 px-3.5 py-2.5 rounded-xl border border-amber-500/30"
+              >
+                <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <span>
+                  Đang chọn <strong>{decisionStats.create + decisionStats.reuse} dòng</strong> (vượt giới hạn tối đa 100 dòng cho mỗi lần cam kết). Vui lòng chuyển bớt các dòng sang <strong>Bỏ qua (SKIP)</strong> trước khi tiếp tục.
+                </span>
+              </div>
+            )}
 
-            <Button
-              className={`${primaryButton} gap-2`}
-              disabled={decisionStats.create === 0 && decisionStats.reuse === 0}
-              onClick={() => {
-                setConfirmSourceRights(false);
-                setConfirmCefr(false);
-                setIsCommitModalOpen(true);
-              }}
-            >
-              <span>
-                Tiến hành xác nhận nạp (
-                {decisionStats.create + decisionStats.reuse} dòng)
-              </span>
-              <ArrowRight className="size-4" />
-            </Button>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <Button
+                className={`${secondaryButton} gap-2`}
+                onClick={() => setActiveStep(1)}
+              >
+                <ArrowLeft className="size-4" />
+                <span>Chỉnh sửa cấu hình & tệp nguồn</span>
+              </Button>
+
+              <Button
+                className={`${primaryButton} gap-2`}
+                disabled={decisionStats.create === 0 && decisionStats.reuse === 0}
+                onClick={() => {
+                  setConfirmSourceRights(false);
+                  setConfirmCefr(false);
+                  setCommitError(null);
+                  setCommitAttempted(false);
+                  setIsCommitModalOpen(true);
+                }}
+              >
+                <span>
+                  Tiến hành xác nhận nạp (
+                  {decisionStats.create + decisionStats.reuse} dòng)
+                </span>
+                <ArrowRight className="size-4" />
+              </Button>
+            </div>
           </div>
         </div>
       )}
@@ -1020,10 +1227,15 @@ export function BulkImportStudio() {
       <Dialog
         open={isCommitModalOpen}
         onOpenChange={(next) => {
-          if (!isCommitting) setIsCommitModalOpen(next);
+          if (!isCommitting) {
+            setIsCommitModalOpen(next);
+            if (!next) {
+              setCommitAttempted(false);
+            }
+          }
         }}
       >
-        <DialogContent className="max-w-xl rounded-2xl border-border/80 bg-surface p-6 shadow-card">
+        <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl border-border/80 bg-surface p-6 shadow-card focus:outline-none">
           <DialogTitle className="text-lg font-bold text-foreground">
             Xác nhận nạp nội dung theo lô
           </DialogTitle>
@@ -1034,7 +1246,16 @@ export function BulkImportStudio() {
 
           {Boolean(commitError) && (
             <div className="my-2">
-              <AdminErrorDisplay error={commitError} />
+              <AdminErrorDisplay
+                error={commitError}
+                onReturnToPreview={() => {
+                  setIsCommitModalOpen(false);
+                  setActiveStep(2);
+                }}
+                onFocusControl={(id) => {
+                  document.getElementById(id)?.focus();
+                }}
+              />
             </div>
           )}
 
@@ -1067,33 +1288,81 @@ export function BulkImportStudio() {
             </div>
 
             {/* Counts breakdown across all rows */}
-            <div className="grid grid-cols-3 gap-2 text-center">
-              <div className="rounded-xl border border-emerald-500/30 bg-emerald-50/50 p-2.5 dark:bg-emerald-950/20">
-                <span className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
-                  Tạo mới (CREATE)
-                </span>
-                <p className="text-lg font-black text-emerald-700 dark:text-emerald-400">
-                  {decisionStats.create} dòng
-                </p>
+            <div className="space-y-2">
+              <div
+                className={`grid grid-cols-3 gap-2 text-center p-2 rounded-xl transition-colors ${
+                  decisionStats.create + decisionStats.reuse > 100 ||
+                  Boolean(
+                    commitError &&
+                      translateAdminError(commitError).fieldErrors['decisions'],
+                  )
+                    ? 'border-2 border-destructive/50 bg-destructive/5'
+                    : ''
+                }`}
+              >
+                <div className="rounded-xl border border-emerald-500/30 bg-emerald-50/50 p-2.5 dark:bg-emerald-950/20">
+                  <span className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
+                    Tạo mới (CREATE)
+                  </span>
+                  <p className="text-lg font-black text-emerald-700 dark:text-emerald-400">
+                    {decisionStats.create} dòng
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-indigo-500/30 bg-indigo-50/50 p-2.5 dark:bg-indigo-950/20">
+                  <span className="text-[11px] text-indigo-700 dark:text-indigo-400 font-medium">
+                    Tái sử dụng (REUSE)
+                  </span>
+                  <p className="text-lg font-black text-indigo-700 dark:text-indigo-400">
+                    {decisionStats.reuse} dòng
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-border/80 bg-muted/30 p-2.5">
+                  <span className="text-[11px] text-text-muted font-medium">
+                    Bỏ qua (SKIP)
+                  </span>
+                  <p className="text-lg font-black text-foreground">
+                    {decisionStats.skip} dòng
+                  </p>
+                </div>
               </div>
 
-              <div className="rounded-xl border border-indigo-500/30 bg-indigo-50/50 p-2.5 dark:bg-indigo-950/20">
-                <span className="text-[11px] text-indigo-700 dark:text-indigo-400 font-medium">
-                  Tái sử dụng (REUSE)
-                </span>
-                <p className="text-lg font-black text-indigo-700 dark:text-indigo-400">
-                  {decisionStats.reuse} dòng
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-border/80 bg-muted/30 p-2.5">
-                <span className="text-[11px] text-text-muted font-medium">
-                  Bỏ qua (SKIP)
-                </span>
-                <p className="text-lg font-black text-foreground">
-                  {decisionStats.skip} dòng
-                </p>
-              </div>
+              {(decisionStats.create + decisionStats.reuse > 100 ||
+                Boolean(
+                  commitError &&
+                    translateAdminError(commitError).fieldErrors['decisions'],
+                )) && (
+                <div
+                  id="commit-counts-error"
+                  role="alert"
+                  className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 p-2.5 rounded-xl border border-destructive/30 bg-destructive/10 text-destructive text-xs"
+                >
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle className="size-4 shrink-0 text-destructive" />
+                    <span>
+                      <strong>Vượt giới hạn:</strong> Đang chọn{' '}
+                      <strong>
+                        {decisionStats.create + decisionStats.reuse} dòng
+                      </strong>{' '}
+                      (tối đa 100 dòng cho mỗi lần nạp).
+                    </span>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-xs border-destructive/40 text-destructive hover:bg-destructive/15 shrink-0 gap-1"
+                    onClick={() => {
+                      setIsCommitModalOpen(false);
+                      setActiveStep(2);
+                    }}
+                  >
+                    <ArrowLeft className="size-3" />
+                    <span>Quay lại bước Xem trước để sửa</span>
+                  </Button>
+                </div>
+              )}
             </div>
 
             {/* Publication Warning Disclaimer */}
@@ -1105,34 +1374,174 @@ export function BulkImportStudio() {
             </div>
 
             {/* Checkboxes for Commitments */}
-            <div className="space-y-2.5 pt-2 border-t border-border/60">
-              <label className="flex items-start gap-2.5 cursor-pointer text-xs font-medium text-foreground">
-                <input
-                  type="checkbox"
-                  id="confirm-source-rights-checkbox"
-                  className="mt-0.5 size-4 rounded border-border"
-                  checked={confirmSourceRights}
-                  onChange={(e) => setConfirmSourceRights(e.target.checked)}
-                />
-                <span>
-                  Tôi cam kết nội dung trên là tự biên soạn (Self-authored) và
-                  tuân thủ chính sách bản quyền VocaStep.
-                </span>
-              </label>
+            <div className="space-y-3 pt-2 border-t border-border/60">
+              <div className="space-y-1">
+                <label
+                  htmlFor="confirm-source-rights-checkbox"
+                  className={`flex items-start gap-2.5 cursor-pointer text-xs font-medium ${
+                    !confirmSourceRights &&
+                    (commitAttempted ||
+                      Boolean(
+                        commitError &&
+                          translateAdminError(commitError).fieldErrors[
+                            'confirmSourceRights'
+                          ],
+                      ))
+                      ? 'text-destructive font-semibold'
+                      : 'text-foreground'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    id="confirm-source-rights-checkbox"
+                    aria-invalid={
+                      !confirmSourceRights &&
+                      (commitAttempted ||
+                        Boolean(
+                          commitError &&
+                            translateAdminError(commitError).fieldErrors[
+                              'confirmSourceRights'
+                            ],
+                        ))
+                    }
+                    aria-describedby={
+                      !confirmSourceRights &&
+                      (commitAttempted ||
+                        Boolean(
+                          commitError &&
+                            translateAdminError(commitError).fieldErrors[
+                              'confirmSourceRights'
+                            ],
+                        ))
+                        ? 'confirm-source-rights-error'
+                        : undefined
+                    }
+                    className="mt-0.5 size-4 rounded border-border text-primary focus:ring-primary"
+                    checked={confirmSourceRights}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setConfirmSourceRights(next);
+                      if (next && confirmCefr && commitError) {
+                        const err = translateAdminError(commitError);
+                        if (
+                          err.fieldErrors['confirmSourceRights'] ||
+                          err.fieldErrors['confirmCefr'] ||
+                          err.title.includes('cam kết')
+                        ) {
+                          setCommitError(null);
+                        }
+                      }
+                    }}
+                  />
+                  <span>
+                    Tôi cam kết nội dung trên là tự biên soạn (Self-authored) và
+                    tuân thủ chính sách bản quyền VocaStep.
+                  </span>
+                </label>
+                {!confirmSourceRights &&
+                  (commitAttempted ||
+                    Boolean(
+                      commitError &&
+                        translateAdminError(commitError).fieldErrors[
+                          'confirmSourceRights'
+                        ],
+                    )) && (
+                    <p
+                      id="confirm-source-rights-error"
+                      role="alert"
+                      className="text-[11px] text-destructive font-medium pl-6.5 flex items-center gap-1.5"
+                    >
+                      <AlertTriangle className="size-3 shrink-0" />
+                      <span>
+                        Vui lòng tích chọn cam kết bản quyền tự biên soạn.
+                      </span>
+                    </p>
+                  )}
+              </div>
 
-              <label className="flex items-start gap-2.5 cursor-pointer text-xs font-medium text-foreground">
-                <input
-                  type="checkbox"
-                  id="confirm-cefr-checkbox"
-                  className="mt-0.5 size-4 rounded border-border"
-                  checked={confirmCefr}
-                  onChange={(e) => setConfirmCefr(e.target.checked)}
-                />
-                <span>
-                  Tôi xác nhận các từ vựng đúng cấp độ CEFR và các trường dữ
-                  liệu đã được đối soát chính xác.
-                </span>
-              </label>
+              <div className="space-y-1">
+                <label
+                  htmlFor="confirm-cefr-checkbox"
+                  className={`flex items-start gap-2.5 cursor-pointer text-xs font-medium ${
+                    !confirmCefr &&
+                    (commitAttempted ||
+                      Boolean(
+                        commitError &&
+                          translateAdminError(commitError).fieldErrors[
+                            'confirmCefr'
+                          ],
+                      ))
+                      ? 'text-destructive font-semibold'
+                      : 'text-foreground'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    id="confirm-cefr-checkbox"
+                    aria-invalid={
+                      !confirmCefr &&
+                      (commitAttempted ||
+                        Boolean(
+                          commitError &&
+                            translateAdminError(commitError).fieldErrors[
+                              'confirmCefr'
+                            ],
+                        ))
+                    }
+                    aria-describedby={
+                      !confirmCefr &&
+                      (commitAttempted ||
+                        Boolean(
+                          commitError &&
+                            translateAdminError(commitError).fieldErrors[
+                              'confirmCefr'
+                            ],
+                        ))
+                        ? 'confirm-cefr-error'
+                        : undefined
+                    }
+                    className="mt-0.5 size-4 rounded border-border text-primary focus:ring-primary"
+                    checked={confirmCefr}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setConfirmCefr(next);
+                      if (next && confirmSourceRights && commitError) {
+                        const err = translateAdminError(commitError);
+                        if (
+                          err.fieldErrors['confirmSourceRights'] ||
+                          err.fieldErrors['confirmCefr'] ||
+                          err.title.includes('cam kết')
+                        ) {
+                          setCommitError(null);
+                        }
+                      }
+                    }}
+                  />
+                  <span>
+                    Tôi xác nhận các từ vựng đúng cấp độ CEFR và các trường dữ
+                    liệu đã được đối soát chính xác.
+                  </span>
+                </label>
+                {!confirmCefr &&
+                  (commitAttempted ||
+                    Boolean(
+                      commitError &&
+                        translateAdminError(commitError).fieldErrors[
+                          'confirmCefr'
+                        ],
+                    )) && (
+                    <p
+                      id="confirm-cefr-error"
+                      role="alert"
+                      className="text-[11px] text-destructive font-medium pl-6.5 flex items-center gap-1.5"
+                    >
+                      <AlertTriangle className="size-3 shrink-0" />
+                      <span>
+                        Vui lòng xác nhận đối soát từ vựng đúng cấp độ CEFR.
+                      </span>
+                    </p>
+                  )}
+              </div>
             </div>
           </div>
 
@@ -1142,15 +1551,33 @@ export function BulkImportStudio() {
               size="sm"
               className="text-xs h-11"
               disabled={isCommitting}
-              onClick={() => setIsCommitModalOpen(false)}
+              onClick={() => {
+                setIsCommitModalOpen(false);
+                setCommitAttempted(false);
+              }}
             >
               Hủy bỏ
             </Button>
 
             <Button
               className={`${primaryButton} text-xs gap-1.5`}
-              disabled={!confirmSourceRights || !confirmCefr || isCommitting}
-              onClick={handleExecuteCommit}
+              disabled={
+                !confirmSourceRights ||
+                !confirmCefr ||
+                isCommitting ||
+                decisionStats.create + decisionStats.reuse > 100
+              }
+              onClick={() => {
+                setCommitAttempted(true);
+                if (
+                  !confirmSourceRights ||
+                  !confirmCefr ||
+                  decisionStats.create + decisionStats.reuse > 100
+                ) {
+                  return;
+                }
+                handleExecuteCommit();
+              }}
             >
               {isCommitting ? (
                 <>
@@ -1482,27 +1909,294 @@ export function BulkImportStudio() {
           </div>
         </div>
       )}
+
+      {/* Source Data Viewer & Editor Dialog */}
+      <Dialog open={isSourceDialogOpen} onOpenChange={setIsSourceDialogOpen}>
+        <DialogContent className="sm:max-w-3xl max-w-4xl w-full p-6 space-y-4">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-foreground">
+              {fileName
+                ? `Xem & Chỉnh sửa: ${fileName}`
+                : `Xem & Chỉnh sửa dữ liệu nguồn (${format})`}
+            </DialogTitle>
+            <DialogDescription className="text-xs text-text-muted mt-1">
+              Xem toàn bộ nội dung tệp hoặc chỉnh sửa trực tiếp. Bấm &quot;Lưu
+              thay đổi&quot; để cập nhật dữ liệu nguồn trước khi kiểm tra xem
+              trước.
+            </DialogDescription>
+          </DialogHeader>
+
+          {/* Toolbar inside dialog */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/60 bg-muted/30 px-3 py-2 text-xs">
+            <div className="flex items-center gap-2 font-mono text-[11px] text-text-muted">
+              <Badge
+                variant="outline"
+                className="font-bold text-[10px] uppercase text-primary border-primary/30"
+              >
+                {format}
+              </Badge>
+              <span>{dialogDraftText.length.toLocaleString()} ký tự</span>
+              <span>•</span>
+              <span>
+                ~
+                {dialogDraftText
+                  ? dialogDraftText.split('\n').length.toLocaleString()
+                  : 0}{' '}
+                dòng
+              </span>
+              <span>•</span>
+              <span>{formatBytes(new Blob([dialogDraftText]).size)}</span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {format === 'JSON' && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 text-xs px-2 gap-1"
+                  onClick={handlePrettifyJson}
+                >
+                  <Sparkles className="size-3 text-amber-500" />
+                  <span>Định dạng JSON</span>
+                </Button>
+              )}
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 text-xs px-2 gap-1"
+                onClick={handleCopyContent}
+              >
+                {isCopied ? (
+                  <>
+                    <Check className="size-3 text-emerald-600" />
+                    <span className="text-emerald-600 font-medium">
+                      Đã sao chép
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="size-3" />
+                    <span>Sao chép</span>
+                  </>
+                )}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-7 text-xs px-2 text-text-muted hover:text-destructive"
+                onClick={() => {
+                  setDialogDraftText('');
+                  setJsonFormatError(null);
+                }}
+              >
+                <span>Xóa nội dung</span>
+              </Button>
+            </div>
+          </div>
+
+          {/* Format Error Notice */}
+          {jsonFormatError && (
+            <Alert className="border-destructive/40 bg-destructive/10 text-destructive text-xs py-2">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="size-3.5 shrink-0" />
+                <span>{jsonFormatError}</span>
+              </div>
+            </Alert>
+          )}
+
+          {/* Editor in Dialog */}
+          <div className="space-y-1">
+            <textarea
+              style={{ fieldSizing: 'fixed' }}
+              className="font-mono text-xs leading-relaxed h-[52vh] max-h-[52vh] w-full rounded-xl border border-input bg-surface p-3.5 focus:outline-none focus:ring-2 focus:ring-primary/40 resize-none overflow-y-auto [field-sizing:fixed]"
+              placeholder={
+                format === 'CSV'
+                  ? 'headword,meaningVi,cefrLevel,ipa,partOfSpeech\napple,quả táo,A1,/ˈæp.əl/,noun\nbanana,quả chuối,A1,/bəˈnæn.ə/,noun'
+                  : '[\n  {\n    "headword": "apple",\n    "meaningVi": "quả táo",\n    "cefrLevel": "A1"\n  }\n]'
+              }
+              value={dialogDraftText}
+              onChange={(e) => {
+                setDialogDraftText(e.target.value);
+                if (jsonFormatError) setJsonFormatError(null);
+              }}
+            />
+          </div>
+
+          <DialogFooter className="mt-4 -mx-6 -mb-6 px-6 py-4 bg-muted/40 border-t border-border/60 rounded-b-2xl flex flex-col sm:flex-row items-center justify-between gap-3 sm:justify-between">
+            <div className="flex items-center gap-2 text-xs text-text-muted hidden sm:flex">
+              <Info className="size-3.5 text-primary shrink-0" />
+              <span>
+                Nhấn &quot;Lưu thay đổi&quot; để áp dụng dữ liệu nguồn trước khi
+                kiểm tra xem trước.
+              </span>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 w-full sm:w-auto">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 min-w-[120px] gap-2 text-sm font-semibold flex-1 sm:flex-none"
+                onClick={() => {
+                  setIsSourceDialogOpen(false);
+                  setJsonFormatError(null);
+                }}
+              >
+                <X className="size-4" />
+                <span>Hủy bỏ</span>
+              </Button>
+
+              <Button
+                type="button"
+                className={`${primaryButton} h-11 min-w-[140px] gap-2 text-sm font-semibold flex-1 sm:flex-none`}
+                onClick={handleSaveDialogDraft}
+              >
+                <Check className="size-4" />
+                <span>Lưu thay đổi</span>
+              </Button>
+            </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
 
-function AdminErrorDisplay({ error }: { error: unknown }) {
+function AdminErrorDisplay({
+  error,
+  onReturnToPreview,
+  onFocusControl,
+}: {
+  error: unknown;
+  onReturnToPreview?: () => void;
+  onFocusControl?: (id: string) => void;
+}) {
   const formatted = translateAdminError(error);
 
   return (
-    <Alert className="border-destructive/40 bg-destructive/10 text-destructive">
-      <div className="flex items-start gap-2.5">
-        <AlertTriangle className="size-4 shrink-0 mt-0.5" />
-        <div className="text-xs space-y-1">
-          <div className="font-bold text-sm">{formatted.title}</div>
-          <p>{formatted.summary}</p>
+    <Alert
+      role="alert"
+      aria-live="polite"
+      className="border-destructive/40 bg-destructive/10 text-destructive rounded-xl p-4 shadow-sm"
+    >
+      <div className="flex items-start gap-3">
+        <AlertTriangle className="size-5 shrink-0 mt-0.5 text-destructive" />
+        <div className="text-xs space-y-2 flex-1">
+          <div>
+            <h4 className="font-bold text-sm text-destructive">
+              {formatted.title}
+            </h4>
+            <p className="text-destructive/90 mt-0.5">{formatted.summary}</p>
+          </div>
+
           {formatted.reasons.length > 0 && (
-            <ul className="list-disc pl-4 space-y-0.5 mt-1">
-              {formatted.reasons.map((r, i) => (
-                <li key={i}>{r}</li>
-              ))}
-            </ul>
+            <div className="space-y-1.5 pt-1 border-t border-destructive/20">
+              <span className="font-semibold text-[11px] uppercase tracking-wider text-destructive/80">
+                Chi tiết lỗi phát hiện ({formatted.reasons.length}):
+              </span>
+              <ul className="space-y-1 pl-0">
+                {formatted.reasons.map((reason, i) => {
+                  const isDecisionLimit =
+                    reason.includes('giới hạn') ||
+                    reason.includes('100 dòng') ||
+                    reason.includes('quyết định') ||
+                    Boolean(formatted.fieldErrors['decisions']);
+                  const isRightsError =
+                    reason.includes('bản quyền') ||
+                    reason.includes('tự biên soạn') ||
+                    Boolean(formatted.fieldErrors['confirmSourceRights']);
+                  const isCefrError =
+                    reason.includes('CEFR') ||
+                    Boolean(formatted.fieldErrors['confirmCefr']);
+
+                  return (
+                    <li
+                      key={i}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 py-1.5 px-2.5 rounded-lg bg-destructive/10 text-destructive text-xs"
+                    >
+                      <span className="leading-relaxed font-medium">
+                        • {reason}
+                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0 self-start sm:self-auto">
+                        {onReturnToPreview && isDecisionLimit && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-6 text-[11px] border-destructive/40 text-destructive hover:bg-destructive/15 gap-1"
+                            onClick={onReturnToPreview}
+                          >
+                            <ArrowLeft className="size-3" />
+                            <span>Quay lại Xem trước</span>
+                          </Button>
+                        )}
+                        {onFocusControl && isRightsError && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-6 text-[11px] border-destructive/40 text-destructive hover:bg-destructive/15 gap-1"
+                            onClick={() =>
+                              onFocusControl('confirm-source-rights-checkbox')
+                            }
+                          >
+                            <span>Đến ô cam kết</span>
+                          </Button>
+                        )}
+                        {onFocusControl && isCefrError && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-6 text-[11px] border-destructive/40 text-destructive hover:bg-destructive/15 gap-1"
+                            onClick={() =>
+                              onFocusControl('confirm-cefr-checkbox')
+                            }
+                          >
+                            <span>Đến ô CEFR</span>
+                          </Button>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
           )}
+
+          {formatted.nextActions.length > 0 && (
+            <div className="pt-1 text-[11px] text-destructive/80 space-y-0.5">
+              <span className="font-semibold uppercase tracking-wider text-[10px]">
+                Hướng dẫn xử lý:
+              </span>
+              <ul className="list-disc pl-4 space-y-0.5">
+                {formatted.nextActions.map((action, i) => (
+                  <li key={i}>{action}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {formatted.technicalDetails &&
+            (formatted.technicalDetails.code ||
+              formatted.technicalDetails.requestId ||
+              formatted.technicalDetails.status !== undefined) && (
+              <div className="pt-1.5 border-t border-destructive/15 flex flex-wrap items-center gap-2 text-[10px] text-destructive/70 font-mono">
+                {formatted.technicalDetails.code && (
+                  <span>Mã lỗi: {formatted.technicalDetails.code}</span>
+                )}
+                {formatted.technicalDetails.status !== undefined && (
+                  <span>HTTP: {formatted.technicalDetails.status}</span>
+                )}
+                {formatted.technicalDetails.requestId && (
+                  <span>
+                    Request ID: {formatted.technicalDetails.requestId}
+                  </span>
+                )}
+              </div>
+            )}
         </div>
       </div>
     </Alert>

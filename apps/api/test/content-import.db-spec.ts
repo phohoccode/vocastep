@@ -147,6 +147,324 @@ class FaultRepository extends ImportRepository {
 }
 
 void describe('bulk text import on guarded local database', () => {
+  void it('04N: rejects an oversized 453 CREATE / 47 SKIP plan, then commits an explicitly reduced valid plan once as DRAFT', async () => {
+    await adminFixture(async (f) => {
+      const source = input(
+        f,
+        '04n-500',
+        Array.from({ length: 500 }, (_, i) => ({
+          headword: `${f.namespace} word ${i}`,
+          meaningVi: `Nghĩa tự soạn ${i}`,
+          cefrLevel: 'A1',
+        })),
+      );
+      const post = (suffix: string, key = randomUUID()) =>
+        request(f.app.getHttpServer())
+          .post(`/api/v1/admin/content-imports${suffix}`)
+          .set('Authorization', 'Bearer ' + f.principals.get('ADMIN')!)
+          .set('Origin', 'http://localhost:3000')
+          .set('X-Request-ID', '04n-db')
+          .set('Idempotency-Key', key);
+      const domainCounts = async () =>
+        Promise.all([
+          f.service.client.topic.count(),
+          f.service.client.vocabularyEntry.count(),
+          f.service.client.vocabularySense.count(),
+          f.service.client.topicVocabulary.count(),
+        ]);
+      const before = await domainCounts();
+      const preview = await post('/preview').send(source).expect(200);
+      assert.equal(
+        (
+          preview.body as {
+            data: { summary: { total: number; valid: number } };
+          }
+        ).data.summary.total,
+        500,
+      );
+      assert.equal(
+        (preview.body as { data: { summary: { valid: number } } }).data.summary
+          .valid,
+        500,
+      );
+      assert.deepEqual(await domainCounts(), before);
+      const staged = await post('').send(source).expect(201);
+      const saved = (staged.body as { data: Created }).data;
+      assert.equal(saved.rows.length, 50);
+      assert.deepEqual(await domainCounts(), before);
+      const rows: Created['rows'] = [];
+      for (let page = 1; page <= 10; page++) {
+        const response = await f.call(
+          'get',
+          `admin/content-imports/${saved.batchId}/rows?page=${page}&limit=50`,
+        );
+        assert.equal(response.status, 200);
+        rows.push(...(response.body as { data: Created['rows'] }).data);
+      }
+      assert.equal(rows.length, 500);
+      const route = `/${saved.batchId}/commit`;
+      const oversized = rows.map((row, i) =>
+        i < 453 ? decision(row.id) : decision(row.id, { action: 'SKIP' }),
+      );
+      for (const decisions of [oversized, oversized.slice(0, 453)]) {
+        const rejected = await post(route)
+          .send(commitInput(saved, decisions))
+          .expect(400);
+        assert.deepEqual(
+          (
+            rejected.body as {
+              error: { details: { field: string; codes: string[] }[] };
+            }
+          ).error.details.map(({ field, codes }) => ({ field, codes })),
+          [{ field: 'decisions', codes: ['arrayMaxSize'] }],
+        );
+        assert.equal(rejected.headers['x-request-id'], '04n-db');
+      }
+      for (const [body, expectedStatus, expectedCode] of [
+        [
+          {
+            ...commitInput(saved, [decision(rows[0].id)]),
+            previewHash: '0'.repeat(64),
+          },
+          409,
+          'PREVIEW_STALE',
+        ],
+        [
+          {
+            ...commitInput(saved, [decision(rows[0].id)]),
+            expectedRevision: 2,
+          },
+          409,
+          'REVISION_CONFLICT',
+        ],
+        [
+          commitInput(saved, [
+            decision(rows[0].id, { confirmSourceRights: undefined }),
+          ]),
+          409,
+          'CONFIRMATION_REQUIRED',
+        ],
+        [
+          commitInput(saved, [
+            decision(rows[0].id, { confirmCefr: undefined }),
+          ]),
+          409,
+          'CONFIRMATION_REQUIRED',
+        ],
+        [
+          commitInput(saved, [
+            decision(rows[0].id, { confirmedFields: ['headword'] }),
+          ]),
+          409,
+          'CONFIRMATION_REQUIRED',
+        ],
+        [commitInput(saved, [decision('missing-row')]), 404, undefined],
+      ] as const) {
+        const rejected = await post(route).send(body).expect(expectedStatus);
+        if (expectedCode)
+          assert(
+            (
+              rejected.body as { error: { details: { codes: string[] }[] } }
+            ).error.details.some((detail) =>
+              detail.codes.includes(expectedCode),
+            ),
+          );
+      }
+      assert.deepEqual(await domainCounts(), before);
+      assert.equal(
+        await f.service.client.contentImportAction.count({
+          where: { batchId: saved.batchId },
+        }),
+        0,
+      );
+      const body = commitInput(
+        saved,
+        rows.slice(0, 100).map((row) => decision(row.id)),
+      );
+      const key = randomUUID();
+      const submissions = await Promise.all([
+        post(route, key).send(body),
+        post(route, key).send(body),
+      ]);
+      const committed = submissions.find((response) => response.status === 200);
+      assert(committed);
+      for (const response of submissions) {
+        assert([200, 409].includes(response.status));
+        if (response.status === 409)
+          assert(
+            (
+              response.body as { error: { details: { codes: string[] }[] } }
+            ).error.details.some((detail) =>
+              detail.codes.includes('ACTION_RUNNING'),
+            ),
+          );
+      }
+      const result = (committed.body as { data: Result & { topicId: string } })
+        .data;
+      assert.equal(result.status, 'SUCCEEDED');
+      assert.equal(result.counts.COMMITTED_DRAFT, 100);
+      assert.equal(result.counts.SKIPPED, 400);
+      assert.equal(result.counts.totalRows, 500);
+      for (const replay of await Promise.all([
+        post(route, key).send(body),
+        post(route, key).send(body),
+      ])) {
+        assert.equal(replay.status, 200);
+        assert.deepEqual((replay.body as { data: unknown }).data, result);
+      }
+      await post(route, key)
+        .send({ ...body, decisions: [...body.decisions].reverse() })
+        .expect(409);
+      await post(route).send(body).expect(409);
+      assert.deepEqual(
+        await domainCounts(),
+        before.map((count, i) => count + (i === 0 ? 1 : 100)),
+      );
+      assert.equal(
+        await f.service.client.vocabularyEntry.count({
+          where: { status: { not: 'DRAFT' } },
+        }),
+        0,
+      );
+      assert.equal(
+        await f.service.client.vocabularySense.count({
+          where: { status: { not: 'DRAFT' } },
+        }),
+        0,
+      );
+      const topic = await f.service.client.topic.findUniqueOrThrow({
+        where: { id: result.topicId },
+        include: editorialTopicInclude,
+      });
+      assert.equal(topic.status, 'DRAFT');
+      assert.equal(topic.publishedAt, null);
+      assert(new PublicationService().topicIssues(topic).length > 0);
+      const capacitySource = input(f, '04n-capacity');
+      capacitySource.target = { topicId: topic.id };
+      const capacityBatch = (await post('').send(capacitySource).expect(201))
+        .body as { data: Created };
+      const capacityResult = (
+        await post(`/${capacityBatch.data.batchId}/commit`)
+          .send(commitInput(capacityBatch.data))
+          .expect(200)
+      ).body as {
+        data: { status: string; rows: { diagnostics: { code: string }[] }[] };
+      };
+      assert.equal(capacityResult.data.status, 'FAILED');
+      assert(
+        capacityResult.data.rows[0].diagnostics.some(
+          (d) => d.code === 'TOPIC_CAPACITY_EXCEEDED',
+        ),
+      );
+      assert.deepEqual(
+        await domainCounts(),
+        before.map((count, i) => count + (i === 0 ? 1 : 100)),
+      );
+    });
+  });
+  void it('04N: identifies missing targets, invalid CEFR and nonexistent entry/sense decisions without duplicate effects', async () => {
+    await adminFixture(async (f) => {
+      const missingTarget = input(f, '04n-missing');
+      missingTarget.target = { topicId: 'missing-topic' };
+      assert.equal(
+        (await f.call('post', 'admin/content-imports/preview', missingTarget))
+          .status,
+        404,
+      );
+      const rows = [
+        {
+          headword: `${f.namespace} invalid`,
+          meaningVi: 'Không cùng cấp độ',
+          cefrLevel: 'A2',
+        },
+        {
+          headword: `${f.namespace} missing`,
+          meaningVi: 'Tham chiếu thiếu',
+          cefrLevel: 'A1',
+        },
+        {
+          headword: `${f.namespace} success`,
+          meaningVi: 'Nghĩa hợp lệ',
+          cefrLevel: 'A1',
+        },
+      ];
+      const saved = await create(f, input(f, '04n-mixed', rows));
+      const post = (batchId: string, body: CommitImportDto) =>
+        request(f.app.getHttpServer())
+          .post(`/api/v1/admin/content-imports/${batchId}/commit`)
+          .set('Authorization', 'Bearer ' + f.principals.get('ADMIN')!)
+          .set('Origin', 'http://localhost:3000')
+          .set('Idempotency-Key', randomUUID())
+          .send(body);
+      const invalid = await post(
+        saved.batchId,
+        commitInput(saved, [decision(saved.rows[0].id)]),
+      ).expect(409);
+      assert.deepEqual(
+        (
+          invalid.body as {
+            error: { details: { field: string; codes: string[] }[] };
+          }
+        ).error.details.map(({ field, codes }) => ({ field, codes })),
+        [{ field: 'rows.1.decision', codes: ['CEFR_MISMATCH'] }],
+      );
+      const mixed = (
+        await post(
+          saved.batchId,
+          commitInput(saved, [
+            decision(saved.rows[1].id, { entryId: 'missing-entry' }),
+            decision(saved.rows[2].id),
+          ]),
+        ).expect(200)
+      ).body as {
+        data: Omit<Result, 'rows'> & {
+          topicId: string;
+          rows: (Result['rows'][number] & {
+            diagnostics: { code: string }[];
+          })[];
+        };
+      };
+      assert.equal(mixed.data.status, 'PARTIAL_FAILED');
+      assert.equal(mixed.data.counts.COMMITTED_DRAFT, 1);
+      assert.equal(mixed.data.counts.FAILED, 1);
+      assert.equal(mixed.data.counts.SKIPPED, 1);
+      assert(
+        mixed.data.rows
+          .find((row) => row.id === saved.rows[1].id)
+          ?.diagnostics.some((d) => d.code === 'ROW_CONFLICT'),
+      );
+      const successful = mixed.data.rows.find(
+        (row) => row.id === saved.rows[2].id,
+      )?.result;
+      assert(successful);
+      const reuseSource = input(f, '04n-reuse', [rows[2]]);
+      reuseSource.target = { topicId: mixed.data.topicId };
+      const reuse = await create(f, reuseSource);
+      const missingSense = (
+        await post(
+          reuse.batchId,
+          commitInput(reuse, [
+            decision(reuse.rows[0].id, {
+              action: 'REUSE',
+              entryId: successful.entryId,
+              senseId: 'missing-sense',
+            }),
+          ]),
+        ).expect(200)
+      ).body as {
+        data: { status: string; rows: { diagnostics: { code: string }[] }[] };
+      };
+      assert.equal(missingSense.data.status, 'FAILED');
+      assert(
+        missingSense.data.rows[0].diagnostics.some(
+          (d) => d.code === 'ROW_CONFLICT',
+        ),
+      );
+      assert.equal(await f.service.client.vocabularySense.count(), 1);
+      assert.equal(await f.service.client.vocabularyEntry.count(), 1);
+      assert.equal(await f.service.client.topicVocabulary.count(), 1);
+    });
+  });
   void it('runs CSV preview/create/commit/results through actual HTTP/auth/Prisma and hides foreign batches', async () => {
     await adminFixture(async (f) => {
       const source = input(f, 'http');

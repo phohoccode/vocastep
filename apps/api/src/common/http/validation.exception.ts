@@ -10,6 +10,8 @@ const rules: Record<string, string> = {
   isNotEmpty: 'Must not be empty.',
   minLength: 'Is shorter than the allowed length.',
   maxLength: 'Exceeds the allowed length.',
+  arrayMaxSize: 'Exceeds the allowed number of items.',
+  equals: 'Must match the required value.',
   isEnum: 'Must be an allowed value.',
   min: 'Is below the allowed minimum.',
   max: 'Exceeds the allowed maximum.',

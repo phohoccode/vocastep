@@ -239,6 +239,13 @@ export function translateAdminError(
         ? error.requestId
         : undefined;
 
+  const rawMessage =
+    typeof errObj?.message === 'string'
+      ? errObj.message
+      : isApiError
+        ? error.message
+        : '';
+
   const fieldErrors: Record<string, string> = {};
   const reasons: string[] = [];
   const nextActions: string[] = [];
@@ -340,11 +347,19 @@ export function translateAdminError(
   if (status === 409) {
     title = 'Xung đột trạng thái nội dung';
     summary =
-      'Xung đột nội dung. Có thể cần gỡ xuất bản các chủ đề liên quan trước khi sửa. Hãy tải lại để đối chiếu.';
+      'Xung đột nội dung. Có thể cần gỡ xuất bản các chủ đề liên quan hoặc tải lại trạng thái mới nhất.';
 
     const unpublishDetail = details.find((d) =>
       d.codes.includes('unpublishRequired'),
     );
+    const staleDetail = details.find(
+      (d) =>
+        d.codes.includes('PREVIEW_STALE') ||
+        d.codes.includes('REVISION_CONFLICT') ||
+        d.field === 'previewHash' ||
+        d.field === 'expectedRevision',
+    );
+
     if (unpublishDetail) {
       summary =
         'Không thể sửa đổi hoặc lưu trữ vì nội dung đang được sử dụng trong các chủ đề đã xuất bản.';
@@ -358,20 +373,66 @@ export function translateAdminError(
       nextActions.push(
         'Sau khi gỡ xuất bản các chủ đề phụ thuộc, bạn có thể chỉnh sửa nội dung này.',
       );
+    } else if (
+      staleDetail ||
+      rawMessage.includes('previewHash') ||
+      rawMessage.includes('revision') ||
+      rawMessage.includes('hết hạn')
+    ) {
+      title = 'Phiên xem trước đã thay đổi hoặc hết hạn';
+      summary =
+        'Dữ liệu hoặc trạng thái lô nhập trên máy chủ đã thay đổi. Phiên xem trước hiện tại không còn hiệu lực.';
+      const msg =
+        staleDetail?.messages.join(' ') ||
+        rawMessage ||
+        'Mã xem trước (previewHash) hoặc số hiệu phiên bản (revision) không còn khớp với máy chủ.';
+      reasons.push(msg);
+      if (staleDetail?.field) {
+        fieldErrors[staleDetail.field] = msg;
+      }
+      nextActions.push(
+        'Tải lại bước Xem trước để cập nhật bản xem trước mới nhất rồi thử lại.',
+      );
     } else {
       reasons.push(
-        'Nội dung đang được liên kết hoặc đã có thay đổi khác trên máy chủ.',
+        rawMessage ||
+          'Nội dung đang được liên kết hoặc đã có thay đổi khác trên máy chủ.',
       );
+      if (requestId) {
+        reasons.push(`Mã yêu cầu (Request ID): ${requestId}`);
+      }
       nextActions.push(
         'Tải lại trang để lấy trạng thái mới nhất rồi thực hiện lại thao tác.',
       );
     }
+
+    return {
+      title,
+      summary,
+      reasons,
+      nextActions,
+      fieldErrors,
+      technicalDetails: { status, code, requestId },
+    };
   }
 
   // 3. Map Validation Errors (400 / 422)
   if (status === 400 || status === 422) {
     title = 'Thông tin chưa hợp lệ';
     summary = 'Vui lòng kiểm tra lại các mục cần điền bên dưới:';
+
+    // Check if this is a bulk import specific error code
+    const isLimitExceeded =
+      code === 'DECISION_LIMIT_EXCEEDED' ||
+      details.some(
+        (d) => d.field === 'decisions' && d.codes.includes('arrayMaxSize'),
+      );
+    const isEmptySelection =
+      code === 'EMPTY_SELECTION' ||
+      details.some(
+        (d) => d.field === 'decisions' && d.codes.includes('arrayMinSize'),
+      );
+    const isConfirmationRequired = code === 'CONFIRMATION_REQUIRED';
 
     // Check if this is a publication quality gate failure
     const isPublishFailure = details.some(
@@ -381,7 +442,55 @@ export function translateAdminError(
         d.field.startsWith('vocabulary'),
     );
 
-    if (isPublishFailure) {
+    const isGenericBackendMessage =
+      !rawMessage ||
+      rawMessage === 'Request validation failed' ||
+      rawMessage === 'Bad Request' ||
+      rawMessage === 'Validation failed';
+
+    if (isLimitExceeded) {
+      title = 'Vượt quá giới hạn dòng cam kết';
+      summary = 'Mỗi lần nạp dữ liệu chỉ được xử lý tối đa 100 dòng quyết định.';
+      const msg =
+        !isGenericBackendMessage && code === 'DECISION_LIMIT_EXCEEDED'
+          ? rawMessage
+          : 'Số lượng quyết định vượt quá giới hạn tối đa 100 dòng cho mỗi lần cam kết (tối đa 100 mục).';
+      reasons.push(msg);
+      fieldErrors['decisions'] = msg;
+      nextActions.push(
+        'Quay lại bước Xem trước, lọc hoặc chuyển bớt các dòng sang "Bỏ qua" (SKIP) để số lượng dòng chọn tối đa là 100.',
+      );
+      nextActions.push(
+        'Các dòng còn lại có thể chia thành nhiều đợt nạp tiếp theo.',
+      );
+    } else if (isEmptySelection) {
+      title = 'Chưa chọn dòng nào để nạp';
+      summary = 'Bạn chưa chọn bất kỳ dòng nào để thực thi cam kết.';
+      const msg =
+        !isGenericBackendMessage && code === 'EMPTY_SELECTION'
+          ? rawMessage
+          : 'Cần có ít nhất 1 dòng được quyết định nạp (CREATE hoặc REUSE).';
+      reasons.push(msg);
+      fieldErrors['decisions'] = msg;
+      nextActions.push(
+        'Quay lại bước Xem trước và chọn ít nhất 1 dòng từ vựng để nạp.',
+      );
+    } else if (isConfirmationRequired) {
+      title = 'Chưa hoàn tất cam kết biên tập';
+      summary =
+        'Vui lòng xác nhận đầy đủ các điều khoản cam kết trước khi thực hiện nạp dữ liệu.';
+      const msg =
+        !isGenericBackendMessage
+          ? rawMessage
+          : 'Bạn cần cam kết bản quyền tự biên soạn và xác nhận cấp độ CEFR cho nội dung.';
+      reasons.push(msg);
+      fieldErrors['confirmSourceRights'] =
+        'Cần cam kết bản quyền tự biên soạn.';
+      fieldErrors['confirmCefr'] = 'Cần xác nhận từ vựng đúng cấp độ CEFR.';
+      nextActions.push(
+        'Tích chọn cả hai ô cam kết biên tập bên dưới dialog xác nhận.',
+      );
+    } else if (isPublishFailure) {
       title = 'Chủ đề chưa thể xuất bản';
       summary = 'Bạn cần hoàn tất một vài mục trước khi xuất bản:';
     }
@@ -390,6 +499,157 @@ export function translateAdminError(
       const field = item.field;
       const codes = item.codes;
       const messages = item.messages;
+
+      // Bulk Import: decisions array bounds
+      if (field === 'decisions') {
+        if (codes.includes('arrayMaxSize')) {
+          if (!fieldErrors['decisions']) {
+            title = 'Vượt quá giới hạn dòng cam kết';
+            summary =
+              'Mỗi lần nạp dữ liệu chỉ được xử lý tối đa 100 dòng quyết định.';
+            const msg =
+              messages.join(' ') ||
+              'Số lượng quyết định vượt quá giới hạn tối đa 100 dòng cho mỗi lần cam kết (tối đa 100 mục).';
+            reasons.push(msg);
+            fieldErrors['decisions'] = msg;
+            if (
+              !nextActions.includes(
+                'Quay lại bước Xem trước và giảm số dòng nạp xuống tối đa 100 dòng.',
+              )
+            ) {
+              nextActions.push(
+                'Quay lại bước Xem trước và giảm số dòng nạp xuống tối đa 100 dòng.',
+              );
+            }
+          }
+        } else if (codes.includes('arrayMinSize')) {
+          if (!fieldErrors['decisions']) {
+            title = 'Chưa chọn dòng nào để nạp';
+            summary = 'Cần chọn ít nhất 1 dòng quyết định nạp.';
+            const msg =
+              messages.join(' ') ||
+              'Danh sách quyết định nạp không được để trống (cần ít nhất 1 dòng).';
+            reasons.push(msg);
+            fieldErrors['decisions'] = msg;
+          }
+        } else {
+          const msg =
+            messages.join(' ') ||
+            codes.join(', ') ||
+            'Danh sách quyết định nạp không hợp lệ.';
+          reasons.push(msg);
+          fieldErrors['decisions'] = msg;
+        }
+        continue;
+      }
+
+      // Bulk Import: nested decisions field (e.g. decisions.0.confirmCefr, decisions.0.confirmSourceRights)
+      const decMatch = field.match(/^decisions\.(\d+)\.(.*)$/);
+      if (decMatch) {
+        const index = parseInt(decMatch[1], 10);
+        const subField = decMatch[2];
+        const rowLabel = `Dòng thứ ${index + 1} trong danh sách nạp`;
+
+        if (subField === 'confirmCefr') {
+          const msg = `${rowLabel}: Chưa xác nhận cấp độ CEFR (${messages.join(' ') || 'Bắt buộc xác nhận'}).`;
+          reasons.push(msg);
+          fieldErrors['confirmCefr'] = msg;
+          fieldErrors[field] = msg;
+          if (
+            !nextActions.includes(
+              'Xác nhận từ vựng đúng cấp độ CEFR trước khi nạp.',
+            )
+          ) {
+            nextActions.push(
+              'Xác nhận từ vựng đúng cấp độ CEFR trước khi nạp.',
+            );
+          }
+        } else if (subField === 'confirmSourceRights') {
+          const msg = `${rowLabel}: Chưa cam kết bản quyền tự biên soạn (${messages.join(' ') || 'Bắt buộc cam kết'}).`;
+          reasons.push(msg);
+          fieldErrors['confirmSourceRights'] = msg;
+          fieldErrors[field] = msg;
+          if (
+            !nextActions.includes(
+              'Cam kết bản quyền tự biên soạn trước khi nạp.',
+            )
+          ) {
+            nextActions.push(
+              'Cam kết bản quyền tự biên soạn trước khi nạp.',
+            );
+          }
+        } else if (subField === 'confirmedFields') {
+          const msg = `${rowLabel}: Danh sách trường xác nhận chưa đầy đủ (${messages.join(' ') || codes.join(', ')}).`;
+          reasons.push(msg);
+          fieldErrors[field] = msg;
+        } else if (subField === 'action') {
+          const msg = `${rowLabel}: Hành động không hợp lệ (chỉ chấp nhận CREATE, REUSE hoặc SKIP).`;
+          reasons.push(msg);
+          fieldErrors[field] = msg;
+        } else if (subField === 'rowId') {
+          const msg = `${rowLabel}: Mã định danh dòng (rowId) không hợp lệ.`;
+          reasons.push(msg);
+          fieldErrors[field] = msg;
+        } else {
+          const msg = `${rowLabel} (${subField}): ${messages.join(' ') || codes.join(', ')}`;
+          reasons.push(msg);
+          fieldErrors[field] = msg;
+        }
+        continue;
+      }
+
+      // Bulk Import: row-level decisions from service conflict (e.g. rows.1.decision)
+      const rowMatch = field.match(/^rows\.(\d+)\.decision$/);
+      if (rowMatch) {
+        const rowNum = rowMatch[1];
+        let msg = `Dòng ${rowNum}: Quyết định nạp chưa hợp lệ.`;
+        if (codes.includes('CONFIRMATION_REQUIRED')) {
+          msg = `Dòng ${rowNum}: Chưa tích chọn đủ cam kết biên tập bắt buộc.`;
+        } else if (messages.length) {
+          msg = `Dòng ${rowNum}: ${messages.join(' ')}`;
+        }
+        reasons.push(msg);
+        fieldErrors[`row-${rowNum}`] = msg;
+        fieldErrors[field] = msg;
+        continue;
+      }
+
+      // Bulk Import: preview hash & expected revision stale / conflict
+      if (
+        field === 'previewHash' ||
+        field === 'expectedRevision' ||
+        codes.includes('PREVIEW_STALE') ||
+        codes.includes('REVISION_CONFLICT')
+      ) {
+        title = 'Phiên xem trước đã thay đổi hoặc hết hạn';
+        summary =
+          'Dữ liệu hoặc trạng thái lô nhập trên máy chủ đã thay đổi. Phiên xem trước hiện tại không còn hiệu lực.';
+        const msg =
+          messages.join(' ') ||
+          'Mã xem trước (previewHash) hoặc số hiệu phiên bản (revision) không còn khớp.';
+        reasons.push(msg);
+        fieldErrors[field] = msg;
+        if (
+          !nextActions.includes(
+            'Tải lại hoặc kiểm tra lại bước Xem trước để cập nhật mã phiên mới nhất.',
+          )
+        ) {
+          nextActions.push(
+            'Tải lại hoặc kiểm tra lại bước Xem trước để cập nhật mã phiên mới nhất.',
+          );
+        }
+        continue;
+      }
+
+      // Bulk Import: target topic validation
+      if (field === 'targetTopicId' || field.startsWith('target')) {
+        const msg =
+          messages.join(' ') ||
+          'Thông tin chủ đề đích chưa hợp lệ hoặc chủ đề không ở trạng thái DRAFT.';
+        reasons.push(msg);
+        fieldErrors[field] = msg;
+        continue;
+      }
 
       // Rule: minimumFiveSenses
       if (codes.includes('minimumFiveSenses') || field === 'vocabulary') {
@@ -556,16 +816,53 @@ export function translateAdminError(
       fieldErrors[field] = genericMsg;
     }
 
+    // Crucial fallback: ensure reasons is NEVER empty when status 400 or 422 occurs
+    if (reasons.length === 0) {
+      if (rawMessage) {
+        reasons.push(rawMessage);
+      } else if (code) {
+        reasons.push(`Mã lỗi máy chủ: ${code}`);
+      } else {
+        reasons.push(
+          'Yêu cầu không được máy chủ chấp nhận. Vui lòng kiểm tra lại thông tin.',
+        );
+      }
+      if (requestId) {
+        reasons.push(`Mã yêu cầu (Request ID): ${requestId}`);
+      }
+    }
+
     if (isPublishFailure && nextActions.length === 0) {
       nextActions.push('Bổ sung các mục từ vựng và tệp media còn thiếu.');
       nextActions.push('Duyệt media cần thiết rồi thử xuất bản lại.');
     }
   }
 
+  // 4. Server errors (500, etc.)
+  if (status >= 500 && status !== 503) {
+    title = '500 — Lỗi máy chủ nội bộ';
+    summary = 'Máy chủ gặp sự cố trong quá trình xử lý yêu cầu.';
+    reasons.push(rawMessage || 'Đã xảy ra sự cố nội bộ phía máy chủ.');
+    if (requestId) {
+      reasons.push(`Mã yêu cầu (Request ID): ${requestId}`);
+    }
+    nextActions.push(
+      'Vui lòng thử lại sau vài phút hoặc liên hệ quản trị viên hệ thống.',
+    );
+    return {
+      title,
+      summary,
+      reasons,
+      nextActions,
+      fieldErrors,
+      technicalDetails: { status, code, requestId },
+    };
+  }
+
   // Fallback next action if none generated
   if (nextActions.length === 0) {
-    nextActions.push('Kiểm tra các trường có thông báo lỗi màu đỏ bên dưới.');
-    nextActions.push('Sửa lại thông tin và nhấn "Lưu bản nháp" để thử lại.');
+    nextActions.push('Kiểm tra các trường có thông báo lỗi màu đỏ.');
+    nextActions.push('Sửa lại thông tin theo hướng dẫn rồi thử lại.');
   }
 
   return {

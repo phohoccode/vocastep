@@ -195,6 +195,72 @@ describe('text import HTTP boundary (offline)', () => {
       .expect(403);
     await post().set('Sec-Fetch-Site', 'cross-site').send(payload).expect(403);
   });
+  it('identifies the decision-count constraint for the 500-row 453 CREATE / 47 SKIP plan', async () => {
+    const response = await post('/batch/commit')
+      .set('Idempotency-Key', randomUUID())
+      .send({
+        expectedRevision: 1,
+        previewHash: 'a'.repeat(64),
+        decisions: Array.from({ length: 500 }, (_, i) =>
+          i < 453
+            ? {
+                rowId: `row-${i}`,
+                action: 'CREATE',
+                confirmSourceRights: true,
+                confirmCefr: true,
+                confirmedFields: ['headword', 'meaningVi', 'cefrLevel'],
+              }
+            : { rowId: `row-${i}`, action: 'SKIP' },
+        ),
+      })
+      .expect(400);
+    expect(response.headers['x-request-id']).toBe('import-http');
+    expect(response.body).toMatchObject({
+      success: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        details: [{ field: 'decisions', codes: ['arrayMaxSize'] }],
+      },
+      requestId: 'import-http',
+    });
+    expect(service.commit).not.toHaveBeenCalled();
+  });
+  it.each([
+    ['confirmSourceRights', false],
+    ['confirmCefr', false],
+    ['confirmSourceRights', null],
+    ['confirmCefr', null],
+    ['confirmSourceRights', 'true'],
+    ['confirmCefr', ''],
+    ['confirmSourceRights', 1],
+  ] as const)(
+    'names invalid scalar %s confirmation rather than collapsing its constraint',
+    async (field, value) => {
+      const response = await post('/batch/commit')
+        .set('Idempotency-Key', randomUUID())
+        .send({
+          expectedRevision: 1,
+          previewHash: 'a'.repeat(64),
+          decisions: [
+            {
+              rowId: 'row',
+              action: 'CREATE',
+              confirmSourceRights: true,
+              confirmCefr: true,
+              [field]: value,
+            },
+          ],
+        })
+        .expect(400);
+      expect(response.body).toMatchObject({
+        error: {
+          code: 'VALIDATION_ERROR',
+          details: [{ field: `decisions.0.${field}`, codes: ['equals'] }],
+        },
+      });
+      expect(service.commit).not.toHaveBeenCalled();
+    },
+  );
   it.each([null, false, 7, 'invalid', [], {}])(
     'rejects malformed commit decision items with validation 400: %j',
     async (item: unknown) => {
@@ -213,6 +279,35 @@ describe('text import HTTP boundary (offline)', () => {
       expect(service.commit).not.toHaveBeenCalled();
     },
   );
+  it.each([
+    { expectedRevision: '1' },
+    { expectedRevision: null },
+    { previewHash: '' },
+    { previewHash: null },
+    { decisions: [] },
+    { decisions: null },
+    { counts: { CREATE: 1 } },
+    { confirmSourceRights: true },
+  ])('rejects malformed or invented commit fields %#', async (extra) => {
+    await post('/batch/commit')
+      .set('Idempotency-Key', randomUUID())
+      .send({
+        expectedRevision: 1,
+        previewHash: 'a'.repeat(64),
+        decisions: [
+          {
+            rowId: 'row',
+            action: 'CREATE',
+            confirmSourceRights: true,
+            confirmCefr: true,
+            confirmedFields: ['headword', 'meaningVi', 'cefrLevel'],
+          },
+        ],
+        ...extra,
+      })
+      .expect(400);
+    expect(service.commit).not.toHaveBeenCalled();
+  });
   it('bounds pagination', async () => {
     await request(app.getHttpServer())
       .get('/api/v1/admin/content-imports/batch/rows?limit=51')

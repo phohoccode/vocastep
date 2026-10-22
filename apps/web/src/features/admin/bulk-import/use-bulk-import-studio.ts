@@ -746,6 +746,7 @@ export function useBulkImportStudio() {
     setIsCommitModalOpen,
     isCommitting,
     commitError,
+    setCommitError,
     batchView,
     actionResult,
     retryingRowId,
