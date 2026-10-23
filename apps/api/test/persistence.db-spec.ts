@@ -35,6 +35,7 @@ void describe('dedicated local database persistence', () => {
           '20261020000000_content_import',
           '20261021000000_enrichment',
           '20261022000000_media_enrichment',
+          '20261023000000_topic_auto_media',
         ],
       );
       stage = 'tables';
@@ -54,6 +55,9 @@ void describe('dedicated local database persistence', () => {
         'contentimportrow',
         'contentimportaction',
         'mediaenrichmentoperation',
+        'mediaautorun',
+        'mediaautoitem',
+        'mediaautoattachment',
       ]) {
         assert(tables.some((table) => table.name.toLowerCase() === name));
       }
@@ -111,7 +115,7 @@ void describe('dedicated local database persistence', () => {
         SELECT CONSTRAINT_NAME AS name, DELETE_RULE AS deletion, UPDATE_RULE AS updateRule
         FROM information_schema.REFERENTIAL_CONSTRAINTS
         WHERE CONSTRAINT_SCHEMA = DATABASE()`;
-      assert.equal(relations.length, 44);
+      assert.equal(relations.length, 46);
       assert(
         relations.some(
           (relation) =>
@@ -145,6 +149,8 @@ void describe('dedicated local database persistence', () => {
         'ContentImportRow_batchId_fkey',
         'ContentImportAction_batchId_fkey',
         'MediaEnrichmentOperation_ownerId_fkey',
+        'MediaAutoItem_runId_fkey',
+        'MediaAutoAttachment_runId_fkey',
         'MediaEnrichmentOperation_mediaId_fkey',
       ]) {
         assert(

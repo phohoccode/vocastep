@@ -17,6 +17,13 @@ import type { ErrorResponse } from '../src/common/http/api-response';
 
 const origin = 'http://localhost:3000';
 export const adminRoutes = [
+  ['get', 'topics/topic/media-auto/plan'],
+  ['post', 'topics/topic/media-auto/runs'],
+  ['get', 'media-auto/runs/run'],
+  ['get', 'media-auto/runs/run/items'],
+  ['post', 'media-auto/runs/run/process'],
+  ['post', 'media-auto/runs/run/items/item/retry'],
+  ['post', 'media-auto/runs/run/items/item/attach'],
   ['get', 'batches'],
   ['post', 'batches/IMPORT/batch/commit'],
   ['post', 'batches/IMPORT/batch/retry'],

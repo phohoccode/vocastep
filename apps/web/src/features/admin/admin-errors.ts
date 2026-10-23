@@ -289,6 +289,21 @@ export function translateAdminError(
   }
 
   if (status === 404) {
+    if (code === 'AUTO_MEDIA_RUN_NOT_FOUND' || code === 'AUTO_MEDIA_ITEM_NOT_FOUND') {
+      title = 'Không tìm thấy tiến trình bổ sung media';
+      summary = 'Tiến trình tự động bổ sung hoặc mục cần xử lý không tồn tại trên máy chủ.';
+      reasons.push(rawMessage || 'Tiến trình có thể đã kết thúc hoặc bị hủy.');
+      nextActions.push('Quay lại chủ đề và khởi tạo lượt bổ sung mới nếu cần.');
+      return {
+        title,
+        summary,
+        reasons,
+        nextActions,
+        fieldErrors,
+        technicalDetails: { status, code, requestId },
+      };
+    }
+
     title = '404 — Không tìm thấy nội dung';
     summary = 'Nội dung yêu cầu không tồn tại hoặc đã bị thay đổi.';
     reasons.push(
@@ -373,8 +388,183 @@ export function translateAdminError(
     };
   }
 
-  // 2. Map 409 Conflict Errors (Unpublish Required, Stale State, Unique violations)
+  if (status === 413) {
+    title = 'Dung lượng yêu cầu vượt quá giới hạn';
+    summary = 'Nội dung hoặc chủ đề vượt quá kích thước xử lý tối đa cho phép.';
+    if (code === 'AUTO_MEDIA_TOPIC_TOO_LARGE') {
+      title = 'Chủ đề vượt quá quy mô cho phép';
+      summary =
+        'Chủ đề có hơn 2000 nghĩa, vượt quá giới hạn an toàn của chức năng tự động bổ sung media.';
+      reasons.push(
+        rawMessage || 'Số lượng nghĩa tối đa được hỗ trợ tự động là 2000.',
+      );
+      nextActions.push(
+        'Tách chủ đề thành các chủ đề nhỏ hơn hoặc bổ sung media theo nhóm thủ công.',
+      );
+    } else {
+      reasons.push(rawMessage || 'Dữ liệu tải lên hoặc payload yêu cầu quá lớn.');
+      nextActions.push('Giảm kích thước dữ liệu gửi lên máy chủ rồi thử lại.');
+    }
+    return {
+      title,
+      summary,
+      reasons,
+      nextActions,
+      fieldErrors,
+      technicalDetails: { status, code, requestId },
+    };
+  }
+
+  // 2. Map 409 Conflict Errors (Unpublish Required, Stale State, Unique violations, Auto Media)
   if (status === 409) {
+    if (code === 'AUTO_MEDIA_PUBLISHED_TARGET') {
+      title = 'Chủ đề đang ở trạng thái xuất bản';
+      summary =
+        'Không thể tự động bổ sung hoặc sửa đổi media khi chủ đề đang PUBLISHED.';
+      reasons.push(
+        rawMessage ||
+          'Cần gỡ xuất bản chủ đề về trạng thái DRAFT trước khi bổ sung media.',
+      );
+      nextActions.push(
+        'Nhấn "Gỡ xuất bản" trong bảng thông tin chủ đề trước khi thực hiện.',
+      );
+      return {
+        title,
+        summary,
+        reasons,
+        nextActions,
+        fieldErrors,
+        technicalDetails: { status, code, requestId },
+      };
+    }
+    if (code === 'AUTO_MEDIA_STALE') {
+      title = 'Bản kế hoạch đã lỗi thời';
+      summary =
+        'Dữ liệu chủ đề hoặc các liên kết từ vựng đã thay đổi trên máy chủ.';
+      reasons.push(
+        rawMessage ||
+          'Mã phiên bản (revision) hiện tại không còn khớp với máy chủ.',
+      );
+      nextActions.push(
+        'Tải lại kế hoạch tự động bổ sung để cập nhật phiên bản mới nhất.',
+      );
+      return {
+        title,
+        summary,
+        reasons,
+        nextActions,
+        fieldErrors,
+        technicalDetails: { status, code, requestId },
+      };
+    }
+    if (code === 'AUTO_MEDIA_BUSY') {
+      title = 'Tiến trình đang bận';
+      summary = 'Một tác vụ xử lý khác đang thực thi trên tiến trình này.';
+      reasons.push(
+        rawMessage || 'Khoá xử lý (lease) của tiến trình đang hoạt động.',
+      );
+      nextActions.push('Vui lòng đợi vài giây rồi thử lại.');
+      return {
+        title,
+        summary,
+        reasons,
+        nextActions,
+        fieldErrors,
+        technicalDetails: { status, code, requestId },
+      };
+    }
+    if (code === 'AUTO_MEDIA_DUPLICATE_RUN') {
+      title = 'Tiến trình đã tồn tại';
+      summary =
+        'Một tiến trình bổ sung media đang được thực thi cho chủ đề này.';
+      reasons.push(
+        rawMessage || 'Vui lòng kiểm tra tiến trình đang chạy hoặc đợi hoàn tất.',
+      );
+      nextActions.push('Mở tiến trình đang hoạt động để tiếp tục xử lý.');
+      return {
+        title,
+        summary,
+        reasons,
+        nextActions,
+        fieldErrors,
+        technicalDetails: { status, code, requestId },
+      };
+    }
+    if (code === 'AUTO_MEDIA_OVERWRITE_CONSENT_REQUIRED') {
+      title = 'Yêu cầu xác nhận ghi đè';
+      summary = 'Mục từ vựng này đã có tệp media liên kết từ trước.';
+      reasons.push(
+        rawMessage ||
+          'Cần xác nhận thay thế tệp media hiện tại bằng ứng viên mới.',
+      );
+      nextActions.push('Tích chọn xác nhận ghi đè media cũ trước khi gắn.');
+      return {
+        title,
+        summary,
+        reasons,
+        nextActions,
+        fieldErrors,
+        technicalDetails: { status, code, requestId },
+      };
+    }
+    if (code === 'AUTO_MEDIA_CANDIDATE_INVALID') {
+      title = 'Ứng viên media không hợp lệ';
+      summary =
+        'Tệp media ứng viên chưa được duyệt hoặc không đủ điều kiện liên kết.';
+      reasons.push(
+        rawMessage ||
+          'Chỉ có thể gắn tệp media đã được duyệt (APPROVED) và đúng loại (ảnh cho nghĩa, audio cho từ).',
+      );
+      nextActions.push('Duyệt media trước hoặc chọn ứng viên media hợp lệ khác.');
+      return {
+        title,
+        summary,
+        reasons,
+        nextActions,
+        fieldErrors,
+        technicalDetails: { status, code, requestId },
+      };
+    }
+    if (code === 'AUTO_MEDIA_RETRY_LIMIT') {
+      title = 'Vượt quá số lần thử lại';
+      summary =
+        'Mục này đã đạt giới hạn thử lại tối đa cho phép trên máy chủ.';
+      reasons.push(
+        rawMessage || 'Không thể thử lại tự động thêm lần nào nữa.',
+      );
+      nextActions.push(
+        'Kiểm tra nguyên nhân lỗi hoặc tìm kiếm / tải lên media thủ công.',
+      );
+      return {
+        title,
+        summary,
+        reasons,
+        nextActions,
+        fieldErrors,
+        technicalDetails: { status, code, requestId },
+      };
+    }
+    if (code === 'AUTO_MEDIA_BUDGET_EXCEEDED') {
+      title = 'Vượt quá hạn mức ký tự TTS';
+      summary =
+        'Số lượng ký tự phát âm cần tạo vượt quá hạn mức tối đa cho phép.';
+      reasons.push(
+        rawMessage ||
+          'Vui lòng giảm số từ cần tạo hoặc điều chỉnh hạn mức ký tự dự toán.',
+      );
+      nextActions.push(
+        'Bỏ chọn bớt các mục từ hoặc liên hệ quản trị viên để nâng hạn mức.',
+      );
+      return {
+        title,
+        summary,
+        reasons,
+        nextActions,
+        fieldErrors,
+        technicalDetails: { status, code, requestId },
+      };
+    }
+
     title = 'Xung đột trạng thái nội dung';
     summary =
       'Xung đột nội dung. Có thể cần gỡ xuất bản các chủ đề liên quan hoặc tải lại trạng thái mới nhất.';
@@ -519,6 +709,19 @@ export function translateAdminError(
       fieldErrors['confirmCefr'] = 'Cần xác nhận từ vựng đúng cấp độ CEFR.';
       nextActions.push(
         'Tích chọn cả hai ô cam kết biên tập bên dưới dialog xác nhận.',
+      );
+    } else if (code === 'AUTO_MEDIA_TTS_CONSENT_REQUIRED') {
+      title = 'Chưa xác nhận điều khoản TTS';
+      summary =
+        'Yêu cầu cam kết bản quyền và xác nhận định mức ký tự trước khi tạo giọng nói phát âm.';
+      const msg =
+        rawMessage ||
+        'Bạn cần xác nhận cam kết bản quyền và đồng ý định mức ký tự TTS.';
+      reasons.push(msg);
+      fieldErrors['confirmRights'] =
+        'Cần cam kết bản quyền sử dụng giọng đọc TTS.';
+      nextActions.push(
+        'Tích chọn ô xác nhận cam kết bản quyền TTS trước khi bắt đầu tạo phát âm.',
       );
     } else if (isPublishFailure) {
       title = 'Chủ đề chưa thể xuất bản';

@@ -16,6 +16,7 @@ const names = [
   '20261020000000_content_import',
   '20261021000000_enrichment',
   '20261022000000_media_enrichment',
+  '20261023000000_topic_auto_media',
 ];
 const baseTables = [
   'user',
@@ -63,6 +64,9 @@ export async function inspectDatabase(
     'enrichmentsuggestion',
     'enrichmentdecision',
     'mediaenrichmentoperation',
+    'mediaautorun',
+    'mediaautoitem',
+    'mediaautoattachment',
   ]);
   if (tables.some(({ name }) => !allowed.has(name.toLowerCase())))
     throw new Error('Unexpected schema; operation refused.');

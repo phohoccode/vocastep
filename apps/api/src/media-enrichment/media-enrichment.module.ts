@@ -20,6 +20,6 @@ import { MediaEnrichmentRepository } from './media-enrichment.repository';
     MediaEnrichmentService,
     MediaEnrichmentRepository,
   ],
-  exports: [GoogleTtsProvider],
+  exports: [GoogleTtsProvider, MediaEnrichmentService],
 })
 export class MediaEnrichmentModule {}

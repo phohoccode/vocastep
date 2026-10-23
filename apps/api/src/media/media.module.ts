@@ -18,6 +18,6 @@ import { S3StorageProvider, StorageProvider } from './storage.provider';
     { provide: StorageProvider, useExisting: S3StorageProvider },
     { provide: MediaRepository, useClass: PrismaMediaRepository },
   ],
-  exports: [MediaService],
+  exports: [MediaService, StorageProvider],
 })
 export class MediaModule {}

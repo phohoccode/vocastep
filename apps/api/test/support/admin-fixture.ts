@@ -149,6 +149,15 @@ async function createAdminFixture(
         select: { id: true },
       });
       await service.client.$transaction([
+        service.client.mediaAutoAttachment.deleteMany({
+          where: { ownerId: { in: owned.users } },
+        }),
+        service.client.mediaAutoItem.deleteMany({
+          where: { run: { ownerId: { in: owned.users } } },
+        }),
+        service.client.mediaAutoRun.deleteMany({
+          where: { ownerId: { in: owned.users } },
+        }),
         service.client.mediaEnrichmentOperation.deleteMany({
           where: { ownerId: { in: owned.users } },
         }),

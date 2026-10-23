@@ -58,6 +58,7 @@ import { MediaCleanupModal } from './media-cleanup-modal';
 import { BatchDashboard } from './batches/batch-dashboard';
 import { BatchDetail } from './batches/batch-detail';
 import { ReviewQueue } from './review-queue/review-queue';
+import { TopicAutoMediaModal } from './topic-auto-media/topic-auto-media-modal';
 import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/components/auth-provider';
 import {
@@ -1123,6 +1124,8 @@ function TopicVocabulary({
 }) {
   const call = useAdmin();
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [autoMediaOpen, setAutoMediaOpen] = useState(false);
+  const hasAttachedMedia = useRef(false);
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
   const [searchQuery, setSearchQuery] = useState('');
   const [filter, setFilter] = useState<
@@ -1216,15 +1219,28 @@ function TopicVocabulary({
           </p>
         </div>
 
-        <Button
-          type="button"
-          disabled={disabled}
-          onClick={() => setPickerOpen(true)}
-          className={`${primaryButton} gap-2 text-xs font-semibold shadow-xs`}
-        >
-          <FolderPlus className="size-4" aria-hidden />
-          <span>Thêm từ / nghĩa vào chủ đề</span>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button
+            type="button"
+            disabled={disabled}
+            onClick={() => setAutoMediaOpen(true)}
+            variant="outline"
+            className="gap-2 text-xs font-semibold shadow-xs border-primary/40 text-primary hover:bg-primary/5 cursor-pointer"
+          >
+            <Sparkles className="size-4 text-primary" aria-hidden />
+            <span>Tự động bổ sung Media</span>
+          </Button>
+
+          <Button
+            type="button"
+            disabled={disabled}
+            onClick={() => setPickerOpen(true)}
+            className={`${primaryButton} gap-2 text-xs font-semibold shadow-xs`}
+          >
+            <FolderPlus className="size-4" aria-hidden />
+            <span>Thêm từ / nghĩa vào chủ đề</span>
+          </Button>
+        </div>
       </div>
 
       <TopicSensePickerModal
@@ -1241,6 +1257,21 @@ function TopicVocabulary({
               }),
             ),
           );
+        }}
+      />
+
+      <TopicAutoMediaModal
+        open={autoMediaOpen}
+        onOpenChange={(nextOpen) => {
+          setAutoMediaOpen(nextOpen);
+          if (!nextOpen && hasAttachedMedia.current) {
+            hasAttachedMedia.current = false;
+            void action(async () => {});
+          }
+        }}
+        topic={topic}
+        onMediaAttached={() => {
+          hasAttachedMedia.current = true;
         }}
       />
 

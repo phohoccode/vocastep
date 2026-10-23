@@ -87,6 +87,26 @@ const isEnrichment = (s) =>
   /^(?:CREATE|ALTER) TABLE `Enrichment(?:Suggestion|Decision)`/.test(s);
 const isMediaEnrichment = (s) =>
   /^(?:CREATE|ALTER) TABLE `MediaEnrichmentOperation`/.test(s);
+const isMediaAuto = (s) =>
+  /^(?:CREATE|ALTER) TABLE `MediaAuto(?:Run|Item|Attachment)`/.test(s);
+const autoMigration = readFileSync(
+  path.join(
+    root,
+    'prisma/migrations/20261023000000_topic_auto_media/migration.sql',
+  ),
+  'utf8',
+);
+if (
+  canonical(autoMigration) !==
+  canonical(statements(result.stdout).filter(isMediaAuto).join(';'))
+) {
+  console.error('Topic auto media migration drift.');
+  process.exit(1);
+}
+result.stdout =
+  statements(result.stdout)
+    .filter((s) => !isMediaAuto(s))
+    .join(';\n') + ';';
 const mediaEnrichmentMigration = readFileSync(
   path.join(
     root,
@@ -367,5 +387,5 @@ if (
   process.exit(1);
 }
 console.log(
-  'PASS: all twelve reviewed migrations and expression CHECKs match the schema (offline).',
+  'PASS: all thirteen reviewed migrations and expression CHECKs match the schema (offline).',
 );

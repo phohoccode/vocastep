@@ -483,6 +483,65 @@ model MediaUploadIntent {
   @@index([createdById, expiresAt])
 }
 
+// Topic orchestration only. Provider charge/recovery receipts stay in Stage5.
+model MediaAutoRun {
+  id            String   @id @default(cuid()) @db.VarChar(30)
+  ownerId       String   @db.VarChar(30)
+  topicId       String   @db.VarChar(30)
+  requestKey    String   @db.Char(36)
+  inputHash     String   @db.Char(64)
+  revision      String   @db.Char(64)
+  options       Json
+  leaseToken    String?  @db.Char(36)
+  leaseUntil    DateTime? @db.DateTime(3)
+  createdAt     DateTime @default(now()) @db.DateTime(3)
+  updatedAt     DateTime @updatedAt @db.DateTime(3)
+  items         MediaAutoItem[]
+  attachments   MediaAutoAttachment[]
+
+  @@unique([ownerId, requestKey])
+  @@unique([ownerId, inputHash])
+  @@index([ownerId, createdAt])
+  @@index([topicId])
+}
+
+model MediaAutoItem {
+  id            String   @id @default(cuid()) @db.VarChar(30)
+  runId         String   @db.VarChar(30)
+  ordinal       Int
+  type          MediaType
+  targetId      String   @db.VarChar(30)
+  snapshot      Json
+  status        String   @default("PENDING") @db.VarChar(20)
+  result        Json
+  operationKey  String   @unique @db.Char(36)
+  operationId   String?  @db.VarChar(30)
+  attempts      Int      @default(0)
+  errorCode     String?  @db.VarChar(60)
+  createdAt     DateTime @default(now()) @db.DateTime(3)
+  updatedAt     DateTime @updatedAt @db.DateTime(3)
+  run           MediaAutoRun @relation(fields: [runId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([runId, type, targetId])
+  @@unique([runId, ordinal])
+  @@index([runId, status, ordinal])
+}
+
+// Atomic attach receipt, independent of asset review and provider execution.
+model MediaAutoAttachment {
+  id            String   @id @default(cuid()) @db.VarChar(30)
+  runId         String   @db.VarChar(30)
+  ownerId       String   @db.VarChar(30)
+  requestKey    String   @db.Char(36)
+  inputHash     String   @db.Char(64)
+  result        Json
+  createdAt     DateTime @default(now()) @db.DateTime(3)
+  run           MediaAutoRun @relation(fields: [runId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([ownerId, requestKey])
+  @@index([runId])
+}
+
 model LearningSession {
   id                  String                    @id @default(cuid()) @db.VarChar(30)
   userId              String                    @db.VarChar(30)

@@ -25,3 +25,4 @@ import './media-enrichment.db-spec';
 import './real-data.db-spec';
 import './topics-pagination.db-spec';
 import './stage6-batches.db-spec';
+import './media-auto.db-spec';
