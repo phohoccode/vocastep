@@ -432,7 +432,7 @@ test('safe status errors, empty attempt and offline recovery use API state', asy
     [403, 'Bạn không có quyền truy cập bài học này.'],
     [404, 'Không tìm thấy bài học hoặc bài học không thuộc tài khoản của bạn.'],
     [409, 'Trạng thái bài học đã thay đổi'],
-    [422, 'Chủ đề chưa có đủ từ vựng'],
+    [422, 'Hiện chưa thể bắt đầu học chủ đề này'],
     [400, 'Câu trả lời hoặc trình độ chưa phù hợp'],
     [500, 'Dịch vụ học tập chưa khả dụng'],
     [503, 'Dịch vụ học tập chưa khả dụng'],
@@ -790,11 +790,61 @@ test('topic learning requires matching CEFR and retries safe session creation fa
   });
   await page.getByRole('button', { name: 'Bắt đầu / tiếp tục học' }).click();
   await expect(
-    page.getByRole('alert').filter({ hasText: 'Chủ đề chưa có đủ từ vựng' }),
+    page.getByRole('alert').filter({ hasText: 'Hiện chưa thể bắt đầu học chủ đề này' }),
   ).toBeVisible();
   failure = false;
   await page.getByRole('button', { name: 'Bắt đầu / tiếp tục học' }).click();
   await expect(page.getByRole('link', { name: 'Tiếp tục học' })).toBeVisible();
+});
+
+test('07O incident: 422 NOT_ENOUGH_PLAYABLE_VOCABULARY renders distinct playable vocabulary alert and requestId', async ({
+  page,
+}) => {
+  await catalogue(page);
+  await signIn(page);
+  await page.goto('/topics/sample-topic');
+  await page.getByRole('link', { name: 'Chọn trình độ để học' }).click();
+  await page.locator('input[type=radio][value=A1]').check();
+  await page.getByRole('button', { name: 'Khám phá chủ đề' }).click();
+
+  await page.route('**/api/v1/learning/sessions', (route) => {
+    return route.fulfill({
+      status: 422,
+      json: {
+        success: false,
+        message:
+          'This topic is not ready for practice. Please choose another topic or try again later.',
+        error: {
+          code: 'LEARNING_TOPIC_NOT_READY',
+          details: [
+            {
+              field: 'topic',
+              codes: ['NOT_ENOUGH_PLAYABLE_VOCABULARY'],
+              messages: [
+                'This topic does not yet have enough distinct playable words.',
+              ],
+            },
+          ],
+        },
+        requestId: 'b4054af4-99c8-4cb6-99ee-404cb0180c2d',
+      },
+    });
+  });
+
+  await page.getByRole('button', { name: 'Bắt đầu / tiếp tục học' }).click();
+
+  const alert = page.getByRole('alert');
+  await expect(alert).toBeVisible();
+  await expect(alert).toContainText('Chưa đủ từ vựng phân biệt để luyện tập');
+  await expect(alert).toContainText(
+    'Chủ đề hiện chưa đủ số từ khác nhau đáp ứng điều kiện để bắt đầu học.',
+  );
+  await expect(alert).toContainText('b4054af4-99c8-4cb6-99ee-404cb0180c2d');
+  await expect(alert).not.toContainText('thiếu ảnh');
+  await expect(alert).not.toContainText('thiếu audio');
+  await expect(
+    alert.getByRole('link', { name: 'Khám phá chủ đề khác' }),
+  ).toBeVisible();
 });
 
 for (const type of LEARNING_ACTIVITY_ORDER)

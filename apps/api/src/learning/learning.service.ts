@@ -13,6 +13,7 @@ import type { AnswerInputDto, CreateLearningSessionDto } from './learning.dto';
 import {
   ACTIVITY_ORDER,
   contentSnapshot,
+  learningReadiness,
   generateQuestions,
   json,
   MAX_RESPONSES,
@@ -197,6 +198,22 @@ export class LearningService {
     return this.repository.transaction((unit) =>
       this.createInStore(userId, input, unit),
     );
+  }
+  readiness(slug: string) {
+    return this.repository.transaction(async (unit) => {
+      const topic = needed(await unit.topic(slug));
+      return {
+        topicSlug: topic.slug,
+        level: topic.cefrLevel,
+        ...learningReadiness(
+          topic,
+          this.publication,
+          this.config?.get('MEDIA', { infer: true })?.publicBaseUrl,
+          this.config?.get('NODE_ENV', { infer: true }),
+        ),
+        checkedAt: new Date().toISOString(),
+      };
+    });
   }
 
   /** AssignmentService owns the surrounding Serializable transaction and retry budget. */

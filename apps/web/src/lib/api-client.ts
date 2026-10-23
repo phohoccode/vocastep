@@ -44,6 +44,7 @@ import type {
   ReportPeriodQuery,
   ReportOverviewQuery,
   ReportLearningQuery,
+  LearnerTopicReadiness,
 } from './types';
 import {
   arrayOf,
@@ -62,6 +63,7 @@ import {
   isLearningSession,
   isLearningAttempt,
   isLearningReceipt,
+  isLearnerTopicReadiness,
 } from './learning-contracts';
 import {
   isLearnerDashboardData,
@@ -105,6 +107,7 @@ export class ApiClientError extends Error {
   readonly code: string;
   readonly details: FieldValidationError[];
   readonly requestId?: string;
+  readonly reasons: string[];
 
   constructor(
     status: number,
@@ -112,6 +115,7 @@ export class ApiClientError extends Error {
     message: string,
     details: FieldValidationError[] = [],
     requestId?: string,
+    reasons: string[] = [],
   ) {
     super(message);
     this.name = 'ApiClientError';
@@ -119,6 +123,7 @@ export class ApiClientError extends Error {
     this.code = code;
     this.details = details;
     this.requestId = requestId;
+    this.reasons = reasons;
   }
 }
 
@@ -152,6 +157,36 @@ function safeString(value: unknown, fallback: string): string {
   return typeof value === 'string' && value.length <= 200 ? value : fallback;
 }
 
+function safeReasons(
+  error: Record<string, unknown>,
+  failure: Record<string, unknown>,
+): string[] {
+  const reasons: string[] = [];
+  const check = (list: unknown) => {
+    if (Array.isArray(list)) {
+      for (const item of list) {
+        if (typeof item === 'string' && item.length <= 100) reasons.push(item);
+        else if (isRecord(item) && typeof item.code === 'string')
+          reasons.push(item.code);
+        else if (isRecord(item) && typeof item.reason === 'string')
+          reasons.push(item.reason);
+        else if (isRecord(item) && Array.isArray(item.codes)) {
+          for (const c of item.codes) {
+            if (typeof c === 'string' && c.length <= 100) reasons.push(c);
+          }
+        }
+      }
+    }
+  };
+  check(error.reasons);
+  check(error.reasonCodes);
+  check(error.details);
+  check(failure.reasons);
+  check(failure.reasonCodes);
+  check(failure.details);
+  return reasons;
+}
+
 function safeDetails(value: unknown): FieldValidationError[] {
   if (!Array.isArray(value)) return [];
   return value.slice(0, 50).flatMap((item) => {
@@ -172,7 +207,34 @@ function safeDetails(value: unknown): FieldValidationError[] {
           )
           .slice(0, 10)
       : [];
-    return [{ field: item.field.slice(0, 100), codes, messages }];
+    const displayCount =
+      typeof item.displayCount === 'number'
+        ? item.displayCount
+        : typeof item.linked === 'number'
+          ? item.linked
+          : undefined;
+    const eligibleCount =
+      typeof item.eligibleCount === 'number'
+        ? item.eligibleCount
+        : typeof item.selected === 'number'
+          ? item.selected
+          : undefined;
+    const minRequired =
+      typeof item.minRequired === 'number'
+        ? item.minRequired
+        : typeof item.required === 'number'
+          ? item.required
+          : undefined;
+    return [
+      {
+        field: item.field.slice(0, 100),
+        codes,
+        messages,
+        ...(displayCount !== undefined ? { displayCount } : {}),
+        ...(eligibleCount !== undefined ? { eligibleCount } : {}),
+        ...(minRequired !== undefined ? { minRequired } : {}),
+      },
+    ];
   });
 }
 
@@ -234,6 +296,7 @@ export async function request<T>(
       ),
       safeDetails(error.details),
       safeString(failure.requestId, response.headers.get('X-Request-ID') ?? ''),
+      safeReasons(error, failure),
     );
   }
   const empty: unknown = undefined;
@@ -256,6 +319,14 @@ export const api = {
       '/learning/sessions',
       isLearningSession,
       { method: 'POST', body: JSON.stringify(input) },
+      token,
+    );
+  },
+  learningReadiness(token: string, slug: string) {
+    return request<LearnerTopicReadiness>(
+      `/learning/topics/${encodeURIComponent(slug)}/readiness`,
+      isLearnerTopicReadiness,
+      {},
       token,
     );
   },

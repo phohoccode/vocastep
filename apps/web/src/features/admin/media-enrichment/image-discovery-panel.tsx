@@ -14,6 +14,7 @@ import {
   RefreshCw,
   X,
   FileCheck,
+  ImageIcon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -69,11 +70,14 @@ export function ImageDiscoveryPanel({
   const [loading, setLoading] = useState(Boolean(headword));
   const [error, setError] = useState<string | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
+  const [imageErrors, setImageErrors] = useState<Record<string, boolean>>({});
+  const [modalImageError, setModalImageError] = useState(false);
 
   // Detail Modal / Candidate Inspection
   const [inspectedCandidate, setInspectedCandidate] = useState<ImageCandidate | null>(null);
   const [confirmSenseMatch, setConfirmSenseMatch] = useState(false);
   const [confirmRights, setConfirmRights] = useState(false);
+  const [confirmShareAlike, setConfirmShareAlike] = useState(false);
   const [customAltText, setCustomAltText] = useState('');
   const [importing, setImporting] = useState(false);
   const [importSuccess, setImportSuccess] = useState<AdminMedia | null>(null);
@@ -148,8 +152,10 @@ export function ImageDiscoveryPanel({
 
   const openInspection = (candidate: ImageCandidate) => {
     setInspectedCandidate(candidate);
+    setModalImageError(false);
     setConfirmSenseMatch(false);
     setConfirmRights(false);
+    setConfirmShareAlike(false);
     setCustomAltText(
       meaningVi
         ? `Minh họa cho nét nghĩa: ${meaningVi} (${headword})`
@@ -160,6 +166,11 @@ export function ImageDiscoveryPanel({
 
   const handleImport = async () => {
     if (!inspectedCandidate || !confirmSenseMatch || !confirmRights) return;
+    const needsShareAlike =
+      inspectedCandidate.restrictions?.includes('SHARE_ALIKE') ||
+      inspectedCandidate.license === 'CC_BY_SA';
+    if (needsShareAlike && !confirmShareAlike) return;
+
     setImporting(true);
     setError(null);
     try {
@@ -170,7 +181,8 @@ export function ImageDiscoveryPanel({
           targetSenseId: senseId,
           targetEntryId: entryId,
           confirmRights: true,
-          altText: customAltText.trim(),
+          acceptShareAlike: needsShareAlike ? true : undefined,
+          altText: customAltText.trim() || `Minh họa nét nghĩa ${meaningVi || headword}`,
         }),
       );
       setImportSuccess(result.asset);
@@ -193,14 +205,18 @@ export function ImageDiscoveryPanel({
   };
 
   // Helper for license badge styling (clean pill badge)
-  const renderLicenseBadge = (license: ImageLicenseType, status: string) => {
+  const renderLicenseBadge = (
+    license: ImageLicenseType,
+    status: string,
+    licenseName?: string,
+  ) => {
     if (status === 'BLOCKED') {
       return (
         <Badge
           variant="secondary"
           className="border-rose-300 bg-rose-500/15 text-rose-800 text-[10px] font-semibold"
         >
-          Bị chặn (Blocked)
+          Không đủ điều kiện (Blocked)
         </Badge>
       );
     }
@@ -214,13 +230,23 @@ export function ImageDiscoveryPanel({
         </Badge>
       );
     }
-    if (license === 'CC_BY' || license === 'CC_BY_SA') {
+    if (license === 'CC_BY') {
       return (
         <Badge
           variant="secondary"
           className="border-sky-300 bg-sky-500/15 text-sky-800 text-[10px] font-semibold"
         >
-          {license.replace('_', '-')} (Ghi công)
+          {licenseName || 'CC-BY'} (Ghi công)
+        </Badge>
+      );
+    }
+    if (license === 'CC_BY_SA') {
+      return (
+        <Badge
+          variant="secondary"
+          className="border-indigo-300 bg-indigo-500/15 text-indigo-800 text-[10px] font-semibold"
+        >
+          {licenseName || 'CC-BY-SA'} (Chia sẻ tương tự)
         </Badge>
       );
     }
@@ -240,7 +266,10 @@ export function ImageDiscoveryPanel({
       <div className="rounded-xl border border-border/70 bg-muted/20 p-3.5 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-baseline gap-2 text-xs">
-            <span className="text-text-muted">Từ khóa:</span>
+            <span className="font-semibold text-foreground text-sm">
+              Tìm ảnh minh họa cho nét nghĩa cụ thể
+            </span>
+            <span className="text-text-muted">· Từ khóa:</span>
             <span className="font-bold text-foreground text-sm">
               {headword || 'Chưa có từ'}
             </span>
@@ -265,8 +294,8 @@ export function ImageDiscoveryPanel({
         <div className="flex items-center gap-2 rounded-lg border border-amber-200/80 bg-amber-50/50 px-2.5 py-1.5 text-[11px] text-amber-900">
           <AlertTriangle className="size-3.5 text-amber-600 shrink-0" aria-hidden />
           <p className="leading-snug">
-            <strong>Lưu ý đa nghĩa:</strong> Chọn ảnh minh họa đúng nét nghĩa{' '}
-            <em>&ldquo;{meaningVi || headword}&rdquo;</em>, tránh chọn ảnh mang nghĩa khác của từ.
+            <strong>Cảnh báo đa nghĩa:</strong> Chọn ảnh minh họa đúng nét nghĩa{' '}
+            <em>&ldquo;{meaningVi || headword}&rdquo;</em> (ví dụ: từ <em>accommodation</em> có thể mang nghĩa nơi ở/chỗ trọ hoặc sự điều tiết của mắt). Tránh chọn ảnh mang nghĩa khác của từ; bạn có thể điều chỉnh từ khóa tìm kiếm nếu cần.
           </p>
         </div>
       </div>
@@ -442,18 +471,44 @@ export function ImageDiscoveryPanel({
                 >
                   {/* Fixed Aspect Thumbnail Container */}
                   <div className="relative aspect-[4/3] w-full overflow-hidden bg-muted/30">
-                    <img
-                      src={candidate.thumbnailUrl || candidate.url}
-                      alt={candidate.title}
-                      className="size-full object-cover transition-transform duration-200 group-hover:scale-105"
-                      loading="lazy"
-                    />
+                    {candidate.url && !imageErrors[candidate.id] ? (
+                      <img
+                        src={candidate.url}
+                        alt={candidate.title || 'Ảnh minh họa'}
+                        className="size-full object-cover transition-transform duration-200 group-hover:scale-105"
+                        loading="lazy"
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        onError={() =>
+                          setImageErrors((prev) => ({ ...prev, [candidate.id]: true }))
+                        }
+                      />
+                    ) : (
+                      <div className="size-full flex flex-col items-center justify-center p-3 text-center bg-muted/20 text-text-muted select-none">
+                        <ImageIcon className="size-8 text-text-muted/50 mb-1" aria-hidden />
+                        <span className="text-[11px] font-medium leading-tight">
+                          Chưa có ảnh xem trước
+                        </span>
+                        <span className="text-[10px] text-text-muted/70 mt-0.5">
+                          {candidate.mime === 'image/svg+xml'
+                            ? 'Tệp vector SVG'
+                            : 'Có thể xem trên trang nguồn'}
+                        </span>
+                      </div>
+                    )}
 
                     {/* Subtle Top-Left License Pill */}
-                    <div className="absolute top-2 left-2 z-10">
+                    <div className="absolute top-2 left-2 z-10 flex flex-wrap gap-1">
                       <span className="backdrop-blur-xs bg-black/60 text-white text-[10px] px-2 py-0.5 rounded-md font-medium shadow-xs">
-                        {candidate.license.replace('_', '-')}
+                        {candidate.license === 'CC0' || candidate.license === 'PDM'
+                          ? 'CC0 / Public Domain'
+                          : candidate.licenseName || candidate.license.replace('_', '-')}
                       </span>
+                      {isBlocked && (
+                        <span className="backdrop-blur-xs bg-rose-600/90 text-white text-[10px] px-1.5 py-0.5 rounded-md font-bold shadow-xs">
+                          Bị chặn
+                        </span>
+                      )}
                     </div>
 
                     {/* Quick Preview Icon Button */}
@@ -477,8 +532,16 @@ export function ImageDiscoveryPanel({
                         {candidate.title || 'Ảnh không tên'}
                       </h5>
                       <p className="text-[11px] text-text-muted line-clamp-1">
-                        Nguồn: {candidate.provider} · {candidate.creator || 'Ẩn danh'}
+                        Nguồn: {candidate.provider} ·{' '}
+                        {candidate.creator?.trim()
+                          ? candidate.creator
+                          : 'Chưa có thông tin tác giả'}
                       </p>
+                      {isBlocked && (
+                        <p className="text-[10px] text-rose-700 font-medium line-clamp-1">
+                          Không đủ điều kiện (Blocked)
+                        </p>
+                      )}
                     </div>
 
                     {/* Card Actions */}
@@ -488,9 +551,10 @@ export function ImageDiscoveryPanel({
                         variant="ghost"
                         size="sm"
                         onClick={() => openInspection(candidate)}
+                        aria-label="Chi tiết bản quyền"
                         className="text-[11px] h-7 px-2 text-text-muted hover:text-foreground"
                       >
-                        Chi tiết
+                        Chi tiết bản quyền
                       </Button>
 
                       <Button
@@ -498,7 +562,7 @@ export function ImageDiscoveryPanel({
                         disabled={isBlocked}
                         onClick={() => openInspection(candidate)}
                         className={`${
-                          isBlocked ? 'opacity-50' : primaryButton
+                          isBlocked ? 'opacity-50 cursor-not-allowed' : primaryButton
                         } text-[11px] h-7 px-2.5 font-semibold gap-1`}
                       >
                         {isBlocked ? 'Bị chặn' : 'Chọn ảnh này'}
@@ -580,11 +644,38 @@ export function ImageDiscoveryPanel({
                   <div className="md:col-span-5 space-y-3">
                     {/* Controlled Size Image Preview Container */}
                     <div className="w-full h-56 sm:h-64 md:h-72 rounded-xl border border-border/80 bg-neutral-900/5 dark:bg-neutral-950 flex items-center justify-center overflow-hidden p-2 relative">
-                      <img
-                        src={inspectedCandidate.url}
-                        alt={inspectedCandidate.title || 'Ảnh xem trước'}
-                        className="max-h-full max-w-full object-contain rounded-lg shadow-2xs"
-                      />
+                      {inspectedCandidate.url && !modalImageError ? (
+                        <img
+                          src={inspectedCandidate.url}
+                          alt={inspectedCandidate.title || 'Ảnh xem trước'}
+                          className="max-h-full max-w-full object-contain rounded-lg shadow-2xs"
+                          referrerPolicy="no-referrer"
+                          onError={() => setModalImageError(true)}
+                        />
+                      ) : (
+                        <div className="flex flex-col items-center justify-center p-6 text-center space-y-2 text-text-muted">
+                          <ImageIcon className="size-12 text-text-muted/40" aria-hidden />
+                          <p className="text-xs font-semibold text-foreground">
+                            Chưa có ảnh xem trước raster
+                          </p>
+                          <p className="text-[11px] text-text-muted max-w-xs leading-relaxed">
+                            {inspectedCandidate.mime === 'image/svg+xml'
+                              ? 'Tệp này ở định dạng SVG. Để bảo đảm an toàn, hệ thống không nhúng mã vector trực tiếp.'
+                              : 'Máy chủ chưa cung cấp ảnh xem trước khả dụng cho tệp này.'}
+                          </p>
+                          {inspectedCandidate.sourceUrl && (
+                            <a
+                              href={inspectedCandidate.sourceUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs text-primary hover:underline inline-flex items-center gap-1 mt-1 font-medium"
+                            >
+                              <span>Mở tệp trên Wikimedia Commons</span>
+                              <ExternalLink className="size-3" />
+                            </a>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     {/* Source & License Tags */}
@@ -593,20 +684,21 @@ export function ImageDiscoveryPanel({
                         {renderLicenseBadge(
                           inspectedCandidate.license,
                           inspectedCandidate.rightsStatus,
+                          inspectedCandidate.licenseName,
                         )}
                         <Badge variant="outline" className="text-[10px]">
                           {inspectedCandidate.provider}
                         </Badge>
                       </div>
 
-                      {inspectedCandidate.url && (
+                      {inspectedCandidate.sourceUrl && (
                         <a
-                          href={inspectedCandidate.url}
+                          href={inspectedCandidate.sourceUrl}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="text-primary hover:underline inline-flex items-center gap-1 text-[11px]"
                         >
-                          <span>Xem ảnh gốc</span>
+                          <span>Xem trang nguồn Commons</span>
                           <ExternalLink className="size-3" />
                         </a>
                       )}
@@ -626,14 +718,19 @@ export function ImageDiscoveryPanel({
                       <div className="grid grid-cols-3 gap-2">
                         <span className="text-text-muted font-medium">Tác giả / Nguồn:</span>
                         <span className="col-span-2 text-foreground">
-                          {inspectedCandidate.creator || 'Ẩn danh'} ({inspectedCandidate.provider})
+                          {inspectedCandidate.creator?.trim()
+                            ? inspectedCandidate.creator
+                            : 'Chưa có thông tin tác giả'}{' '}
+                          ({inspectedCandidate.provider})
                         </span>
                       </div>
                       <div className="grid grid-cols-3 gap-2">
                         <span className="text-text-muted font-medium">Giấy phép:</span>
                         <span className="col-span-2 flex items-center gap-2">
                           <span className="font-semibold text-primary">
-                            {inspectedCandidate.licenseName}
+                            {inspectedCandidate.license === 'CC0' || inspectedCandidate.license === 'PDM'
+                              ? 'Creative Commons Zero (CC0 / Public Domain)'
+                              : inspectedCandidate.licenseName}
                           </span>
                           {inspectedCandidate.licenseUrl && (
                             <a
@@ -650,7 +747,7 @@ export function ImageDiscoveryPanel({
                       </div>
                       <div className="grid grid-cols-3 gap-2">
                         <span className="text-text-muted font-medium">Ghi công chuẩn:</span>
-                        <span className="col-span-2 text-[10px] font-mono text-text-muted break-all bg-surface p-1.5 rounded border border-border/50">
+                        <span className="col-span-2 text-[10px] font-mono text-text-muted break-all bg-surface p-1.5 rounded border border-border/50 select-all">
                           {inspectedCandidate.attribution}
                         </span>
                       </div>
@@ -658,14 +755,48 @@ export function ImageDiscoveryPanel({
 
                     {/* Blocked Warning */}
                     {inspectedCandidate.rightsStatus === 'BLOCKED' && (
-                      <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive space-y-1">
-                        <div className="flex items-center gap-1.5 font-bold">
-                          <AlertTriangle className="size-4" />
+                      <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-3.5 text-xs text-destructive space-y-2">
+                        <div className="flex items-center gap-1.5 font-bold text-sm">
+                          <AlertTriangle className="size-4 shrink-0" />
                           <span>Không được phép nhập hình ảnh này</span>
                         </div>
-                        <p>{inspectedCandidate.restrictionReason}</p>
+                        <p className="leading-relaxed font-medium">
+                          {inspectedCandidate.restrictionReason ||
+                            'Tệp không đáp ứng điều kiện bản quyền hoặc định dạng lưu trữ.'}
+                        </p>
+                        {inspectedCandidate.restrictions &&
+                          inspectedCandidate.restrictions.length > 0 && (
+                            <div className="pt-1.5 border-t border-destructive/20 space-y-1">
+                              <span className="text-[11px] font-semibold text-destructive/90">
+                                Mã ràng buộc từ máy chủ:
+                              </span>
+                              <div className="flex flex-wrap gap-1">
+                                {inspectedCandidate.restrictions.map((r) => (
+                                  <span
+                                    key={r}
+                                    className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-destructive/15 text-destructive border border-destructive/30"
+                                  >
+                                    {r}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
                       </div>
                     )}
+
+                    {/* Share-Alike Notice if applicable */}
+                    {inspectedCandidate.rightsStatus !== 'BLOCKED' &&
+                      (inspectedCandidate.restrictions?.includes('SHARE_ALIKE') ||
+                        inspectedCandidate.license === 'CC_BY_SA') && (
+                        <div className="flex items-start gap-2 rounded-lg border border-sky-200 bg-sky-50/60 p-2.5 text-xs text-sky-950">
+                          <Info className="size-4 text-sky-600 shrink-0 mt-0.5" />
+                          <div className="leading-snug">
+                            <strong>Yêu cầu Share-Alike (CC BY-SA):</strong> Khi sử dụng hình ảnh này,
+                            sản phẩm phái sinh phải được phát hành dưới cùng giấy phép tương thích.
+                          </div>
+                        </div>
+                      )}
 
                     {/* Alt Text Input */}
                     {inspectedCandidate.rightsStatus !== 'BLOCKED' && (
@@ -730,6 +861,22 @@ export function ImageDiscoveryPanel({
                             <strong>Bản nháp (DRAFT)</strong> chờ kiểm duyệt.
                           </span>
                         </label>
+
+                        {/* Checkbox 3: Share-Alike Acceptance */}
+                        {(inspectedCandidate.restrictions?.includes('SHARE_ALIKE') ||
+                          inspectedCandidate.license === 'CC_BY_SA') && (
+                          <label className="flex items-start gap-2.5 p-2 rounded-lg border border-sky-300/60 bg-sky-50/50 hover:bg-sky-50 cursor-pointer transition-colors">
+                            <input
+                              type="checkbox"
+                              checked={confirmShareAlike}
+                              onChange={(e) => setConfirmShareAlike(e.target.checked)}
+                              className="mt-0.5 rounded border-border text-primary focus:ring-primary size-4 shrink-0"
+                            />
+                            <span className="text-sky-950 leading-snug">
+                              Tôi đồng ý tuân thủ nghĩa vụ <strong>Chia sẻ tương tự (Share-Alike)</strong> theo điều khoản giấy phép.
+                            </span>
+                          </label>
+                        )}
                       </div>
                     )}
                   </div>
@@ -755,10 +902,18 @@ export function ImageDiscoveryPanel({
                     Đóng
                   </Button>
 
-                  {inspectedCandidate.rightsStatus !== 'BLOCKED' && (
+                  {inspectedCandidate.rightsStatus !== 'BLOCKED' ? (
                     <Button
                       type="button"
-                      disabled={!confirmSenseMatch || !confirmRights || importing}
+                      disabled={
+                        !confirmSenseMatch ||
+                        !confirmRights ||
+                        ((inspectedCandidate.restrictions?.includes('SHARE_ALIKE') ||
+                          inspectedCandidate.license === 'CC_BY_SA') &&
+                          !confirmShareAlike) ||
+                        importing ||
+                        !customAltText.trim()
+                      }
                       onClick={() => void handleImport()}
                       className={`${primaryButton} text-xs h-8 px-4 font-semibold gap-1.5`}
                     >
@@ -773,6 +928,15 @@ export function ImageDiscoveryPanel({
                           <span>Xác nhận & Nhập bản nháp (DRAFT)</span>
                         </>
                       )}
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      disabled
+                      className="opacity-50 text-xs h-8 px-4 font-semibold gap-1.5 bg-muted text-text-muted cursor-not-allowed"
+                    >
+                      <AlertTriangle className="size-3.5" />
+                      <span>Bị chặn (Không thể nhập)</span>
                     </Button>
                   )}
                 </div>

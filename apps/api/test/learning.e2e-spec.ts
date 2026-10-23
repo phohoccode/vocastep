@@ -1,7 +1,11 @@
 import { Test } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import type { INestApplication } from '@nestjs/common';
+import {
+  HttpException,
+  ServiceUnavailableException,
+  type INestApplication,
+} from '@nestjs/common';
 import type { App } from 'supertest/types';
 import request from 'supertest';
 import type { OpenAPIObject } from '@nestjs/swagger';
@@ -25,6 +29,7 @@ type SessionView = Awaited<ReturnType<LearningService['create']>>;
 type AttemptView = Awaited<ReturnType<LearningService['start']>>;
 const data = <T>(r: request.Response): T => (r.body as { data: T }).data;
 const routes = [
+  ['get', 'topics/sample-topic/readiness'],
   ['post', 'sessions'],
   ['get', 'sessions/private'],
   ['post', 'sessions/private/activities/AUDIO_TO_WORD/attempts'],
@@ -132,6 +137,101 @@ describe('Learning API with real service, guards and serializers (offline)', () 
   afterAll(async () => {
     await app.close();
   });
+  it('07L: explains a checked missing-image rejection without persisting a learning session', async () => {
+    repository.topic.vocabulary[0].vocabularySense.imageMedia = null;
+    const response = await call('post', 'sessions', {
+      topicSlug: repository.topic.slug,
+    }).expect(422);
+    expect(response.body as unknown).toMatchObject({
+      success: false,
+      error: {
+        code: 'LEARNING_TOPIC_NOT_READY',
+        details: [{ field: 'topic', codes: ['MISSING_APPROVED_IMAGES'] }],
+      },
+      requestId: 'learning-http',
+    });
+    expect(repository.sessions.size).toBe(0);
+    expect(repository.attempts.size).toBe(0);
+  });
+  it('07L: preflight and create use the same reasons; a later content change still rejects atomically', async () => {
+    const path = `topics/${repository.topic.slug}/readiness`;
+    const before = await call('get', path).expect(200);
+    expect(
+      (before.body as { data: { learningReady: boolean } }).data.learningReady,
+    ).toBe(true);
+    expect(before.headers['cache-control']).toBe('no-store');
+    expect(repository.sessions.size).toBe(0);
+    repository.topic.vocabulary[0].vocabularySense.entry.pronunciationAudio =
+      null;
+    const preflight = await call('get', path).expect(200);
+    const reasons = (preflight.body as { data: { reasonCodes: string[] } }).data
+      .reasonCodes;
+    expect(reasons).toEqual(['MISSING_APPROVED_AUDIO']);
+    const rejected = await call('post', 'sessions', {
+      topicSlug: repository.topic.slug,
+    }).expect(422);
+    expect(
+      (
+        rejected.body as { error: { details: { codes: string[] }[] } }
+      ).error.details.flatMap((d) => d.codes),
+    ).toEqual(reasons);
+    expect(repository.sessions.size).toBe(0);
+    expect(repository.questions.size).toBe(0);
+    expect(repository.answers.size).toBe(0);
+    await call('get', path + '?role=ADMIN').expect(400);
+    repository.topic.status = 'DRAFT';
+    await call('get', path).expect(404);
+    const hidden = await call('post', 'sessions', {
+      topicSlug: repository.topic.slug,
+    }).expect(404);
+    expect(
+      (hidden.body as { error: { details: unknown[] } }).error.details,
+    ).toEqual([]);
+  });
+  it.each([
+    [new Error('private-database-secret'), 500, 'INTERNAL_SERVER_ERROR'],
+    [
+      new ServiceUnavailableException('private-config-secret'),
+      503,
+      'SERVICE_UNAVAILABLE',
+    ],
+    [
+      new HttpException('unrelated-business-error', 422),
+      422,
+      'UNPROCESSABLE_ENTITY',
+    ],
+  ] as const)(
+    '07L: preserves unrelated failure semantics %#',
+    async (error, status, code) => {
+      const transaction = jest
+        .spyOn(repository, 'transaction')
+        .mockRejectedValueOnce(error);
+      try {
+        const response = await call('post', 'sessions', {
+          topicSlug: repository.topic.slug,
+        }).expect(status);
+        expect(response.body as unknown).toMatchObject({
+          success: false,
+          error: { code, details: [] },
+          requestId: 'learning-http',
+        });
+        expect(JSON.stringify(response.body)).not.toContain(error.message);
+        expect(repository.sessions.size).toBe(0);
+        transaction.mockRejectedValueOnce(error);
+        const preflight = await call(
+          'get',
+          `topics/${repository.topic.slug}/readiness`,
+        ).expect(status);
+        expect(preflight.body as unknown).toMatchObject({
+          success: false,
+          error: { code, details: [] },
+          requestId: 'learning-http',
+        });
+      } finally {
+        transaction.mockRestore();
+      }
+    },
+  );
   it('uses configured gateway metadata for extensionless session create/start/resume without leaking keys', async () => {
     repository.topic = managedLearningTopic(gateway);
     const session = await create();
@@ -453,7 +553,12 @@ describe('Learning API with real service, guards and serializers (offline)', () 
     const paths = Object.keys(schema.paths).filter((p) =>
       p.startsWith('/api/v1/learning/'),
     );
-    expect(paths).toHaveLength(7);
+    expect(paths).toHaveLength(8);
+    expect(
+      schema.paths['/api/v1/learning/topics/{slug}/readiness']?.get?.responses[
+        '200'
+      ],
+    ).toBeDefined();
     for (const path of paths) {
       const operation = schema.paths[path].post ?? schema.paths[path].get;
       expect(operation?.security).toEqual([{ accessToken: [] }]);

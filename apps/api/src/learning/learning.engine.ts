@@ -1,8 +1,11 @@
 import { randomBytes, randomInt } from 'node:crypto';
+import { ConflictException, Logger } from '@nestjs/common';
 import {
-  ConflictException,
-  UnprocessableEntityException,
-} from '@nestjs/common';
+  LearningTopicNotReadyException,
+  type LearningReadinessReason,
+  type PlayableSelectionDiagnostics,
+  type SelectionRejectionCode,
+} from './learning-readiness.error';
 import { LearningActivityType } from '../generated/prisma/enums';
 import type { MediaAsset, Prisma } from '../generated/prisma/client';
 import { browserMediaUrl, mediaGatewayBase } from '../config/media-url';
@@ -171,26 +174,65 @@ export function contentSnapshot(
     !topic.publishedAt ||
     topic.publishedAt > new Date()
   )
-    throw new UnprocessableEntityException();
+    throw new LearningTopicNotReadyException(['TOPIC_NOT_PUBLISHED']);
+  const publicationIssues = publication.topicIssues(topic);
+  const reasons: LearningReadinessReason[] = [];
+  for (const issue of publicationIssues)
+    for (const code of issue.codes) {
+      if (code === 'minimumFiveSenses')
+        reasons.push('NOT_ENOUGH_PLAYABLE_VOCABULARY');
+      else if (code === 'levelMismatch' || code === 'invalidLevel')
+        reasons.push('CONTENT_LEVEL_MISMATCH');
+      else if (
+        (code === 'mediaRequired' || code === 'reviewRequired') &&
+        issue.field.includes('.image')
+      )
+        reasons.push('MISSING_APPROVED_IMAGES');
+      else if (
+        (code === 'mediaRequired' || code === 'reviewRequired') &&
+        issue.field.includes('.audio')
+      )
+        reasons.push('MISSING_APPROVED_AUDIO');
+      else if (
+        issue.field.includes('.image') ||
+        issue.field.includes('.audio') ||
+        issue.field.startsWith('coverMedia')
+      )
+        reasons.push('MEDIA_NOT_READY');
+      else reasons.push('CONTENT_QUALITY_REVIEW_REQUIRED');
+    }
   if (
-    publication.topicIssues(topic).length ||
     topic.vocabulary.some(
       ({ vocabularySense: sense }) =>
         sense.status !== 'PUBLISHED' || sense.entry.status !== 'PUBLISHED',
     )
   )
-    throw new UnprocessableEntityException();
+    reasons.push('CONTENT_REVIEW_PENDING');
+  if (reasons.length) throw new LearningTopicNotReadyException(reasons);
   const selected: ContentItem[] = [];
   const headwords = new Set<string>(),
     images = new Set<string>(),
     audios = new Set<string>();
-  for (const { vocabularySense: sense } of topic.vocabulary) {
+  const rejections: PlayableSelectionDiagnostics['rejections'] = [];
+  let rejected = 0;
+  for (const [
+    index,
+    { vocabularySense: sense },
+  ] of topic.vocabulary.entries()) {
     const imageUrl = sense.imageMedia?.publicUrl,
       audioUrl = sense.entry.pronunciationAudio?.publicUrl;
-    if (!imageUrl || !audioUrl) throw new UnprocessableEntityException();
+    if (!imageUrl || !audioUrl)
+      throw new LearningTopicNotReadyException(['MEDIA_NOT_READY']);
     const headword = normalizeAnswer(sense.entry.headword);
-    if (headwords.has(headword) || images.has(imageUrl) || audios.has(audioUrl))
+    const codes: SelectionRejectionCode[] = [];
+    if (headwords.has(headword)) codes.push('duplicateHeadword');
+    if (images.has(imageUrl)) codes.push('sharedImage');
+    if (audios.has(audioUrl)) codes.push('sharedAudio');
+    if (codes.length) {
+      rejected++;
+      if (rejections.length < 50) rejections.push({ index, codes });
       continue;
+    }
     headwords.add(headword);
     images.add(imageUrl);
     audios.add(audioUrl);
@@ -203,13 +245,65 @@ export function contentSnapshot(
     });
     if (selected.length === MAX_QUESTIONS) break;
   }
-  if (selected.length < 5) throw new UnprocessableEntityException();
+
+  if (selected.length < 5) {
+    // Reached only after every linked row passed publication/status/media review.
+    // Count the full candidate set independently of the greedy selected subset.
+    const selection: PlayableSelectionDiagnostics = {
+      linked: topic.vocabulary.length,
+      eligibleStatus: topic.vocabulary.length,
+      mediaApproved: topic.vocabulary.length,
+      uniqueHeadwords: new Set(
+        topic.vocabulary.map(({ vocabularySense: s }) =>
+          normalizeAnswer(s.entry.headword),
+        ),
+      ).size,
+      uniqueImages: new Set(
+        topic.vocabulary.map(
+          ({ vocabularySense: s }) => s.imageMedia!.publicUrl,
+        ),
+      ).size,
+      uniqueAudio: new Set(
+        topic.vocabulary.map(
+          ({ vocabularySense: s }) => s.entry.pronunciationAudio!.publicUrl,
+        ),
+      ).size,
+      selected: selected.length,
+      required: 5,
+      rejections,
+      rejectionsTruncated: rejected > rejections.length,
+    };
+    const reasons: LearningReadinessReason[] = [
+      'NOT_ENOUGH_PLAYABLE_VOCABULARY',
+    ];
+    if (
+      selection.uniqueHeadwords >= 5 &&
+      (selection.uniqueImages < 5 || selection.uniqueAudio < 5)
+    )
+      reasons.push('ACTIVITY_MEDIA_NOT_READY');
+    new Logger('LearningSnapshot').debug(
+      JSON.stringify({
+        event: 'playable_selection_rejected',
+        linked: selection.linked,
+        eligibleStatus: selection.eligibleStatus,
+        mediaApproved: selection.mediaApproved,
+        uniqueHeadwords: selection.uniqueHeadwords,
+        uniqueImages: selection.uniqueImages,
+        uniqueAudio: selection.uniqueAudio,
+        selected: selection.selected,
+        required: selection.required,
+        rejected,
+        sampledRejectionCodes: [...new Set(rejections.flatMap((r) => r.codes))],
+      }),
+    );
+    throw new LearningTopicNotReadyException(reasons, selection);
+  }
   const answers = selected.flatMap((item) => [item.headword, item.meaningVi]);
   const stems = selected
     .flatMap((item) => [item.imageUrl, item.audioUrl])
     .map((url) => new URL(url).pathname.split('/').at(-1)?.split('.')[0]);
   if (new Set(stems).size !== stems.length)
-    throw new UnprocessableEntityException();
+    throw new LearningTopicNotReadyException(['ACTIVITY_MEDIA_NOT_READY']);
   // Per-answer directories and shared filename prefixes can reveal the hidden
   // audio/image pairing even when both final filenames look opaque.
   for (const kind of ['imageUrl', 'audioUrl'] as const) {
@@ -217,10 +311,11 @@ export function contentSnapshot(
       const url = new URL(item[kind]);
       return url.origin + url.pathname.slice(0, url.pathname.lastIndexOf('/'));
     });
-    if (new Set(parents).size !== 1) throw new UnprocessableEntityException();
+    if (new Set(parents).size !== 1)
+      throw new LearningTopicNotReadyException(['ACTIVITY_MEDIA_NOT_READY']);
   }
   if (new Set(stems.map((stem) => stem?.slice(0, 8))).size !== stems.length)
-    throw new UnprocessableEntityException();
+    throw new LearningTopicNotReadyException(['ACTIVITY_MEDIA_NOT_READY']);
   if (
     selected.some((item) => {
       const sense = topic.vocabulary.find(
@@ -239,7 +334,7 @@ export function contentSnapshot(
       );
     })
   )
-    throw new UnprocessableEntityException();
+    throw new LearningTopicNotReadyException(['ACTIVITY_MEDIA_NOT_READY']);
   return {
     version: 1,
     topicId: topic.id,
@@ -249,6 +344,22 @@ export function contentSnapshot(
     publishedAt: topic.publishedAt.toISOString(),
     items: selected,
   };
+}
+
+/** The preflight is the same snapshot validator used by create/resume, never a second policy. */
+export function learningReadiness(
+  ...args: Parameters<typeof contentSnapshot>
+): {
+  learningReady: boolean;
+  reasonCodes: LearningReadinessReason[];
+} {
+  try {
+    contentSnapshot(...args);
+    return { learningReady: true, reasonCodes: [] };
+  } catch (error) {
+    if (!(error instanceof LearningTopicNotReadyException)) throw error;
+    return { learningReady: false, reasonCodes: error.reasonCodes };
+  }
 }
 
 export function shuffle<T>(input: readonly T[], random = randomInt): T[] {

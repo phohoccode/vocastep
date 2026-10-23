@@ -5,6 +5,7 @@ import {
   HttpCode,
   Param,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -27,6 +28,7 @@ import {
 } from './learning.dto';
 import { LearningResponse } from './learning.swagger';
 import { ResponseMessage } from '../common/http/api-response';
+import { TopicSlugDto } from '../content/content.dto';
 
 @ApiTags('Learning')
 @ApiBearerAuth('accessToken')
@@ -34,6 +36,21 @@ import { ResponseMessage } from '../common/http/api-response';
 @Controller('learning')
 export class LearningController {
   constructor(private readonly learning: LearningService) {}
+
+  @Get('topics/:slug/readiness')
+  @ResponseMessage('Learning readiness checked')
+  @ApiOperation({
+    summary:
+      'STUDENT: read-only readiness for an effective published topic. Session creation revalidates independently.',
+  })
+  @LearningResponse('readiness')
+  readiness(
+    @Param() params: TopicSlugDto,
+    @Query() query: EmptyLearningActionDto,
+  ) {
+    void query;
+    return this.learning.readiness(params.slug);
+  }
 
   @Post('sessions')
   @HttpCode(200)

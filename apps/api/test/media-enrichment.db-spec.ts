@@ -12,6 +12,7 @@ import {
 import type { MediaEnrichmentSettings } from '../src/config/media-enrichment-settings';
 import type { MediaAsset } from '../src/generated/prisma/client';
 import { MediaEnrichmentRepository } from '../src/media-enrichment/media-enrichment.repository';
+import { MediaEnrichmentException } from '../src/media-enrichment/media-enrichment.error';
 type Fixture = Parameters<Parameters<typeof adminFixture>[0]>[0];
 interface Operation {
   id: string;
@@ -88,6 +89,202 @@ async function fixture(
   }
 }
 void describe('Stage5 actual Nest/Prisma/MariaDB; fake HTTPS upstream and object storage', () => {
+  void it('07K: returns safe previews without granting import rights; missing metadata, unknown, NC, SVG and share-alike confirmation stay enforced', async () => {
+    await fixture(async (f, transport) => {
+      const entry = await f.createEntry('07k rights'),
+        sense = await f.createSense(entry.id);
+      const input = imageBody(sense.id);
+      const blocked = [
+        commonsPage(
+          333,
+          'CC BY-NC 4.0',
+          'https://creativecommons.org/licenses/by-nc/4.0/',
+        ),
+        commonsPage(333, '', ''),
+        commonsPage(),
+        commonsPage(),
+      ];
+      blocked[2].imageinfo[0].extmetadata.Artist.value = '';
+      blocked[3].imageinfo[0].mime = 'image/svg+xml';
+      for (const page of blocked) {
+        page.imageinfo[0].thumburl =
+          'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Offline.png/330px-Offline.png';
+        transport.page = page;
+        const search = await f.call(
+          'get',
+          `admin/media-enrichment/images/search?senseId=${sense.id}`,
+        );
+        assert.equal(search.status, 200);
+        const candidate = body<{
+          candidates: { previewUrl: string; rightsStatus: string }[];
+        }>(search).candidates[0];
+        assert.equal(candidate.rightsStatus, 'BLOCKED');
+        assert.equal(
+          new URL(candidate.previewUrl).hostname,
+          'thumb.wikimedia.org',
+        );
+        const imported = await post(f, 'images/import', {
+          ...input,
+          acceptShareAlike: true,
+        });
+        assert.equal(imported.status, 409);
+        assert.equal(error(imported), 'IMAGE_RIGHTS_BLOCKED');
+      }
+      transport.page = commonsPage(
+        333,
+        'CC BY-SA 3.0',
+        'https://creativecommons.org/licenses/by-sa/3.0',
+      );
+      const sourcePageUrl =
+        'https://commons.wikimedia.org/wiki/File:Offline_river_bank.png';
+      const imageInfo = {
+        ...transport.page.imageinfo[0],
+        descriptionurl: sourcePageUrl,
+        extmetadata: {
+          ...transport.page.imageinfo[0].extmetadata,
+          Restrictions: { value: '<b>Trademark review required</b>' },
+        },
+      };
+      transport.page = { ...transport.page, imageinfo: [imageInfo] };
+      const noShareAlike = await post(f, 'images/import', input);
+      assert.equal(noShareAlike.status, 409);
+      assert.equal(error(noShareAlike), 'SHARE_ALIKE_CONFIRMATION_REQUIRED');
+      assert.equal(
+        (await post(f, 'images/import', { ...input, confirmRights: false }))
+          .status,
+        400,
+      );
+      assert.equal(
+        (await post(f, 'images/import', { ...input, verificationEvidence: '' }))
+          .status,
+        400,
+      );
+      assert.equal(await f.service.client.mediaAsset.count(), 0);
+      assert.equal(await f.service.client.mediaEnrichmentOperation.count(), 0);
+      const imported = await post(f, 'images/import', {
+        ...input,
+        acceptShareAlike: true,
+      });
+      assert.equal(imported.status, 200);
+      const media = body<Operation>(imported).media;
+      assert.equal(media.status, 'DRAFT');
+      assert.equal(media.publicUrl, null);
+      const provenance = media.enrichmentProvenance as Record<string, unknown>;
+      assert.equal(
+        provenance.licenseUrl,
+        'https://creativecommons.org/licenses/by-sa/3.0/',
+      );
+      assert.equal(
+        provenance.verificationStatus,
+        'PROVIDER_METADATA_UNVERIFIED',
+      );
+      assert.equal(provenance.rightsVerified, true);
+      assert.equal(provenance.acceptShareAlike, true);
+      assert.equal(provenance.title, transport.page.title);
+      assert.equal(provenance.creator, 'Synthetic fixture author');
+      assert.equal(provenance.sourcePageUrl, sourcePageUrl);
+      assert.equal(
+        provenance.providerRestrictions,
+        'Trademark review required',
+      );
+      assert.deepEqual(provenance.restrictions, [
+        'SHARE_ALIKE',
+        'ADDITIONAL_RIGHTS_REVIEW',
+        'SOURCE_AND_PERSONAL_RIGHTS_REVIEW',
+      ]);
+      assert.equal(provenance.attributionText, media.attribution);
+      assert.equal(media.license, 'CC BY-SA 3.0');
+      const stored = await f.service.client.mediaAsset.findUniqueOrThrow({
+        where: { id: media.id },
+      });
+      assert.deepEqual(stored.enrichmentProvenance, media.enrichmentProvenance);
+      const saved =
+        await f.service.client.mediaEnrichmentOperation.findUniqueOrThrow({
+          where: { id: body<Operation>(imported).id },
+        });
+      assert.equal(
+        typeof (saved.input as Record<string, unknown>).fingerprint,
+        'string',
+      );
+      assert.equal(provenance.operationId, saved.id);
+    });
+  });
+  void it('07K: metadata changes invalidate retry source fingerprint before a second download', async () => {
+    await fixture(async (f, transport) => {
+      const entry = await f.createEntry('07k fingerprint'),
+        sense = await f.createSense(entry.id);
+      const send = transport.send.bind(transport);
+      let downloads = 0;
+      transport.send = (url, options) => {
+        if (url.hostname === 'upload.wikimedia.org') {
+          downloads++;
+          return Promise.resolve({
+            status: 404,
+            headers: {},
+            body: Buffer.alloc(0),
+          });
+        }
+        return send(url, options);
+      };
+      const failed = await post(f, 'images/import', imageBody(sense.id));
+      assert.equal(failed.status, 404);
+      const operation =
+        await f.service.client.mediaEnrichmentOperation.findFirstOrThrow({
+          where: { ownerId: f.owned.users[0] },
+        });
+      const initialDownloads = downloads;
+      transport.page.imageinfo[0].extmetadata.Artist.value =
+        'Different synthetic source author';
+      const retry = await post(f, `operations/${operation.id}/retry`, {});
+      assert.equal(retry.status, 409);
+      assert.equal(error(retry), 'SOURCE_VERSION_CHANGED');
+      assert.equal(downloads, initialDownloads);
+      assert.equal(await f.service.client.mediaAsset.count(), 0);
+    });
+  });
+  void it('07K: rejects HTML pretending to be a PNG and oversized bytes without finalizing public media', async () => {
+    await fixture(async (f, transport) => {
+      const entry = await f.createEntry('07k hostile bytes'),
+        sense = await f.createSense(entry.id);
+      const send = transport.send.bind(transport);
+      const html = Buffer.from('<html><script>alert(1)</script></html>');
+      transport.page.imageinfo[0].sha1 = (await import('node:crypto'))
+        .createHash('sha1')
+        .update(html)
+        .digest('hex');
+      transport.send = (url, options) =>
+        url.hostname === 'upload.wikimedia.org'
+          ? Promise.resolve({
+              status: 200,
+              headers: {
+                'content-type': 'image/png',
+                'content-length': String(html.length),
+              },
+              body: html,
+            })
+          : send(url, options);
+      const response = await post(f, 'images/import', imageBody(sense.id));
+      assert.equal(response.status >= 400, true);
+      assert.equal(await f.service.client.mediaAsset.count(), 0);
+      assert.equal(
+        await f.service.client.vocabularySense.count({
+          where: { id: sense.id, imageMediaId: { not: null } },
+        }),
+        0,
+      );
+      const extra = await f.createEntry('07k oversize'),
+        extraSense = await f.createSense(extra.id);
+      transport.send = (url, options) => {
+        if (url.hostname === 'upload.wikimedia.org')
+          throw new MediaEnrichmentException('PROVIDER_SIZE_EXCEEDED', 413);
+        return send(url, options);
+      };
+      const oversize = await post(f, 'images/import', imageBody(extraSense.id));
+      assert.equal(oversize.status, 413);
+      assert.equal(error(oversize), 'PROVIDER_SIZE_EXCEEDED');
+      assert.equal(await f.service.client.mediaAsset.count(), 0);
+    });
+  });
   void it('bounds explicit image retries and refuses a changed source fingerprint before downloading', async () => {
     await fixture(async (f, transport) => {
       const entry = await f.createEntry('bounded retry'),

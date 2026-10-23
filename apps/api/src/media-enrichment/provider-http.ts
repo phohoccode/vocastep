@@ -21,6 +21,7 @@ export interface ProviderRequest {
 const hosts = new Set([
   'commons.wikimedia.org',
   'upload.wikimedia.org',
+  'thumb.wikimedia.org',
   'texttospeech.googleapis.com',
   'oauth2.googleapis.com',
 ]);

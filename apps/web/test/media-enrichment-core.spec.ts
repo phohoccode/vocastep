@@ -3,6 +3,9 @@ import {
   isImageCandidate,
   isImageSearchResponse,
   isTTSGenerateResult,
+  normalizeLicense,
+  formatRestrictionReasons,
+  isRasterMimeOrUrl,
   type ImageCandidate,
   type TTSGenerateRequest,
 } from '../src/lib/admin-media-enrichment-contracts';
@@ -349,6 +352,154 @@ test.describe('Media Enrichment Core — Contracts, Rights Validation & API Adap
       await expect(adminMediaEnrichmentApi.generateTTS('dummy-token', req)).rejects.toThrow(
         ApiClientError,
       );
+    });
+
+    test('searchImages: maps live Wikimedia backend shape with originalAssetUrl fallback when thumbnailUrl is null', async () => {
+      global.fetch = async () => {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            message: 'OK',
+            data: {
+              provider: 'WIKIMEDIA',
+              mode: 'live',
+              query: 'accommodation',
+              page: 1,
+              limit: 5,
+              candidates: [
+                {
+                  id: '20943639',
+                  provider: 'WIKIMEDIA',
+                  title: 'File:Accommodation myopie.png',
+                  thumbnailUrl: null,
+                  originalAssetUrl:
+                    'https://upload.wikimedia.org/wikipedia/commons/c/c2/Accommodation_myopie.png',
+                  sourcePageUrl:
+                    'https://commons.wikimedia.org/wiki/File:Accommodation_myopie.png',
+                  creator: 'Rama',
+                  licenseId: 'CC BY-SA 3.0',
+                  licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0/',
+                  attributionText:
+                    'File:Accommodation myopie.png — Rama — CC BY-SA 3.0. https://commons.wikimedia.org/wiki/File:Accommodation_myopie.png',
+                  rightsStatus: 'REVIEW_REQUIRED',
+                  restrictions: ['SHARE_ALIKE', 'SOURCE_AND_PERSONAL_RIGHTS_REVIEW'],
+                  mime: 'image/png',
+                },
+              ],
+              hasMoreUnknown: true,
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      };
+
+      const res = await adminMediaEnrichmentApi.searchImages('dummy-token', {
+        query: 'accommodation',
+        senseId: 'sense-101',
+      });
+
+      expect(res.candidates.length).toBe(1);
+      const c = res.candidates[0];
+      expect(c.id).toBe('20943639');
+      expect(c.title).toBe('File:Accommodation myopie.png');
+      expect(c.url).toBe(
+        'https://upload.wikimedia.org/wikipedia/commons/c/c2/Accommodation_myopie.png',
+      );
+      expect(c.thumbnailUrl).toBe(
+        'https://upload.wikimedia.org/wikipedia/commons/c/c2/Accommodation_myopie.png',
+      );
+      expect(c.creator).toBe('Rama');
+      expect(c.license).toBe('CC_BY_SA');
+      expect(c.licenseName).toBe('CC BY-SA 3.0');
+      expect(c.rightsStatus).toBe('REVIEW_REQUIRED');
+      expect(c.restrictions).toContain('SHARE_ALIKE');
+      expect(c.restrictionReason).toContain('chia sẻ tương tự');
+      expect(c.sourcePageUrl).toContain('commons.wikimedia.org');
+    });
+
+    test('searchImages: handles SVG candidate with thumbnailUrl=null without raw SVG preview and marks BLOCKED', async () => {
+      global.fetch = async () => {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            message: 'OK',
+            data: {
+              provider: 'WIKIMEDIA',
+              mode: 'live',
+              query: 'accommodation',
+              page: 1,
+              limit: 5,
+              candidates: [
+                {
+                  id: '83307615',
+                  provider: 'WIKIMEDIA',
+                  title: 'File:Accommodation-far-point-near-point.svg',
+                  thumbnailUrl: null,
+                  originalAssetUrl:
+                    'https://upload.wikimedia.org/wikipedia/commons/a/a1/Accommodation-far-point-near-point.svg',
+                  sourcePageUrl:
+                    'https://commons.wikimedia.org/wiki/File:Accommodation-far-point-near-point.svg',
+                  creator: '',
+                  licenseId: 'CC BY-SA 4.0',
+                  licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
+                  attributionText:
+                    'File:Accommodation-far-point-near-point.svg — CC BY-SA 4.0',
+                  rightsStatus: 'BLOCKED',
+                  restrictions: ['UNSUPPORTED_IMAGE', 'CREATOR_MISSING', 'SHARE_ALIKE'],
+                  mime: 'image/svg+xml',
+                },
+              ],
+              hasMoreUnknown: true,
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      };
+
+      const res = await adminMediaEnrichmentApi.searchImages('dummy-token', {
+        query: 'accommodation',
+        senseId: 'sense-101',
+      });
+
+      expect(res.candidates.length).toBe(1);
+      const c = res.candidates[0];
+      expect(c.id).toBe('83307615');
+      // No raster preview available for SVG when thumbnailUrl is null; raw SVG is not loaded
+      expect(c.url).toBe('');
+      expect(c.thumbnailUrl).toBe('');
+      expect(c.rightsStatus).toBe('BLOCKED');
+      expect(c.restrictions).toContain('UNSUPPORTED_IMAGE');
+      expect(c.restrictionReason).toContain('Định dạng hình ảnh không được hỗ trợ');
+      expect(c.creator).toBe('');
+    });
+
+    test('importImage: rejects when candidateId is missing', async () => {
+      await expect(
+        adminMediaEnrichmentApi.importImage('dummy-token', {
+          candidateId: '',
+          provider: 'WIKIMEDIA',
+          targetSenseId: 'sense-1',
+          confirmRights: true,
+        }),
+      ).rejects.toThrow('Nhập ảnh yêu cầu mã nhận diện ảnh hợp lệ (candidateId).');
+    });
+
+    test('Helper functions: normalizeLicense, formatRestrictionReasons, isRasterMimeOrUrl', () => {
+      expect(normalizeLicense('CC BY 4.0')).toBe('CC_BY');
+      expect(normalizeLicense('CC BY-SA 3.0')).toBe('CC_BY_SA');
+      expect(normalizeLicense('CC0 1.0')).toBe('CC0');
+      expect(normalizeLicense('Public Domain')).toBe('PDM');
+      expect(normalizeLicense('CC BY-NC 4.0')).toBe('CC_BY_NC');
+      expect(normalizeLicense(undefined)).toBe('UNKNOWN');
+
+      const reasons = formatRestrictionReasons(['UNSUPPORTED_IMAGE', 'SHARE_ALIKE']);
+      expect(reasons).toContain('Định dạng hình ảnh không được hỗ trợ');
+      expect(reasons).toContain('Share-Alike');
+
+      expect(isRasterMimeOrUrl('https://example.com/test.png', 'image/png')).toBe(true);
+      expect(isRasterMimeOrUrl('https://example.com/test.jpg')).toBe(true);
+      expect(isRasterMimeOrUrl('https://example.com/test.svg', 'image/svg+xml')).toBe(false);
+      expect(isRasterMimeOrUrl(null, undefined)).toBe(false);
     });
   });
 });

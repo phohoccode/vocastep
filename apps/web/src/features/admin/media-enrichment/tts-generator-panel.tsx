@@ -212,6 +212,14 @@ export function TTSGeneratorPanel({
 
   return (
     <div className="space-y-4">
+      {/* Header title */}
+      <div className="flex items-center justify-between pb-1">
+        <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+          <Sparkles className="size-4 text-primary" aria-hidden />
+          <span>Tạo âm thanh phát âm chuẩn bản ngữ (TTS)</span>
+        </h3>
+      </div>
+
       {/* Context Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 bg-muted/20 px-3.5 py-2.5">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -243,7 +251,7 @@ export function TTSGeneratorPanel({
               htmlFor="tts-provider-select"
               className="block text-xs font-semibold text-foreground"
             >
-              Nhà cung cấp
+              Nhà cung cấp giọng đọc:
             </label>
             <NativeSelect
               id="tts-provider-select"
@@ -270,7 +278,7 @@ export function TTSGeneratorPanel({
               htmlFor="tts-locale-select"
               className="block text-xs font-semibold text-foreground"
             >
-              Giọng điệu / Chuẩn ngữ
+              Chuẩn ngôn ngữ / Giọng điệu:
             </label>
             <NativeSelect
               id="tts-locale-select"
@@ -290,7 +298,7 @@ export function TTSGeneratorPanel({
               htmlFor="tts-voice-select"
               className="block text-xs font-semibold text-foreground"
             >
-              Giọng đọc (Voice)
+              Giọng đọc (Voice):
             </label>
             <NativeSelect
               id="tts-voice-select"
@@ -369,7 +377,7 @@ export function TTSGeneratorPanel({
               ) : (
                 <>
                   <Sparkles className="size-3.5" aria-hidden />
-                  <span>Tạo bản nghe thử (TTS)</span>
+                  <span>Tạo bản nghe thử (Synthesize Audio)</span>
                 </>
               )}
             </Button>
@@ -413,13 +421,13 @@ export function TTSGeneratorPanel({
             <div className="flex items-center gap-2">
               <span className="flex size-2 rounded-full bg-emerald-500 animate-pulse" />
               <h5 className="text-xs font-bold text-foreground">
-                Bản nghe thử đã sẵn sàng cho &ldquo;{textToRead}&rdquo;
+                Đã tạo thành công bản thu cho “{textToRead}”
               </h5>
               <Badge
                 variant="secondary"
                 className="border-amber-300 bg-amber-500/15 text-amber-800 text-[10px] font-semibold"
               >
-                DRAFT
+                Bản nháp (DRAFT)
               </Badge>
             </div>
             <span className="font-mono text-[10px] text-text-muted">
@@ -457,7 +465,7 @@ export function TTSGeneratorPanel({
             <div className="flex-1 space-y-1">
               <div className="flex items-center justify-between text-[11px] text-text-muted">
                 <span className="font-medium text-foreground">
-                  {isPlaying ? 'Đang phát...' : 'Nhấn để nghe thử'}
+                  {isPlaying ? 'Đang phát...' : 'Nhấn để nghe thử phát âm'}
                 </span>
                 <span className="font-mono text-[10px]">
                   {currentTimeFormatted} / {durationFormatted}
@@ -509,7 +517,7 @@ export function TTSGeneratorPanel({
               ) : (
                 <Check className="size-3.5" />
               )}
-              <span>Gắn audio này vào từ</span>
+              <span>Gắn audio này vào mục từ “{textToRead}”</span>
             </Button>
           </div>
         </div>

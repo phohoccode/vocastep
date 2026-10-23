@@ -449,9 +449,9 @@ function ComparisonFieldRow({
           {/* Current Value */}
           <div className="space-y-1">
             <span className="text-[11px] font-bold uppercase tracking-wider text-text-muted">
-              Hiện tại trong DB:
+              Hiện tại trong cơ sở dữ liệu:
             </span>
-            <div className="rounded-lg border border-border/60 bg-muted/40 p-2.5 text-xs text-foreground min-h-[38px] break-words">
+            <div className="rounded-lg border border-border/60 bg-muted/40 p-2.5 text-xs text-foreground min-h-11 break-words flex items-center">
               {currentValue ? (
                 <span>{currentValue}</span>
               ) : (

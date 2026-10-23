@@ -24,6 +24,12 @@ import type {
   ImageCandidate,
   TTSVoiceOption,
   AudioLocale,
+  ImageRightsStatus,
+} from './admin-media-enrichment-contracts';
+import {
+  normalizeLicense,
+  formatRestrictionReasons,
+  isRasterMimeOrUrl,
 } from './admin-media-enrichment-contracts';
 
 const generateUuid = (): string => {
@@ -56,23 +62,41 @@ interface BackendCapabilitiesResponse {
 }
 
 interface BackendImageSearchItem {
-  candidateId: string;
-  provider: 'WIKIMEDIA' | string;
-  title: string;
-  pageUrl: string;
-  url: string;
-  thumbnailUrl: string;
-  mimeType: string;
+  id?: string;
+  candidateId?: string;
+  provider?: 'WIKIMEDIA' | string;
+  title?: string;
+  pageUrl?: string;
+  sourcePageUrl?: string;
+  sourceUrl?: string;
+  url?: string;
+  originalAssetUrl?: string | null;
+  thumbnailUrl?: string | null;
+  mime?: string;
+  mimeType?: string;
   width?: number;
   height?: number;
   sizeBytes?: number;
   sha256?: string;
-  license: string;
-  attribution: string;
-  author: string;
-  sourceUrl: string;
+  creator?: string;
+  author?: string;
+  licenseId?: string;
+  license?: string;
+  licenseUrl?: string | null;
+  attributionText?: string;
+  attribution?: string;
+  retrievedAt?: string;
+  rightsStatus?: 'ELIGIBLE' | 'REVIEW_REQUIRED' | 'BLOCKED';
+  restrictions?: string[];
+  restrictionReason?: string;
+  verificationStatus?: string;
+  providerSha1?: string;
   requiresShareAlike?: boolean;
-  rightsStatus: 'ELIGIBLE' | 'REVIEW_REQUIRED' | 'BLOCKED';
+  previewUrl?: string | null;
+  previewMime?: string | null;
+  previewStatus?: 'THUMBNAIL' | 'ORIGINAL' | 'UNAVAILABLE' | string;
+  previewReasons?: string[];
+  providerRestrictions?: string;
 }
 
 interface BackendImageSearchResponse {
@@ -203,22 +227,74 @@ export const adminMediaEnrichmentApi = {
 
     const rawCandidates = Array.isArray(res.data.candidates) ? res.data.candidates : [];
 
-    const candidates: ImageCandidate[] = rawCandidates.map((item) => ({
-      id: item.candidateId,
-      provider: 'WIKIMEDIA',
-      title: item.title,
-      url: item.url,
-      thumbnailUrl: item.thumbnailUrl,
-      width: item.width,
-      height: item.height,
-      creator: item.author,
-      creatorUrl: item.pageUrl,
-      license: (item.license as ImageCandidate['license']) || 'CC_BY_SA',
-      licenseName: item.license || 'Creative Commons',
-      attribution: item.attribution || `${item.title} via Wikimedia Commons`,
-      sourceUrl: item.pageUrl || item.sourceUrl,
-      rightsStatus: item.rightsStatus || 'REVIEW_REQUIRED',
-    }));
+    const candidates: ImageCandidate[] = rawCandidates.map((item) => {
+      const id = String(item.id ?? item.candidateId ?? '');
+      const title = item.title || 'Ảnh không tên';
+      const originalAssetUrl = item.originalAssetUrl ?? item.url ?? null;
+      const mime = item.mime ?? item.mimeType;
+      const isRaster = isRasterMimeOrUrl(originalAssetUrl, mime);
+      const explicitPreview =
+        typeof item.previewUrl === 'string' && item.previewUrl.trim()
+          ? item.previewUrl.trim()
+          : null;
+      const thumbnailUrl =
+        typeof item.thumbnailUrl === 'string' && item.thumbnailUrl.trim()
+          ? item.thumbnailUrl.trim()
+          : explicitPreview || (isRaster && originalAssetUrl ? originalAssetUrl : '');
+      const previewUrl =
+        explicitPreview ||
+        thumbnailUrl ||
+        (isRaster && originalAssetUrl ? originalAssetUrl : '');
+      const creator = item.creator ?? item.author ?? '';
+      const sourceUrl =
+        item.sourcePageUrl ?? item.pageUrl ?? item.sourceUrl ?? '';
+      const licenseId = item.licenseId ?? item.license ?? 'CC_BY_SA';
+      const licenseType = normalizeLicense(licenseId);
+      const restrictions = Array.isArray(item.restrictions)
+        ? item.restrictions
+        : [];
+      const rightsStatus: ImageRightsStatus =
+        item.rightsStatus === 'BLOCKED'
+          ? 'BLOCKED'
+          : item.rightsStatus === 'ELIGIBLE'
+            ? 'ELIGIBLE'
+            : 'REVIEW_REQUIRED';
+      const restrictionReason =
+        item.restrictionReason || formatRestrictionReasons(restrictions);
+      const attribution =
+        item.attributionText ??
+        item.attribution ??
+        `${title} — ${creator || 'Wikimedia Commons'} — ${licenseId}.${sourceUrl ? ` ${sourceUrl}` : ''}`;
+
+      return {
+        id,
+        provider: 'WIKIMEDIA',
+        title,
+        url: previewUrl,
+        thumbnailUrl,
+        originalUrl: originalAssetUrl ?? undefined,
+        originalAssetUrl,
+        sourcePageUrl: sourceUrl,
+        creator,
+        creatorUrl: sourceUrl,
+        license: licenseType,
+        licenseName: licenseId,
+        licenseId,
+        licenseUrl: item.licenseUrl ?? null,
+        attribution,
+        attributionText: attribution,
+        sourceUrl,
+        rightsStatus,
+        restrictionReason,
+        restrictions,
+        verificationStatus:
+          item.verificationStatus || 'PROVIDER_METADATA_UNVERIFIED',
+        mime,
+        providerSha1: item.providerSha1,
+        width: item.width,
+        height: item.height,
+      };
+    });
 
     return {
       query: res.data.query || params.query,
@@ -252,6 +328,13 @@ export const adminMediaEnrichmentApi = {
         400,
         'MISSING_SENSE_ID',
         'Nhập ảnh yêu cầu nét nghĩa mục tiêu (targetSenseId).',
+      );
+    }
+    if (!input.candidateId || !input.candidateId.trim()) {
+      throw new ApiClientError(
+        400,
+        'MISSING_CANDIDATE_ID',
+        'Nhập ảnh yêu cầu mã nhận diện ảnh hợp lệ (candidateId).',
       );
     }
 

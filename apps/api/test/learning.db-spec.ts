@@ -3,7 +3,12 @@ import { describe, it } from 'node:test';
 import { NotFoundException } from '@nestjs/common';
 import { adminFixture } from './support/admin-fixture';
 import { assertNoAnswerMaterial } from './support/learning-fixture';
-import { ACTIVITY_ORDER, readKey, json } from '../src/learning/learning.engine';
+import {
+  ACTIVITY_ORDER,
+  readKey,
+  readSnapshot,
+  json,
+} from '../src/learning/learning.engine';
 import { LearningService } from '../src/learning/learning.service';
 import { LearningRepository } from '../src/learning/learning.repository';
 import { verifiedTestDatabaseService } from './support/database-client';
@@ -11,6 +16,7 @@ import { authApp, authEnvironment } from './support/auth-app';
 import { JwtService } from '@nestjs/jwt';
 import request from 'supertest';
 import { randomBytes } from 'node:crypto';
+import { Prisma } from '../src/generated/prisma/client';
 
 type Fixture = Parameters<Parameters<typeof adminFixture>[0]>[0];
 type SessionView = Awaited<ReturnType<LearningService['create']>>;
@@ -98,6 +104,651 @@ async function freshApi(
 }
 
 void describe('Learning API real MariaDB persistence (guarded, isolated fixtures)', () => {
+  void it('07O: five distinct published words with shared media explain the 5-to-1 funnel; restored fixtures complete all five activities', async () => {
+    await adminFixture(async (f) => {
+      const content = await published(f),
+        db = f.service.client;
+      for (const kind of ['audio', 'image', 'both'] as const) {
+        for (let i = 0; i < 5; i++) {
+          await db.vocabularyEntry.update({
+            where: { id: content.entryIds[i] },
+            data: {
+              pronunciationAudioId:
+                kind === 'image' ? content.audioIds[i] : content.audioIds[0],
+            },
+          });
+          await db.vocabularySense.update({
+            where: { id: content.senseIds[i] },
+            data: {
+              imageMediaId:
+                kind === 'audio'
+                  ? content.imageIds[i]
+                  : content.imageIds[kind === 'both' ? [0, 1, 1, 3, 1][i] : 0],
+            },
+          });
+        }
+        const preflight = await f.call(
+          'get',
+          `learning/topics/${content.topic.slug}/readiness`,
+          undefined,
+          'STUDENT',
+        );
+        assert.equal(preflight.status, 200);
+        assert.deepEqual(
+          data<{ reasonCodes: string[] }>(preflight.body).reasonCodes,
+          ['NOT_ENOUGH_PLAYABLE_VOCABULARY', 'ACTIVITY_MEDIA_NOT_READY'],
+        );
+        const rejected = await f.call(
+          'post',
+          'learning/sessions',
+          { topicSlug: content.topic.slug },
+          'STUDENT',
+        );
+        assert.equal(rejected.status, 422);
+        const error = rejected.body as {
+          error: {
+            code: string;
+            details: { codes: string[]; messages: string[] }[];
+          };
+          requestId: string;
+        };
+        assert.equal(error.error.code, 'LEARNING_TOPIC_NOT_READY');
+        assert(error.requestId);
+        assert.deepEqual(
+          error.error.details.flatMap((d) => d.codes),
+          ['NOT_ENOUGH_PLAYABLE_VOCABULARY', 'ACTIVITY_MEDIA_NOT_READY'],
+        );
+        assert.equal(
+          error.error.details[1].messages[0],
+          kind === 'audio'
+            ? 'Some words share the same pronunciation audio.'
+            : kind === 'image'
+              ? 'Some words share the same practice image.'
+              : 'Some words share the same practice images and pronunciation audio.',
+        );
+        const serialized = JSON.stringify(rejected.body);
+        for (const hidden of [
+          ...content.senseIds,
+          ...content.entryIds,
+          ...content.imageIds,
+          ...content.audioIds,
+          'selection',
+          'storageKey',
+          'http',
+        ])
+          assert(!serialized.includes(hidden));
+        const admin = await f.call(
+          'get',
+          `admin/topics/${content.topic.id}/readiness`,
+        );
+        assert.equal(admin.status, 200);
+        const view = data<{
+          learningReady: boolean;
+          learningIssues: {
+            field: string;
+            codes: string[];
+            messages: string[];
+          }[];
+        }>(admin.body);
+        assert.equal(view.learningReady, false);
+        assert(
+          view.learningIssues.some(
+            (x) =>
+              x.codes.includes('playableSelectionCount') &&
+              x.messages[0].includes('Selected 1 of 5'),
+          ),
+        );
+        assert(
+          view.learningIssues.some((x) =>
+            x.codes.includes(kind === 'image' ? 'sharedImage' : 'sharedAudio'),
+          ),
+        );
+        assert.equal(
+          await db.learningSession.count({
+            where: { topicId: content.topic.id },
+          }),
+          0,
+        );
+        assert.equal(
+          await db.learningActivityAttempt.count({
+            where: { session: { topicId: content.topic.id } },
+          }),
+          0,
+        );
+        assert.equal(
+          await db.learningQuestion.count({
+            where: {
+              activityAttempt: { session: { topicId: content.topic.id } },
+            },
+          }),
+          0,
+        );
+        assert.equal(
+          await db.answerRecord.count({
+            where: {
+              activityAttempt: { session: { topicId: content.topic.id } },
+            },
+          }),
+          0,
+        );
+      }
+      // Only owned fixtures are repaired; real incident data is never changed.
+      for (let i = 0; i < 5; i++) {
+        await db.vocabularyEntry.update({
+          where: { id: content.entryIds[i] },
+          data: { pronunciationAudioId: content.audioIds[i] },
+        });
+        await db.vocabularySense.update({
+          where: { id: content.senseIds[i] },
+          data: { imageMediaId: content.imageIds[i] },
+        });
+      }
+      const responses = await Promise.all(
+        [0, 1].map(() =>
+          f.call(
+            'post',
+            'learning/sessions',
+            { topicSlug: content.topic.slug },
+            'STUDENT',
+          ),
+        ),
+      );
+      for (const response of responses) assert.equal(response.status, 200);
+      const created = data<SessionView>(responses[0].body);
+      assert.equal(data<SessionView>(responses[1].body).id, created.id);
+      const stored = await db.learningSession.findUniqueOrThrow({
+        where: { id: created.id },
+      });
+      const snapshot = readSnapshot(stored.contentSnapshot);
+      assert.equal(snapshot.items.length, 5);
+      assert.deepEqual(
+        snapshot.items.map((i) => i.senseId),
+        content.senseIds,
+      );
+      for (const [i, item] of snapshot.items.entries()) {
+        const image = await db.mediaAsset.findUniqueOrThrow({
+          where: { id: content.imageIds[i] },
+        });
+        const audio = await db.mediaAsset.findUniqueOrThrow({
+          where: { id: content.audioIds[i] },
+        });
+        assert.equal(item.imageUrl, image.publicUrl);
+        assert.equal(item.audioUrl, audio.publicUrl);
+      }
+      for (const type of ACTIVITY_ORDER) {
+        const attempt = await start(f, created.id, type);
+        assert.equal(attempt.questions.length, 5);
+        assertNoAnswerMaterial(attempt);
+        assert.equal(
+          (
+            await f.call(
+              'post',
+              `learning/attempts/${attempt.id}/answers`,
+              { answers: await answers(f, attempt) },
+              'STUDENT',
+            )
+          ).status,
+          200,
+        );
+        assert.equal(
+          (
+            await f.call(
+              'post',
+              `learning/attempts/${attempt.id}/submit`,
+              {},
+              'STUDENT',
+            )
+          ).status,
+          200,
+        );
+      }
+      const completed = await db.learningSession.findUniqueOrThrow({
+        where: { id: created.id },
+      });
+      assert.equal(completed.completedActivities, 5);
+      assert.equal(completed.status, 'COMPLETED');
+    });
+  });
+  void it('07O: five published senses of one Entry still cannot become five playable words', async () => {
+    await adminFixture(async (f) => {
+      const content = await published(f),
+        db = f.service.client;
+      for (let i = 0; i < 5; i++)
+        await db.vocabularySense.update({
+          where: { id: content.senseIds[i] },
+          data: {
+            entryId: content.entryIds[0],
+            meaningVi: `Synthetic distinct sense ${i}`,
+          },
+        });
+      const rejected = await f.call(
+        'post',
+        'learning/sessions',
+        { topicSlug: content.topic.slug },
+        'STUDENT',
+      );
+      assert.equal(rejected.status, 422);
+      assert.deepEqual(
+        (
+          rejected.body as { error: { details: { codes: string[] }[] } }
+        ).error.details.flatMap((d) => d.codes),
+        ['NOT_ENOUGH_PLAYABLE_VOCABULARY'],
+      );
+      assert.equal(
+        await db.learningSession.count({
+          where: { topicId: content.topic.id },
+        }),
+        0,
+      );
+    });
+  });
+  void it('07L: classifies checked content/media/CEFR/rights failures, matches preflight and leaves learning state empty', async () => {
+    await adminFixture(async (f) => {
+      const content = await published(f),
+        db = f.service.client;
+      const image = await db.mediaAsset.findUniqueOrThrow({
+        where: { id: content.imageIds[0] },
+      });
+      const counts = () =>
+        Promise.all([
+          db.learningSession.count({
+            where: { userId: { in: f.owned.users } },
+          }),
+          db.learningActivityAttempt.count({
+            where: { session: { userId: { in: f.owned.users } } },
+          }),
+          db.learningQuestion.count({
+            where: {
+              activityAttempt: { session: { userId: { in: f.owned.users } } },
+            },
+          }),
+          db.answerRecord.count({
+            where: {
+              activityAttempt: { session: { userId: { in: f.owned.users } } },
+            },
+          }),
+        ]);
+      const checks: [string, () => Promise<unknown>, () => Promise<unknown>][] =
+        [
+          [
+            'MISSING_APPROVED_IMAGES',
+            () =>
+              db.vocabularySense.update({
+                where: { id: content.senseIds[0] },
+                data: { imageMediaId: null },
+              }),
+            () =>
+              db.vocabularySense.update({
+                where: { id: content.senseIds[0] },
+                data: { imageMediaId: content.imageIds[0] },
+              }),
+          ],
+          [
+            'MISSING_APPROVED_AUDIO',
+            () =>
+              db.vocabularyEntry.update({
+                where: { id: content.entryIds[0] },
+                data: { pronunciationAudioId: null },
+              }),
+            () =>
+              db.vocabularyEntry.update({
+                where: { id: content.entryIds[0] },
+                data: { pronunciationAudioId: content.audioIds[0] },
+              }),
+          ],
+          [
+            'MISSING_APPROVED_IMAGES',
+            () =>
+              db.mediaAsset.update({
+                where: { id: image.id },
+                data: { status: 'DRAFT' },
+              }),
+            () =>
+              db.mediaAsset.update({
+                where: { id: image.id },
+                data: { status: 'APPROVED' },
+              }),
+          ],
+          [
+            'CONTENT_REVIEW_PENDING',
+            () =>
+              db.vocabularySense.update({
+                where: { id: content.senseIds[0] },
+                data: { status: 'DRAFT' },
+              }),
+            () =>
+              db.vocabularySense.update({
+                where: { id: content.senseIds[0] },
+                data: { status: 'PUBLISHED' },
+              }),
+          ],
+          [
+            'CONTENT_REVIEW_PENDING',
+            () =>
+              db.vocabularyEntry.update({
+                where: { id: content.entryIds[0] },
+                data: { status: 'DRAFT' },
+              }),
+            () =>
+              db.vocabularyEntry.update({
+                where: { id: content.entryIds[0] },
+                data: { status: 'PUBLISHED' },
+              }),
+          ],
+          [
+            'CONTENT_LEVEL_MISMATCH',
+            () =>
+              db.vocabularySense.update({
+                where: { id: content.senseIds[0] },
+                data: { cefrLevel: 'B1' },
+              }),
+            () =>
+              db.vocabularySense.update({
+                where: { id: content.senseIds[0] },
+                data: { cefrLevel: 'A1' },
+              }),
+          ],
+          [
+            'MEDIA_NOT_READY',
+            () =>
+              db.mediaAsset.update({
+                where: { id: image.id },
+                data: { enrichmentProvenance: { rightsVerified: false } },
+              }),
+            () =>
+              db.mediaAsset.update({
+                where: { id: image.id },
+                data: { enrichmentProvenance: Prisma.DbNull },
+              }),
+          ],
+          [
+            'MEDIA_NOT_READY',
+            () =>
+              db.mediaAsset.update({
+                where: { id: image.id },
+                data: { publicUrl: null },
+              }),
+            () =>
+              db.mediaAsset.update({
+                where: { id: image.id },
+                data: { publicUrl: image.publicUrl },
+              }),
+          ],
+          [
+            'MISSING_APPROVED_IMAGES',
+            () =>
+              db.vocabularySense.update({
+                where: { id: content.senseIds[0] },
+                data: { imageMediaId: content.audioIds[0] },
+              }),
+            () =>
+              db.vocabularySense.update({
+                where: { id: content.senseIds[0] },
+                data: { imageMediaId: image.id },
+              }),
+          ],
+          [
+            'ACTIVITY_MEDIA_NOT_READY',
+            () =>
+              db.mediaAsset.update({
+                where: { id: image.id },
+                data: {
+                  publicUrl: 'https://media.example.test/revealing-word.png',
+                },
+              }),
+            () =>
+              db.mediaAsset.update({
+                where: { id: image.id },
+                data: { publicUrl: image.publicUrl },
+              }),
+          ],
+          [
+            'NOT_ENOUGH_PLAYABLE_VOCABULARY',
+            () =>
+              db.topicVocabulary.delete({
+                where: {
+                  topicId_vocabularySenseId: {
+                    topicId: content.topic.id,
+                    vocabularySenseId: content.senseIds[4],
+                  },
+                },
+              }),
+            () =>
+              db.topicVocabulary.create({
+                data: {
+                  topicId: content.topic.id,
+                  vocabularySenseId: content.senseIds[4],
+                  displayOrder: 4,
+                },
+              }),
+          ],
+        ];
+      for (const [reason, mutate, restore] of checks) {
+        await mutate();
+        try {
+          const check = await f.call(
+            'get',
+            `learning/topics/${content.topic.slug}/readiness`,
+            undefined,
+            'STUDENT',
+          );
+          assert.equal(check.status, 200);
+          const preflight = data<{
+            learningReady: boolean;
+            reasonCodes: string[];
+          }>(check.body);
+          assert.equal(preflight.learningReady, false);
+          assert.equal(preflight.reasonCodes.includes(reason), true);
+          if (reason === 'MISSING_APPROVED_IMAGES') {
+            const catalogue = await f.call(
+              'get',
+              `topics/${content.topic.slug}`,
+            );
+            assert.equal(catalogue.status, 200);
+            assert.equal(
+              data<{ vocabularyCount: number }>(catalogue.body).vocabularyCount,
+              5,
+            );
+          }
+          const response = await f.call(
+            'post',
+            'learning/sessions',
+            { topicSlug: content.topic.slug },
+            'STUDENT',
+          );
+          assert.equal(response.status, 422);
+          const rejected = response.body as {
+            message: string;
+            error: {
+              code: string;
+              details: { field: string; codes: string[]; messages: string[] }[];
+            };
+            requestId: string;
+          };
+          assert.equal(rejected.error.code, 'LEARNING_TOPIC_NOT_READY');
+          assert.equal(rejected.requestId, 'admin-db');
+          assert.equal(rejected.message.includes('choose another topic'), true);
+          assert.deepEqual(
+            rejected.error.details.flatMap((d) => d.codes),
+            preflight.reasonCodes,
+          );
+          for (const hidden of [
+            ...content.senseIds,
+            ...content.imageIds,
+            ...content.audioIds,
+            'http',
+            'enrichmentProvenance',
+            'storageKey',
+          ])
+            assert.equal(JSON.stringify(rejected).includes(hidden), false);
+          const admin = await f.call(
+            'get',
+            `admin/topics/${content.topic.id}/readiness`,
+          );
+          assert.equal(admin.status, 200);
+          assert.equal(
+            data<{ learningReady: boolean }>(admin.body).learningReady,
+            false,
+          );
+          assert.deepEqual(await counts(), [0, 0, 0, 0]);
+        } finally {
+          await restore();
+        }
+      }
+      const ready = await f.call(
+        'get',
+        `learning/topics/${content.topic.slug}/readiness`,
+        undefined,
+        'STUDENT',
+      );
+      assert.equal(
+        data<{ learningReady: boolean }>(ready.body).learningReady,
+        true,
+      );
+      assert.deepEqual(await counts(), [0, 0, 0, 0]);
+    });
+  });
+  void it('07L: never exposes private topic readiness; races revalidate and a ready topic creates/resumes one concurrent session', async () => {
+    await adminFixture(async (f) => {
+      const draft = await f.createTopic('private-readiness');
+      for (const slug of ['missing-topic', draft.slug!]) {
+        for (const [method, route, input] of [
+          ['get', `learning/topics/${slug}/readiness`, undefined],
+          ['post', 'learning/sessions', { topicSlug: slug }],
+        ] as const) {
+          const response = await f.call(method, route, input, 'STUDENT');
+          assert.equal(response.status, 404);
+          assert.equal(
+            (response.body as { error: { details: unknown[] } }).error.details
+              .length,
+            0,
+          );
+        }
+      }
+      const content = await published(f);
+      const check = await f.call(
+        'get',
+        `learning/topics/${content.topic.slug}/readiness`,
+        undefined,
+        'STUDENT',
+      );
+      assert.equal(check.status, 200);
+      assert.equal(
+        data<{ learningReady: boolean }>(check.body).learningReady,
+        true,
+      );
+      await f.service.client.mediaAsset.update({
+        where: { id: content.imageIds[0] },
+        data: { status: 'ARCHIVED' },
+      });
+      assert.equal(
+        (
+          await f.call(
+            'post',
+            'learning/sessions',
+            { topicSlug: content.topic.slug },
+            'STUDENT',
+          )
+        ).status,
+        422,
+      );
+      assert.equal(
+        await f.service.client.learningSession.count({
+          where: { userId: f.owned.users[1] },
+        }),
+        0,
+      );
+      await f.service.client.mediaAsset.update({
+        where: { id: content.imageIds[0] },
+        data: { status: 'APPROVED' },
+      });
+      const responses = await Promise.all(
+        [0, 1].map(() =>
+          f.call(
+            'post',
+            'learning/sessions',
+            { topicSlug: content.topic.slug, targetLevel: 'A1' },
+            'STUDENT',
+          ),
+        ),
+      );
+      for (const response of responses) assert.equal(response.status, 200);
+      const first = data<SessionView>(responses[0].body),
+        second = data<SessionView>(responses[1].body);
+      assert.equal(first.id, second.id);
+      assert.deepEqual(
+        first.activities.map((a) => a.activityType),
+        ACTIVITY_ORDER,
+      );
+      assert.equal(
+        await f.service.client.learningSession.count({
+          where: { userId: f.owned.users[1] },
+        }),
+        1,
+      );
+      const beforeChange =
+        await f.service.client.vocabularySense.findUniqueOrThrow({
+          where: { id: content.senseIds[0] },
+        });
+      await f.service.client.vocabularySense.update({
+        where: { id: beforeChange.id },
+        data: { meaningVi: 'Changed isolated learning meaning' },
+      });
+      const stale = await f.call(
+        'post',
+        'learning/sessions',
+        { topicSlug: content.topic.slug },
+        'STUDENT',
+      );
+      assert.equal(stale.status, 409);
+      assert.equal(
+        (stale.body as { error: { code: string } }).error.code,
+        'CONFLICT',
+      );
+      await f.service.client.vocabularySense.update({
+        where: { id: beforeChange.id },
+        data: { meaningVi: beforeChange.meaningVi },
+      });
+      assert.equal(
+        (
+          await f.call(
+            'post',
+            'learning/sessions',
+            { topicSlug: content.topic.slug },
+            'STUDENT',
+          )
+        ).status,
+        200,
+      );
+      assert.equal(
+        (
+          await f.call(
+            'post',
+            'learning/sessions',
+            { topicSlug: content.topic.slug, targetLevel: 'B1' },
+            'STUDENT',
+          )
+        ).status,
+        400,
+      );
+      for (const [role, status] of [
+        ['ADMIN', 403],
+        ['TEACHER', 403],
+        ['ANONYMOUS', 401],
+      ] as const)
+        assert.equal(
+          (
+            await f.call(
+              'get',
+              `learning/topics/${content.topic.slug}/readiness`,
+              undefined,
+              role,
+            )
+          ).status,
+          status,
+        );
+    });
+  });
   void it('persists authoritative identity/level, first-response scores and retry history across fresh clients/API instances', async () => {
     await adminFixture(async (f) => {
       const state = await session(f);

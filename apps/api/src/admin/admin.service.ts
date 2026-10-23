@@ -5,6 +5,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { ACTIVITY_ORDER, contentSnapshot } from '../learning/learning.engine';
+import { LearningTopicNotReadyException } from '../learning/learning-readiness.error';
 import {
   enrichmentRightsValid,
   enrichmentTargetValid,
@@ -219,6 +220,36 @@ export class AdminService {
         learningReady = true;
       } catch (error) {
         if (!(error instanceof UnprocessableEntityException)) throw error;
+        if (
+          error instanceof LearningTopicNotReadyException &&
+          error.selection
+        ) {
+          const selection = error.selection;
+          learningIssues.push(
+            issue(
+              'vocabulary',
+              'playableSelectionCount',
+              `Selected ${selection.selected} of ${selection.linked} reviewed linked items; require ${selection.required}. Distinct words: ${selection.uniqueHeadwords}; images: ${selection.uniqueImages}; audio: ${selection.uniqueAudio}.`,
+            ),
+          );
+          const messages = {
+            duplicateHeadword:
+              'This headword repeats an earlier selected word.',
+            sharedImage:
+              'This illustration is already used by an earlier selected word.',
+            sharedAudio:
+              'This pronunciation audio is already used by an earlier selected word.',
+          } as const;
+          for (const rejection of selection.rejections)
+            for (const code of rejection.codes)
+              learningIssues.push(
+                issue(
+                  `vocabulary.${rejection.index}.${code === 'sharedImage' ? 'image' : code === 'sharedAudio' ? 'audio' : 'headword'}`,
+                  code,
+                  messages[code],
+                ),
+              );
+        }
         learningIssues.push(
           issue(
             'vocabulary',

@@ -7,6 +7,7 @@ import {
   type LearningReceipt,
   type LearningPrompt,
   type LearningSavedResponse,
+  type LearnerTopicReadiness,
 } from './types';
 
 export const learningId = (value: unknown): value is string =>
@@ -248,3 +249,15 @@ export const isLearningReceipt: Guard<LearningReceipt> = (
       r.responseNumber >= 1 &&
       r.responseNumber <= 5,
   );
+
+export const isLearnerTopicReadiness: Guard<LearnerTopicReadiness> = (
+  v,
+): v is LearnerTopicReadiness =>
+  record(v) &&
+  typeof v.topicSlug === 'string' &&
+  isCefrCode(v.level) &&
+  typeof v.learningReady === 'boolean' &&
+  Array.isArray(v.reasonCodes) &&
+  v.reasonCodes.every((r: unknown) => typeof r === 'string') &&
+  typeof v.checkedAt === 'string';
+

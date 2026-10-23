@@ -9,6 +9,10 @@ import {
 import { ErrorEnvelopeDto } from '../common/http/api-schema.dto';
 import { requestIdHeader } from '../config/swagger';
 import {
+  LEARNING_READINESS_MESSAGES,
+  type LearningReadinessReason,
+} from './learning-readiness.error';
+import {
   CefrLevel,
   LearningActivityType,
   LearningAttemptStatus,
@@ -114,13 +118,28 @@ export class LearningReceiptDto {
   accepted!: AcceptedResponseDto[];
 }
 
-export function LearningResponse(kind: 'session' | 'attempt' | 'receipt') {
+class LearningReadinessDto {
+  @ApiProperty() topicSlug!: string;
+  @ApiProperty({ enum: CefrLevel }) level!: string;
+  @ApiProperty() learningReady!: boolean;
+  @ApiProperty({
+    isArray: true,
+    enum: Object.keys(LEARNING_READINESS_MESSAGES),
+  })
+  reasonCodes!: LearningReadinessReason[];
+  @ApiProperty({ format: 'date-time' }) checkedAt!: string;
+}
+export function LearningResponse(
+  kind: 'session' | 'attempt' | 'receipt' | 'readiness',
+) {
   const model =
     kind === 'session'
       ? LearningSessionDto
       : kind === 'attempt'
         ? LearningAttemptDto
-        : LearningReceiptDto;
+        : kind === 'receipt'
+          ? LearningReceiptDto
+          : LearningReadinessDto;
   return applyDecorators(
     Header('Cache-Control', 'no-store'),
     ApiExtraModels(model, ErrorEnvelopeDto),
@@ -128,7 +147,7 @@ export function LearningResponse(kind: 'session' | 'attempt' | 'receipt') {
       ApiResponse({
         status,
         description:
-          'Safe error envelope; foreign private resources return404; stale operations409; unusable published content422.',
+          'Safe error envelope; foreign private resources return404; stale operations409; checked unusable content422 LEARNING_TOPIC_NOT_READY with learner-safe detail codes.',
         type: ErrorEnvelopeDto,
         headers: { 'X-Request-ID': requestIdHeader },
       }),

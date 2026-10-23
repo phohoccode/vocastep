@@ -75,6 +75,7 @@ describe('Swagger availability and schemas', () => {
         '/api/v1/learning/sessions/{sessionId}',
         '/api/v1/learning/sessions/{sessionId}/abandon',
         '/api/v1/learning/sessions/{sessionId}/activities/{activityType}/attempts',
+        '/api/v1/learning/topics/{slug}/readiness',
         '/api/v1/media-assets/{id}',
         '/api/v1/student/attendance',
         '/api/v1/student/classrooms',

@@ -311,11 +311,191 @@ export async function mockAdmin(page: Page) {
           updatedAt: stamp(),
         });
       }
+      if (path === '/media-enrichment/images/search') {
+        const query = (url.searchParams.get('query') || '').toLowerCase();
+        let candidates: Array<Record<string, unknown>> = [
+          {
+            id: 'openverse-apple-fruit-1',
+            candidateId: 'openverse-apple-fruit-1',
+            provider: 'OPENVERSE',
+            title: 'Apple fruit on branch',
+            url: 'https://images.example.test/apple.jpg',
+            thumbnailUrl: 'https://images.example.test/apple-thumb.jpg',
+            originalAssetUrl: 'https://images.example.test/apple.jpg',
+            sourcePageUrl: 'https://openverse.org/image/apple-fruit-1',
+            creator: 'Photographer',
+            licenseId: 'CC0 1.0',
+            license: 'CC0',
+            licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/',
+            attributionText:
+              'Apple fruit on branch — Photographer — CC0. https://openverse.org/image/apple-fruit-1',
+            rightsStatus: 'ELIGIBLE',
+            restrictions: [] as string[],
+            mime: 'image/jpeg',
+          },
+        ];
+        if (query.includes('bank')) {
+          candidates = [
+            {
+              id: 'restricted-bank-finance-4',
+              candidateId: 'restricted-bank-finance-4',
+              provider: 'WIKIMEDIA',
+              title: 'Bank finance building',
+              url: 'https://images.example.test/bank.jpg',
+              thumbnailUrl: 'https://images.example.test/bank-thumb.jpg',
+              originalAssetUrl: 'https://images.example.test/bank.jpg',
+              sourcePageUrl: 'https://commons.wikimedia.org/wiki/File:Bank.jpg',
+              creator: 'Photographer',
+              licenseId: 'CC BY-NC 4.0',
+              license: 'CC_BY_NC',
+              licenseUrl: 'https://creativecommons.org/licenses/by-nc/4.0/',
+              attributionText:
+                'Bank finance building — Photographer — CC BY-NC 4.0',
+              rightsStatus: 'BLOCKED',
+              restrictions: ['LICENSE_BLOCKED'],
+              restrictionReason:
+                'Giấy phép không đủ điều kiện cho mục đích giáo dục hoặc thương mại (NC).',
+              mime: 'image/jpeg',
+            },
+          ];
+        }
+        if (query.includes('accommodation')) {
+          candidates = [
+            {
+              id: 'wikimedia-accommodation-hotel-1',
+              candidateId: 'wikimedia-accommodation-hotel-1',
+              provider: 'WIKIMEDIA',
+              title: 'Accommodation room in hotel',
+              thumbnailUrl: null,
+              originalAssetUrl:
+                'https://upload.wikimedia.org/wikipedia/commons/a/a1/Hotel_room.jpg',
+              sourcePageUrl:
+                'https://commons.wikimedia.org/wiki/File:Hotel_room.jpg',
+              creator: 'John Doe',
+              licenseId: 'CC-BY-SA 4.0',
+              license: 'CC_BY_SA',
+              licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
+              attributionText: 'Hotel room — John Doe — CC-BY-SA 4.0',
+              rightsStatus: 'ELIGIBLE',
+              restrictions: ['SHARE_ALIKE'],
+              verificationStatus: 'VERIFIED',
+              mime: 'image/jpeg',
+            },
+            {
+              id: 'wikimedia-eye-accommodation-svg',
+              candidateId: 'wikimedia-eye-accommodation-svg',
+              provider: 'WIKIMEDIA',
+              title: 'Accommodation-far-point-near-point.svg',
+              thumbnailUrl: null,
+              originalAssetUrl:
+                'https://upload.wikimedia.org/wikipedia/commons/e/e2/Accommodation-far-point-near-point.svg',
+              sourcePageUrl:
+                'https://commons.wikimedia.org/wiki/File:Accommodation-far-point-near-point.svg',
+              creator: null,
+              licenseId: 'CC-BY-SA 3.0',
+              license: 'CC_BY_SA',
+              licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0/',
+              attributionText:
+                'Accommodation far point near point — CC-BY-SA 3.0',
+              rightsStatus: 'BLOCKED',
+              restrictions: [
+                'UNSUPPORTED_IMAGE',
+                'CREATOR_MISSING',
+                'LICENSE_BLOCKED',
+              ],
+              restrictionReason:
+                'Định dạng vector SVG hoặc thông tin quyền không đủ điều kiện nhập trực tiếp.',
+              verificationStatus: 'PROVIDER_METADATA_UNVERIFIED',
+              mime: 'image/svg+xml',
+            },
+            {
+              id: 'wikimedia-accommodation-broken-404',
+              candidateId: 'wikimedia-accommodation-broken-404',
+              provider: 'WIKIMEDIA',
+              title: 'Broken Archive Photo',
+              thumbnailUrl: 'https://images.example.test/broken-404.jpg',
+              originalAssetUrl: 'https://images.example.test/broken-404.jpg',
+              sourcePageUrl:
+                'https://commons.wikimedia.org/wiki/File:Broken.jpg',
+              creator: 'Unknown Archivist',
+              licenseId: 'CC0 1.0',
+              license: 'CC0',
+              rightsStatus: 'ELIGIBLE',
+              restrictions: [] as string[],
+              mime: 'image/jpeg',
+            },
+          ];
+        }
+        return reply(route, {
+          provider: 'WIKIMEDIA',
+          mode: 'live',
+          query,
+          page: 1,
+          limit: 5,
+          candidates,
+          senseContext: {
+            senseId: 'sense-1',
+            entryId: 'entry-1',
+            headword: state.entry.headword,
+            meaningVi: 'quả táo',
+          },
+          hasMoreUnknown: false,
+        });
+      }
+      if (path === '/media-enrichment/tts/voices') {
+        return reply(route, {
+          provider: 'GOOGLE_TTS',
+          mode: 'live',
+          voices: [
+            {
+              name: 'en-US-Standard-A',
+              locale: 'en-US',
+              gender: 'FEMALE',
+              naturalSampleRateHertz: 24000,
+            },
+            {
+              name: 'en-GB-Standard-A',
+              locale: 'en-GB',
+              gender: 'FEMALE',
+              naturalSampleRateHertz: 24000,
+            },
+          ],
+          formats: ['MP3'],
+          speakingRate: { min: 0.75, max: 1.25 },
+        });
+      }
     } else {
       const body = req.postData()
         ? (req.postDataJSON() as Record<string, unknown>)
         : null;
       state.calls.push({ method, path, body });
+      if (method === 'POST' && path === '/media-enrichment/images/import') {
+        const asset = mediaFixture('IMAGE');
+        asset.altText = (body?.altText as string) || 'Minh họa';
+        return reply(route, {
+          id: 'op-img-1',
+          kind: 'IMAGE',
+          status: 'SUCCEEDED',
+          media: asset,
+        });
+      }
+      if (method === 'POST' && path === '/media-enrichment/tts/estimate') {
+        return reply(route, {
+          provider: 'GOOGLE_TTS',
+          mode: 'live',
+          characters: 5,
+          maximumSynthesisAttempts: 2,
+        });
+      }
+      if (method === 'POST' && path === '/media-enrichment/tts/generate') {
+        const asset = mediaFixture('AUDIO');
+        return reply(route, {
+          id: 'op-tts-1',
+          kind: 'TTS',
+          status: 'SUCCEEDED',
+          media: asset,
+        });
+      }
       if (method === 'POST' && path === '/topics') {
         Object.assign(state.topic, body, { updatedAt: stamp() });
         const created = { ...state.topic };

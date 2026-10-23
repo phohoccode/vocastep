@@ -29,6 +29,24 @@ import type {
 
 export const digest = (input: unknown) =>
   createHash('sha256').update(JSON.stringify(input)).digest('hex');
+// A retry must not apply old attestations to changed attribution/rights metadata.
+// Preview URLs and retrieval timestamps are deliberately not identity fields.
+const imageFingerprint = (candidate: ImageCandidate) =>
+  digest([
+    candidate.providerSha1,
+    candidate.originalAssetUrl,
+    candidate.mime,
+    candidate.licenseId,
+    candidate.licenseUrl,
+    candidate.title,
+    candidate.creator,
+    candidate.sourcePageUrl,
+    candidate.attributionText,
+    [...candidate.restrictions].sort(),
+    candidate.providerRestrictions ?? '',
+    candidate.rightsStatus,
+    candidate.verificationStatus,
+  ]);
 // Fixed ordering prevents JSON property order from changing request identity.
 const imageInput = (i: ImageImportDto) => ({
   senseId: i.senseId,
@@ -274,12 +292,7 @@ export class MediaEnrichmentService {
       s.timeoutMs,
     );
     this.rights(candidate, input);
-    const fingerprint = digest([
-      candidate.providerSha1,
-      candidate.originalAssetUrl,
-      candidate.licenseId,
-      candidate.licenseUrl,
-    ]);
+    const fingerprint = imageFingerprint(candidate);
     const inputHash = digest([
       'IMAGE',
       input.senseId,
@@ -513,15 +526,7 @@ export class MediaEnrichmentService {
         s.timeoutMs,
       );
       this.rights(candidate, input);
-      if (
-        saved.fingerprint !==
-        digest([
-          candidate.providerSha1,
-          candidate.originalAssetUrl,
-          candidate.licenseId,
-          candidate.licenseUrl,
-        ])
-      )
+      if (saved.fingerprint !== imageFingerprint(candidate))
         enrichmentError('SOURCE_VERSION_CHANGED', 409);
       // Cancel any failed old intent first: a late PUT must never be finalized as a second asset.
       await this.media.abandonIngest(actor, operation.uploadRequest);

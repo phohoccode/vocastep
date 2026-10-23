@@ -2,24 +2,65 @@
 
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { useRef, useState } from 'react';
+import { useRef, useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/components/auth-provider';
 import { primaryButton, secondaryButton } from '@/components/ui';
 import { api } from '@/lib/api-client';
 import type { TopicDetail, LearningSession } from '@/lib/types';
 import { LearningError } from './learning-error';
-import { ArrowRight, CheckCircle2, PlayCircle, Sparkles } from 'lucide-react';
+import { ArrowRight, CheckCircle2, PlayCircle, Sparkles, Loader2, Info } from 'lucide-react';
 
 export function TopicLearningEntry({ topic }: { topic: TopicDetail }) {
   const { session, level, preferenceReady, selectLevel, user } = useAuth();
   const lock = useRef(false);
+  const isMounted = useRef(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [ready, setReady] = useState<LearningSession | null>(null);
+  const [readinessWarning, setReadinessWarning] = useState<string | null>(null);
+
+  useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    if (user?.role === 'STUDENT' && level === topic.level.code) {
+      session
+        .authenticated((token) => api.learningReadiness(token, topic.slug))
+        .then((res) => {
+          if (!active) return;
+          if (!res.data.learningReady) {
+            if (
+              res.data.reasonCodes.includes('NOT_ENOUGH_PLAYABLE_VOCABULARY')
+            ) {
+              setReadinessWarning(
+                'Chủ đề hiện chưa đủ số từ khác nhau đáp ứng điều kiện để bắt đầu học.',
+              );
+            } else if (res.data.reasonCodes.includes('TOPIC_NOT_PUBLISHED')) {
+              setReadinessWarning(
+                'Chủ đề này chưa được phát hành để luyện tập.',
+              );
+            }
+          } else {
+            setReadinessWarning(null);
+          }
+        })
+        .catch(() => {
+          // Preflight check does not block the UI
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [user?.role, session, level, topic.level.code, topic.slug]);
 
   async function open() {
-    if (lock.current || !level) return;
+    if (lock.current || busy || !level) return;
     lock.current = true;
     setBusy(true);
     setError(null);
@@ -30,22 +71,63 @@ export function TopicLearningEntry({ topic }: { topic: TopicDetail }) {
           targetLevel: level,
         }),
       );
-      setReady(result.data);
+      if (isMounted.current) {
+        setReady(result.data);
+      }
     } catch (e) {
-      setError(e);
+      if (isMounted.current) {
+        setError(e);
+      }
     } finally {
       lock.current = false;
-      setBusy(false);
+      if (isMounted.current) {
+        setBusy(false);
+      }
     }
   }
 
-  if (user?.role !== 'STUDENT')
+  if (!user) {
+    return (
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface p-4 text-sm text-foreground">
+        <p>Đăng nhập bằng tài khoản học viên để bắt đầu luyện tập chủ đề này.</p>
+        <Link
+          href={`/login?next=${encodeURIComponent('/topics/' + topic.slug)}`}
+          className={`${primaryButton} text-xs h-8 px-3 font-semibold`}
+        >
+          Đăng nhập để học
+        </Link>
+      </div>
+    );
+  }
+
+  if (user.role === 'ADMIN') {
+    return (
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-4 text-sm text-foreground">
+        <div className="flex items-center gap-3">
+          <Sparkles aria-hidden className="size-5 text-primary shrink-0" />
+          <p>Tài khoản Quản trị viên xem trước nội dung chủ đề.</p>
+        </div>
+        <Link
+          href={`/admin/topics/${topic.id}`}
+          className={`${secondaryButton} text-xs h-8 px-3 font-semibold`}
+        >
+          Biên tập chủ đề trong Studio
+        </Link>
+      </div>
+    );
+  }
+
+  if (user.role !== 'STUDENT') {
     return (
       <div className="mb-8 flex items-center gap-3 rounded-2xl border border-accent/40 bg-accent-soft/60 p-4 text-sm text-accent-foreground">
         <Sparkles aria-hidden className="size-5 text-accent shrink-0" />
-        <p>Hoạt động học dành cho tài khoản học viên.</p>
+        <p>
+          Hoạt động học trực tiếp dành cho tài khoản học viên. Giáo viên có thể
+          giao chủ đề này trong bài tập lớp học.
+        </p>
       </div>
     );
+  }
 
   return (
     <Card asChild>
@@ -116,21 +198,38 @@ export function TopicLearningEntry({ topic }: { topic: TopicDetail }) {
               type="button"
               onClick={() => void open()}
               disabled={busy}
-              className={`${primaryButton} text-base px-6 shadow-sm hover:shadow-md`}
+              className={`${primaryButton} text-base px-6 shadow-sm hover:shadow-md gap-2`}
             >
               {busy ? (
-                'Đang mở phiên học…'
+                <>
+                  <Loader2 className="size-4 animate-spin" aria-hidden />
+                  <span>Đang mở phiên học…</span>
+                </>
               ) : (
                 <>
-                  <CheckCircle2 aria-hidden className="size-4" /> Bắt đầu / tiếp
-                  tục học
+                  <CheckCircle2 aria-hidden className="size-4" />
+                  <span>Bắt đầu / tiếp tục học</span>
                 </>
               )}
             </Button>
           )}
         </div>
 
-        {error !== null && <LearningError error={error} />}
+        {readinessWarning && !error && !ready && (
+          <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-950 dark:text-amber-200">
+            <Info
+              aria-hidden
+              className="size-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5"
+            />
+            <p className="leading-relaxed font-medium">{readinessWarning}</p>
+          </div>
+        )}
+
+        {error !== null && (
+          <div className="pt-2">
+            <LearningError error={error} onRetry={() => void open()} />
+          </div>
+        )}
       </section>
     </Card>
   );

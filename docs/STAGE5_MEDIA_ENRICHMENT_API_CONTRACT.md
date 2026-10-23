@@ -54,6 +54,62 @@ total or guaranteed next page. Candidate fields:
 licenseUrl,attributionText,retrievedAt,rightsStatus,restrictions,
 verificationStatus,mime,providerSha1`. Unsafe URLs can be null; text is not HTML.
 
+### 07K additive discovery preview contract (2026-10-23)
+
+Routes, query bounds, import body and authorization are unchanged. Candidate
+`thumbnailUrl` now accepts HTTPS on **upload.wikimedia.org** or
+**thumb.wikimedia.org**; originals remain upload.wikimedia.org only. No wildcard
+subdomains, userinfo, nondefault ports, fragments, HTTP image URLs or redirects.
+Provider query strings are retained; they are public image URLs, not signed R2 URLs.
+
+Candidates additionally include these optional fields (mapper supplies them;
+older persisted provenance may omit them):
+
+| Field | Meaning |
+| --- | --- |
+| `previewUrl: string|null` | Safe provider raster thumbnail; else a safe PNG/JPEG/WebP original fallback; else null. Never a generated/guessed thumbnail or raw SVG fallback. |
+| `previewMime: string|null` | Provider thumbmime, or a raster suffix for legacy thumbnail responses; original MIME for an original fallback. |
+| `previewStatus` | `THUMBNAIL`, `ORIGINAL` or `UNAVAILABLE`. URL/type availability, **not** network health or rights clearance. |
+| `previewReasons: string[]` | Empty for a usable thumbnail. Otherwise `THUMBNAIL_MISSING`, `UNSAFE_THUMBNAIL_URL`, `UNSUPPORTED_THUMBNAIL_TYPE`; unavailable originals additionally use `ORIGINAL_PREVIEW_UNSUPPORTED` or `ORIGINAL_URL_UNAVAILABLE`. |
+| `providerRestrictions: string` | Bounded plain-text upstream Restrictions metadata (empty when absent), retained separately from normalized decision codes and persisted in provenance. Never render as HTML. |
+
+Use previewUrl for preview and retain existing thumbnailUrl compatibility. Render
+through an image element with an error state; do not inject SVG/HTML or treat
+sourcePageUrl as image bytes. A safe thumbnail can be shown for a BLOCKED original,
+including an SVG whose Commons-provided PNG thumbnail is available. Import still
+downloads the original, never the thumbnail, so SVG import remains BLOCKED with
+UNSUPPORTED_IMAGE. Browser CSP/Next remote-image host policy must allow the exact
+thumbnail host if such controls are enabled; that frontend change is owned by07K-B.
+
+sourcePageUrl uses safe imageinfo.descriptionurl; if missing/unsafe, it uses
+MediaWiki's documented numeric page-ID permalink `/w/index.php?curid=<pageid>`.
+It is never synthesized from a file title. No source page is fetched as an image.
+
+License identity accepts the existing BY/BY-SA versions and CC0/PDM families only.
+Their exact creativecommons.org HTTP/HTTPS metadata URLs, optional trailing slash
+and deed/deed.language forms normalize to canonical HTTPS URLs ending `/`. This
+does not grant new license families or clear legal rights. Label **family and
+version** must match the canonical URL. NC/ND/unknown, missing creator, unsafe
+originals and unsupported original MIME remain BLOCKED. Missing label/URL adds
+LICENSE_METADATA_MISSING alongside existing LICENSE_BLOCKED; mismatches retain
+LICENSE_METADATA_MISMATCH. SHARE_ALIKE, ADDITIONAL_RIGHTS_REVIEW and
+SOURCE_AND_PERSONAL_RIGHTS_REVIEW remain independent obligations, not errors in
+preview. Provider metadata remains PROVIDER_METADATA_UNVERIFIED; valid candidates
+remain REVIEW_REQUIRED, not automatically ALLOWED. Empty creator stays empty;
+any UI “anonymous” fallback is not authorship verification.
+
+Retry source fingerprints now also bind MIME, title, creator, source page,
+attribution, sorted restrictions, rightsStatus and verificationStatus. Changed
+metadata rejects with409 SOURCE_VERSION_CHANGED before re-download. Preview URL
+and retrievedAt changes alone do not invalidate the attested original. Older
+failed operations with legacy fingerprints fail closed; explicit fresh review
+and a new import request are needed. Completed operation replay is unchanged.
+
+Search still uses headword + definition/meaning unless the admin overrides query.
+Provider relevance is not a verified semantic match and no confidence is invented.
+Return senseContext to the selector; users can refine the query after inspecting
+the meaning. Search does not silently filter all ambiguous results to empty.
+
 Usable candidates are REVIEW_REQUIRED, with PROVIDER_METADATA_UNVERIFIED;
 none are legally cleared automatically. NC/ND/unknown or mismatched license,
 unsafe host, unsupported MIME and missing creator are BLOCKED. Supported matching

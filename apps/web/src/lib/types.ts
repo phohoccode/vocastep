@@ -87,6 +87,9 @@ export interface FieldValidationError {
   field: string;
   codes: string[];
   messages: string[];
+  displayCount?: number;
+  eligibleCount?: number;
+  minRequired?: number;
 }
 
 export const LEARNING_ACTIVITY_ORDER = [
@@ -164,6 +167,13 @@ export interface LearningSession {
   completedActivities: number;
   totalScore: number | null;
   activities: LearningSessionActivity[];
+}
+export interface LearnerTopicReadiness {
+  topicSlug: string;
+  level: CefrCode;
+  learningReady: boolean;
+  reasonCodes: string[];
+  checkedAt: string;
 }
 export interface LearningAttempt {
   id: string;

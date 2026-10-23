@@ -10,6 +10,7 @@ import { MediaStorageException } from '../../media/media-error';
 import { EnrichmentException } from '../../enrichment/enrichment.error';
 import { MediaEnrichmentException } from '../../media-enrichment/media-enrichment.error';
 import { BatchItemsFailedException } from '../../batches/batch.error';
+import { LearningTopicNotReadyException } from '../../learning/learning-readiness.error';
 
 const httpErrors: Record<number, readonly [string, string]> = {
   400: ['BAD_REQUEST', 'Bad request'],
@@ -53,6 +54,7 @@ export class ApiExceptionFilter implements ExceptionFilter<unknown> {
     const validation = exception instanceof RequestValidationException;
     const [code, message] =
       exception instanceof MediaStorageException ||
+      exception instanceof LearningTopicNotReadyException ||
       exception instanceof MediaEnrichmentException ||
       exception instanceof BatchItemsFailedException ||
       exception instanceof EnrichmentException
@@ -96,7 +98,9 @@ export class ApiExceptionFilter implements ExceptionFilter<unknown> {
       error: {
         code,
         details:
-          validation || exception instanceof ContentConflictException
+          validation ||
+          exception instanceof ContentConflictException ||
+          exception instanceof LearningTopicNotReadyException
             ? exception.details
             : [],
       },
