@@ -293,7 +293,7 @@ export function TopicSensePickerModal({
               variant={onlyMatchingCefr ? 'default' : 'outline'}
               size="sm"
               onClick={() => setOnlyMatchingCefr((prev) => !prev)}
-              className="text-xs gap-1.5 h-10"
+              className="text-xs gap-1.5 h-11"
             >
               <Filter className="size-3.5" aria-hidden />
               <span>

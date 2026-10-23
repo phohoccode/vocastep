@@ -24,7 +24,13 @@ export class UploadIntentDto {
   @IsString()
   @Matches(/^[^\\/]{1,120}$/)
   filename!: string;
-  @ApiProperty() @IsString() @MaxLength(120) mimeType!: string;
+  @ApiProperty({
+    description:
+      'Audio: audio/mpeg (.mp3), audio/wav (.wav), audio/ogg (.ogg), audio/mp4 (.m4a, AAC-LC audio only). audio/x-m4a is normalized to audio/mp4. Send the exact returned ticket.headers on PUT.',
+  })
+  @IsString()
+  @MaxLength(120)
+  mimeType!: string;
   @ApiProperty({ minimum: 1 }) @IsInt() @Min(1) byteSize!: number;
   @ApiProperty({ description: 'Lowercase SHA-256 hex of the selected file.' })
   @IsString()

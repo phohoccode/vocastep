@@ -302,7 +302,7 @@ export function AdminMediaPickerModal({
 
           <span className="text-[11px] text-text-muted hidden sm:inline">
             {mode === 'audio'
-              ? 'Định dạng: MP3, WAV, OGG'
+              ? 'Định dạng: MP3, WAV, OGG, M4A'
               : 'Định dạng: WebP, PNG, JPG'}
           </span>
         </div>
@@ -339,6 +339,7 @@ export function AdminMediaPickerModal({
                 restrictType={mediaType}
                 autoOpen
                 onBusyChange={setUploadBusy}
+                contextHeadword={mediaContext?.headword}
                 title={
                   mode === 'audio'
                     ? 'Tải tệp âm thanh phát âm mới'

@@ -9,9 +9,11 @@ import type { UploadIntentDto } from './media.dto';
 import { MediaRepository } from './media.repository';
 import { StorageProvider } from './storage.provider';
 import { mediaError } from './media-error';
+import { audioTypes, canonicalAudioMime } from './audio-formats';
+import { m4aIssue } from './m4a-audio';
+export { audioTypes } from './audio-formats';
 
 export const imageTypes = ['image/png', 'image/jpeg', 'image/webp'];
-export const audioTypes = ['audio/mpeg', 'audio/wav', 'audio/ogg'];
 const extensions: Record<string, readonly string[]> = {
   'image/png': ['png'],
   'image/jpeg': ['jpg', 'jpeg'],
@@ -19,12 +21,14 @@ const extensions: Record<string, readonly string[]> = {
   'audio/mpeg': ['mp3'],
   'audio/wav': ['wav'],
   'audio/ogg': ['ogg'],
+  'audio/mp4': ['m4a'],
 };
 export const storageScope = (s: MediaSettings) =>
   createHash('sha256')
     .update(JSON.stringify([s.endpoint, s.region, s.bucket]))
     .digest('hex');
 export function matchesSignature(b: Buffer, mime: string): boolean {
+  if (mime === 'audio/mp4') return m4aIssue(b) === null;
   if (mime === 'image/png')
     return (
       b.length >= 8 &&
@@ -55,6 +59,14 @@ export function matchesSignature(b: Buffer, mime: string): boolean {
         (b[1] & 6) !== 0 &&
         (b[2] & 0xf0) !== 0xf0))
   );
+}
+function assertContent(bytes: Buffer, mime: string): void {
+  if (mime === 'audio/mp4') {
+    const issue = m4aIssue(bytes);
+    if (issue)
+      mediaError(issue, issue === 'UPLOAD_INVALID_AUDIO_CONTENT' ? 400 : 415);
+  } else if (!matchesSignature(bytes, mime))
+    mediaError('UPLOAD_METADATA_MISMATCH');
 }
 function metadata(input: UploadIntentDto) {
   return {
@@ -108,20 +120,17 @@ export class MediaService {
     provenance?: Prisma.InputJsonObject,
   ) {
     const s = this.settings();
+    const mimeType = canonicalAudioMime(input.mimeType);
     if (
       input.filename
         .split('')
         .some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)
     )
       mediaError('UPLOAD_METADATA_MISMATCH');
-    if (
-      !(input.type === 'IMAGE' ? imageTypes : audioTypes).includes(
-        input.mimeType,
-      )
-    )
+    if (!(input.type === 'IMAGE' ? imageTypes : audioTypes).includes(mimeType))
       mediaError('UPLOAD_UNSUPPORTED_TYPE', 415);
     if (
-      !extensions[input.mimeType]?.includes(
+      !extensions[mimeType]?.includes(
         extname(input.filename).slice(1).toLowerCase(),
       )
     )
@@ -154,7 +163,7 @@ export class MediaService {
       verifiedKey: `vocastep-media/verified/${randomBytes(32).toString('hex')}`,
       storageScope: storageScope(s),
       type: input.type,
-      mimeType: input.mimeType,
+      mimeType,
       byteSize: input.byteSize,
       sha256: input.sha256,
       metadata: fields,
@@ -163,7 +172,7 @@ export class MediaService {
     this.scope(i);
     if (
       i.type !== input.type ||
-      i.mimeType !== input.mimeType ||
+      i.mimeType !== mimeType ||
       i.byteSize !== input.byteSize ||
       i.sha256 !== input.sha256 ||
       Object.entries(fields).some(
@@ -204,10 +213,10 @@ export class MediaService {
     const data = await this.storage.read(key, i.byteSize);
     if (
       data.length !== i.byteSize ||
-      createHash('sha256').update(data).digest('hex') !== i.sha256 ||
-      !matchesSignature(data, i.mimeType)
+      createHash('sha256').update(data).digest('hex') !== i.sha256
     )
       mediaError('UPLOAD_METADATA_MISMATCH');
+    assertContent(data, i.mimeType);
     return data;
   }
   async finalize(actor: string, id: string) {
@@ -267,10 +276,10 @@ export class MediaService {
   ) {
     if (
       bytes.length !== input.byteSize ||
-      createHash('sha256').update(bytes).digest('hex') !== input.sha256 ||
-      !matchesSignature(bytes, input.mimeType)
+      createHash('sha256').update(bytes).digest('hex') !== input.sha256
     )
       mediaError('UPLOAD_METADATA_MISMATCH');
+    assertContent(bytes, canonicalAudioMime(input.mimeType));
     const previous = await this.repository.byRequest(actor, input.requestId);
     if (previous?.finalizedAt) return this.finalize(actor, previous.id);
     const ticket = await this.create(actor, input, provenance);

@@ -266,7 +266,7 @@ test.describe('Admin Media UX — Audio & Image Picker (Prompt 04I-B / MOCKED)',
     await expect(dialog.getByText(/Trang 2 \/ 5/)).toBeVisible();
 
     // Search filter
-    const searchInput = dialog.getByPlaceholder(/Tìm audio theo mô tả/);
+    const searchInput = dialog.getByPlaceholder(/Tìm audio/);
     await searchInput.fill('Special Oxford Clip');
 
     // Should find asset 42

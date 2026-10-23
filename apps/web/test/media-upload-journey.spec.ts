@@ -1,7 +1,17 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { test } from './browser-test';
 import { auth, envelope, mediaFixture, mockAdmin } from './admin-fixtures';
 import type { AdminMedia } from '../src/lib/admin-types';
+
+const m4aPath = path.resolve(
+  __dirname,
+  '../../api/test/fixtures/media/tone-aac-lc.m4a',
+);
+const m4aBuffer = fs.existsSync(m4aPath)
+  ? fs.readFileSync(m4aPath)
+  : Buffer.alloc(1392);
 
 const png = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=',
@@ -59,8 +69,14 @@ async function setup(
     }
     return route.fulfill({
       status: 200,
-      body: declared.type === 'AUDIO' ? wav : png,
-      contentType: declared.type === 'AUDIO' ? 'audio/wav' : 'image/png',
+      body:
+        declared.type === 'AUDIO'
+          ? String(declared.mimeType) === 'audio/mp4'
+            ? m4aBuffer
+            : wav
+          : png,
+      contentType:
+        declared.type === 'AUDIO' ? String(declared.mimeType) : 'image/png',
       headers: { 'Access-Control-Allow-Origin': '*' },
     });
   });
@@ -72,7 +88,13 @@ async function setup(
           imageBytes: 5242880,
           audioBytes: 26214400,
           imageTypes: ['image/png', 'image/jpeg', 'image/webp'],
-          audioTypes: ['audio/mpeg', 'audio/wav', 'audio/ogg'],
+          audioTypes: [
+            'audio/mpeg',
+            'audio/wav',
+            'audio/ogg',
+            'audio/mp4',
+            'audio/x-m4a',
+          ],
         }),
       });
     if (path.endsWith('/preview'))
@@ -353,4 +375,121 @@ test('invalid type, empty and oversized files are rejected before create', async
     ).toBeDisabled();
   }
   expect(c.counts().creates).toBe(0);
+});
+
+test('m4a audio upload creates signed PUT with audio/mp4, renders preview, and stays DRAFT', async ({
+  page,
+}) => {
+  const c = await setup(page);
+  const form = page.getByRole('form', { name: 'Upload media', exact: true });
+
+  // Upload M4A audio file
+  await form.getByLabel('Tệp ảnh hoặc âm thanh').setInputFiles({
+    name: 'pronunciation.m4a',
+    mimeType: 'audio/mp4',
+    buffer: m4aBuffer,
+  });
+
+  // Verify file info row with M4A details
+  await expect(page.getByText('pronunciation.m4a')).toBeVisible();
+
+  // Verify in-browser audio preview is rendered with controls
+  const audioPreview = form.locator('audio');
+  await expect(audioPreview).toBeVisible();
+  await expect(audioPreview).toHaveAttribute('controls', '');
+
+  // Verify PlayPhrase recommendation appears when audio file is chosen
+  const playphraseLink = page.getByRole('link', { name: 'PlayPhrase' });
+  await expect(playphraseLink).toBeVisible();
+  await expect(playphraseLink).toHaveAttribute(
+    'href',
+    'https://www.playphrase.me/',
+  );
+  await expect(playphraseLink).toHaveAttribute('target', '_blank');
+  await expect(playphraseLink).toHaveAttribute('rel', 'noopener noreferrer');
+
+  // Fill audio-specific metadata
+  await form.getByLabel('Nguồn', { exact: false }).fill('Cambridge Dictionary');
+  await form
+    .getByLabel('Ghi công', { exact: false })
+    .fill('Cambridge Voice Actor');
+  await form
+    .getByLabel('Giấy phép / quyền sử dụng', { exact: false })
+    .fill('Educational Fair Use');
+
+  // Submit upload
+  await form.getByRole('button', { name: 'Tải lên & xác minh' }).click();
+  await expect(page.getByText(/Đã tải lên · DRAFT/)).toBeVisible();
+
+  // Assert API calls
+  expect(c.counts()).toMatchObject({ creates: 1, puts: 1, finalizes: 1 });
+  expect(c.declared()).toMatchObject({
+    type: 'AUDIO',
+    mimeType: 'audio/mp4',
+    filename: 'pronunciation.m4a',
+    source: 'Cambridge Dictionary',
+    attribution: 'Cambridge Voice Actor',
+    license: 'Educational Fair Use',
+  });
+
+  // Verify card on page remains DRAFT (not auto approved)
+  const card = page
+    .locator('article')
+    .filter({ hasText: 'AUDIO · uploaded-1' });
+  await expect(
+    card.getByText('DRAFT · Bản nháp / chờ duyệt', { exact: true }),
+  ).toBeVisible();
+});
+
+test('audio preview decode error shows fallback banner and recommends MP3/WAV', async ({
+  page,
+}) => {
+  await setup(page);
+  const form = page.getByRole('form', { name: 'Upload media', exact: true });
+
+  await form.getByLabel('Tệp ảnh hoặc âm thanh').setInputFiles({
+    name: 'corrupted-codec.m4a',
+    mimeType: 'audio/mp4',
+    buffer: Buffer.from('ftypM4A invalid-stream-bytes'),
+  });
+
+  // Dispatch error event on audio preview element to simulate decode failure
+  await form.locator('audio').dispatchEvent('error');
+
+  // Verify friendly banner appears without claiming upload failure or fake success
+  await expect(
+    page.getByText('Trình duyệt không phát được định dạng/codec này.'),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/chuyển đổi file sang định dạng MP3 \/ WAV/),
+  ).toBeVisible();
+});
+
+test('playphrase guidance displays safe external link and does not make unauthorized network calls', async ({
+  page,
+}) => {
+  let playphraseRequested = false;
+  await page.route('https://www.playphrase.me/**', (route) => {
+    playphraseRequested = true;
+    return route.abort();
+  });
+
+  await setup(page);
+  const form = page.getByRole('form', { name: 'Upload media', exact: true });
+
+  await form.getByLabel('Tệp ảnh hoặc âm thanh').setInputFiles({
+    name: 'tone.m4a',
+    mimeType: 'audio/mp4',
+    buffer: m4aBuffer,
+  });
+
+  const playphraseLink = page.getByRole('link', { name: 'PlayPhrase' });
+  await expect(playphraseLink).toBeVisible();
+  await expect(playphraseLink).toHaveAttribute(
+    'href',
+    'https://www.playphrase.me/',
+  );
+
+  // Assert NO network request is made to PlayPhrase simply by rendering the UI
+  expect(playphraseRequested).toBe(false);
 });

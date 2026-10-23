@@ -1,7 +1,14 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { UploadCloud, RotateCcw, FileAudio, FileImage } from 'lucide-react';
+import {
+  UploadCloud,
+  RotateCcw,
+  FileAudio,
+  FileImage,
+  AlertTriangle,
+  Info,
+} from 'lucide-react';
 import { useAuth } from '@/components/auth-provider';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -21,6 +28,24 @@ import { ApiClientError } from '@/lib/api-client';
 import type { AdminInput } from '@/lib/admin-api';
 import type { AdminMedia } from '@/lib/admin-types';
 
+function resolveMime(f: File, isImage: boolean): string {
+  if (f.type) {
+    if (f.type === 'audio/x-m4a' || f.type === 'audio/m4a') return 'audio/mp4';
+    return f.type;
+  }
+  if (isImage) {
+    if (/\.png$/i.test(f.name)) return 'image/png';
+    if (/\.jpe?g$/i.test(f.name)) return 'image/jpeg';
+    if (/\.webp$/i.test(f.name)) return 'image/webp';
+    return 'image/png';
+  }
+  if (/\.m4a$/i.test(f.name)) return 'audio/mp4';
+  if (/\.mp3$/i.test(f.name)) return 'audio/mpeg';
+  if (/\.wav$/i.test(f.name)) return 'audio/wav';
+  if (/\.ogg$/i.test(f.name)) return 'audio/ogg';
+  return 'audio/mpeg';
+}
+
 export function MediaUpload({
   onUploaded,
   onSuccess,
@@ -29,6 +54,7 @@ export function MediaUpload({
   title,
   description,
   autoOpen = false,
+  contextHeadword,
 }: {
   onUploaded?: () => void;
   onSuccess?: (media: AdminMedia) => void;
@@ -37,6 +63,7 @@ export function MediaUpload({
   title?: string;
   description?: string;
   autoOpen?: boolean;
+  contextHeadword?: string;
 }) {
   const { session } = useAuth();
   const prefix = useId();
@@ -51,6 +78,8 @@ export function MediaUpload({
     useState<{ id: string; expiresAt: string; cancelled: boolean }[]>();
   const [ticket, setTicket] = useState<UploadTicket>();
   const [hasAttempt, setHasAttempt] = useState(false);
+  const [audioPreviewUrl, setAudioPreviewUrl] = useState<string | null>(null);
+  const [audioDecodeError, setAudioDecodeError] = useState(false);
   const attempt = useRef<
     { input: AdminInput; ticket?: UploadTicket; uploaded: boolean } | undefined
   >(undefined);
@@ -59,6 +88,28 @@ export function MediaUpload({
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => () => abort.current?.abort(), []);
+
+  useEffect(() => {
+    if (!file) {
+      setAudioPreviewUrl(null);
+      setAudioDecodeError(false);
+      return;
+    }
+    const isAudio =
+      file.type.startsWith('audio/') ||
+      /\.(m4a|mp3|wav|ogg)$/i.test(file.name);
+    if (isAudio) {
+      const url = URL.createObjectURL(file);
+      setAudioPreviewUrl(url);
+      setAudioDecodeError(false);
+      return () => {
+        URL.revokeObjectURL(url);
+      };
+    } else {
+      setAudioPreviewUrl(null);
+      setAudioDecodeError(false);
+    }
+  }, [file]);
 
   useEffect(() => {
     if (autoOpen && !limits) {
@@ -99,29 +150,44 @@ export function MediaUpload({
     setStatus('');
     setProgress(0);
     if (value && limits) {
+      const isM4A =
+        value.type === 'audio/mp4' ||
+        value.type === 'audio/x-m4a' ||
+        value.type === 'audio/m4a' ||
+        /\.m4a$/i.test(value.name);
+      const isAudio =
+        limits.audioTypes.includes(value.type) ||
+        isM4A ||
+        /\.(mp3|wav|ogg)$/i.test(value.name);
+      const isImage =
+        limits.imageTypes.includes(value.type) ||
+        /\.(png|jpe?g|webp)$/i.test(value.name);
+
       if (restrictType === 'IMAGE') {
-        if (!limits.imageTypes.includes(value.type) || !value.size || value.size > limits.imageBytes) {
+        if (!isImage || !value.size || value.size > limits.imageBytes) {
           setFile(undefined);
           setError(
-            new Error('Tệp rỗng, không đúng định dạng ảnh hoặc vượt dung lượng cho phép.'),
+            new Error(
+              'Tệp rỗng, không đúng định dạng ảnh hoặc vượt dung lượng cho phép.',
+            ),
           );
           return;
         }
       } else if (restrictType === 'AUDIO') {
-        if (!limits.audioTypes.includes(value.type) || !value.size || value.size > limits.audioBytes) {
+        if (!isAudio || !value.size || value.size > limits.audioBytes) {
           setFile(undefined);
           setError(
-            new Error('Tệp rỗng, không đúng định dạng âm thanh hoặc vượt dung lượng cho phép.'),
+            new Error(
+              'Tệp rỗng, không đúng định dạng âm thanh hoặc vượt dung lượng cho phép.',
+            ),
           );
           return;
         }
       } else {
-        const image = limits.imageTypes.includes(value.type),
-          audio = limits.audioTypes.includes(value.type);
         if (
-          (!image && !audio) ||
+          (!isImage && !isAudio) ||
           !value.size ||
-          value.size > (image ? limits.imageBytes : limits.audioBytes)
+          value.size > (isImage ? limits.imageBytes : limits.audioBytes)
         ) {
           setFile(undefined);
           setError(
@@ -145,13 +211,19 @@ export function MediaUpload({
           if (typeof value === 'string' && value.trim())
             input[key] = value.trim();
         setStatus('Đang tính checksum…');
+        const isImage =
+          restrictType === 'IMAGE' ||
+          limits.imageTypes.includes(file.type) ||
+          /\.(png|jpe?g|webp)$/i.test(file.name);
+        const resolvedMime = resolveMime(file, isImage);
+
         attempt.current = {
           input: {
             ...input,
             requestId: crypto.randomUUID(),
             filename: file.name,
-            type: limits.imageTypes.includes(file.type) ? 'IMAGE' : 'AUDIO',
-            mimeType: file.type,
+            type: isImage ? 'IMAGE' : 'AUDIO',
+            mimeType: resolvedMime,
             byteSize: file.size,
             sha256: await fileChecksum(file),
           },
@@ -235,6 +307,56 @@ export function MediaUpload({
           </Button>
         ) : (
           <>
+            {/* PlayPhrase Reference Suggestion (for audio upload) */}
+            {(restrictType === 'AUDIO' ||
+              (file &&
+                !file.type.startsWith('image/') &&
+                !/\.(png|jpe?g|webp)$/i.test(file.name) &&
+                (file.type.startsWith('audio/') ||
+                  /\.(m4a|mp3|wav|ogg)$/i.test(file.name)))) && (
+              <div
+                role="region"
+                aria-label="Gợi ý tìm audio PlayPhrase"
+                className="rounded-xl border border-sky-200/80 bg-sky-50/70 dark:border-sky-800/40 dark:bg-sky-950/20 p-3 sm:p-3.5 text-xs text-sky-900 dark:text-sky-200 space-y-1.5"
+              >
+                <div className="flex items-start gap-2.5">
+                  <Info
+                    aria-hidden
+                    className="size-4 shrink-0 text-sky-600 dark:text-sky-400 mt-0.5"
+                  />
+                  <div className="space-y-1 leading-relaxed">
+                    <p>
+                      <strong className="font-semibold text-foreground">
+                        Gợi ý tìm audio:
+                      </strong>{' '}
+                      Bạn có thể tham khảo các đoạn thoại/phát âm tại{' '}
+                      <a
+                        href="https://www.playphrase.me/"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-semibold text-primary underline underline-offset-2 hover:text-primary-focus focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
+                      >
+                        PlayPhrase
+                      </a>{' '}
+                      để tìm nội dung phù hợp với từ đang biên tập
+                      {contextHeadword ? (
+                        <>
+                          {' '}(từ gợi ý:{' '}
+                          <span className="font-semibold text-foreground">
+                            &ldquo;{contextHeadword}&rdquo;
+                          </span>)
+                        </>
+                      ) : null}
+                      .{' '}
+                      <span className="text-text-muted">
+                        Chỉ tải lên audio mà bạn có quyền sử dụng và phân phối lại; việc nghe/tìm thấy trên PlayPhrase không đồng nghĩa bạn được phép sao chép, tải xuống hoặc sử dụng trong VocaStep.
+                      </span>
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
             <div className="rounded-xl border border-border/50 bg-muted/30 p-3.5">
               <p
                 id={`${prefix}-limits`}
@@ -242,10 +364,10 @@ export function MediaUpload({
               >
                 <strong className="text-foreground">Định dạng hỗ trợ:</strong>{' '}
                 {restrictType === 'IMAGE'
-                  ? `${limits.imageTypes.join(', ')} (tối đa ${(limits.imageBytes / 1048576).toFixed(1)} MiB)`
+                  ? `PNG, JPEG, WebP (tối đa ${(limits.imageBytes / 1048576).toFixed(1)} MiB)`
                   : restrictType === 'AUDIO'
-                    ? `${limits.audioTypes.join(', ')} (tối đa ${(limits.audioBytes / 1048576).toFixed(1)} MiB)`
-                    : `${limits.imageTypes.join(', ')} (tối đa ${(limits.imageBytes / 1048576).toFixed(1)} MiB) · ${limits.audioTypes.join(', ')} (tối đa ${(limits.audioBytes / 1048576).toFixed(1)} MiB)`}
+                    ? `MP3, WAV, OGG, M4A (tối đa ${(limits.audioBytes / 1048576).toFixed(1)} MiB)`
+                    : `PNG, JPEG, WebP (tối đa ${(limits.imageBytes / 1048576).toFixed(1)} MiB) · MP3, WAV, OGG, M4A (tối đa ${(limits.audioBytes / 1048576).toFixed(1)} MiB)`}
                 .
               </p>
             </div>
@@ -281,10 +403,14 @@ export function MediaUpload({
                     className={`${inputClass} file:mr-4 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-primary/10 file:text-primary hover:file:bg-primary/20`}
                     accept={
                       restrictType === 'IMAGE'
-                        ? limits.imageTypes.join(',')
+                        ? `${limits.imageTypes.join(',')},.png,.jpg,.jpeg,.webp`
                         : restrictType === 'AUDIO'
-                          ? limits.audioTypes.join(',')
-                          : [...limits.imageTypes, ...limits.audioTypes].join(',')
+                          ? `${limits.audioTypes.join(',')},.m4a,audio/mp4,audio/x-m4a,.mp3,.wav,.ogg`
+                          : [
+                              ...limits.imageTypes,
+                              ...limits.audioTypes,
+                              '.png,.jpg,.jpeg,.webp,.m4a,audio/mp4,audio/x-m4a,.mp3,.wav,.ogg',
+                            ].join(',')
                     }
                     required={!file}
                     aria-describedby={`${prefix}-limits ${prefix}-feedback`}
@@ -298,58 +424,93 @@ export function MediaUpload({
                     [
                       {
                         name: 'source',
-                        label: 'Nguồn',
+                        label:
+                          restrictType === 'AUDIO' ||
+                          (file && !file.type.startsWith('image/'))
+                            ? 'Nguồn audio'
+                            : restrictType === 'IMAGE'
+                              ? 'Nguồn ảnh'
+                              : 'Nguồn',
                         max: 255,
                         required: true,
                         placeholder:
-                          'VD: Unsplash, Cambridge Dictionary, Tự sản xuất...',
-                        helperText: 'Nguồn cung cấp hình ảnh hoặc âm thanh.',
+                          restrictType === 'AUDIO' ||
+                          (file && !file.type.startsWith('image/'))
+                            ? 'VD: Cambridge Dictionary, Forvo, Tự thu âm, Wikimedia...'
+                            : 'VD: Unsplash, Cambridge Dictionary, Tự sản xuất...',
+                        helperText:
+                          restrictType === 'AUDIO' ||
+                          (file && !file.type.startsWith('image/'))
+                            ? 'Đường dẫn trang gốc hoặc tên nguồn ghi nhận quyền sử dụng.'
+                            : 'Nguồn cung cấp hình ảnh hoặc âm thanh.',
                       },
                       {
                         name: 'attribution',
-                        label: 'Ghi công',
+                        label: 'Tác giả / Ghi công',
                         max: 500,
                         required: true,
-                        placeholder: 'VD: Photo by John Doe on Unsplash...',
+                        placeholder:
+                          restrictType === 'AUDIO' ||
+                          (file && !file.type.startsWith('image/'))
+                            ? 'VD: Cambridge University Press, John Doe, Voice Actor...'
+                            : 'VD: Photo by John Doe on Unsplash...',
                         helperText:
-                          'Tên tác giả hoặc tổ chức giữ bản quyền theo giấy phép.',
+                          restrictType === 'AUDIO' ||
+                          (file && !file.type.startsWith('image/'))
+                            ? 'Tên người đọc, tác giả hoặc tổ chức giữ bản quyền theo giấy phép.'
+                            : 'Tên tác giả hoặc tổ chức giữ bản quyền theo giấy phép.',
                       },
                       {
                         name: 'license',
                         label: 'Giấy phép / quyền sử dụng',
                         max: 120,
                         required: true,
-                        placeholder: 'VD: CC0, CC-BY 4.0, Editorial License...',
+                        placeholder:
+                          'VD: CC0, CC-BY 4.0, Editorial License, Tự sở hữu...',
                         helperText:
                           'Căn cứ pháp lý cho phép sử dụng trong nền tảng học tập.',
                       },
                       {
                         name: 'altText',
-                        label: 'Mô tả ảnh',
+                        label:
+                          restrictType === 'AUDIO' ||
+                          (file && !file.type.startsWith('image/'))
+                            ? 'Mô tả audio (tùy chọn)'
+                            : 'Mô tả ảnh',
                         max: 255,
                         required:
                           restrictType === 'IMAGE' ||
-                          file?.type.startsWith('image/'),
-                        placeholder: 'VD: Quả táo đỏ tươi trên nền trắng...',
+                          (file?.type.startsWith('image/') ?? false),
+                        placeholder:
+                          restrictType === 'AUDIO' ||
+                          (file && !file.type.startsWith('image/'))
+                            ? contextHeadword
+                              ? `VD: Phát âm chuẩn từ "${contextHeadword}"...`
+                              : 'VD: Phát âm chuẩn từ vựng, ngữ điệu tự nhiên...'
+                            : 'VD: Quả táo đỏ tươi trên nền trắng...',
                         helperText:
-                          'Mô tả chi tiết nội dung bức ảnh cho người khiếm thị.',
+                          restrictType === 'AUDIO' ||
+                          (file && !file.type.startsWith('image/'))
+                            ? 'Mô tả ngữ cảnh hoặc nội dung đoạn âm thanh (nếu cần).'
+                            : 'Mô tả chi tiết nội dung bức ảnh cho người khiếm thị.',
                       },
                       ...(restrictType === 'IMAGE'
                         ? []
                         : [
                             {
                               name: 'locale',
-                              label: 'Ngôn ngữ audio',
+                              label: 'Ngôn ngữ audio (tùy chọn)',
                               max: 20,
-                              required: file?.type.startsWith('audio/'),
+                              required: false,
                               placeholder: 'VD: en-US, en-GB...',
-                              helperText: 'Mã ngôn ngữ và vùng phát âm.',
+                              helperText:
+                                'Mã ngôn ngữ và vùng phát âm (VD: en-US, en-GB).',
                             },
                             {
                               name: 'accent',
-                              label: 'Giọng đọc audio',
+                              label: 'Giọng đọc audio (tùy chọn)',
                               max: 60,
-                              required: file?.type.startsWith('audio/'),
+                              required: false,
                               placeholder: 'VD: American, British...',
                               helperText:
                                 'Mô tả đặc trưng ngữ điệu / giọng đọc.',
@@ -386,15 +547,66 @@ export function MediaUpload({
               </fieldset>
 
               {file && (
-                <div className="flex items-center gap-2 rounded-xl border border-primary/20 bg-primary-soft/50 p-3 text-xs font-medium text-primary">
-                  {file.type.startsWith('image/') ? (
-                    <FileImage aria-hidden className="size-4 shrink-0" />
-                  ) : (
-                    <FileAudio aria-hidden className="size-4 shrink-0" />
+                <div className="space-y-2.5 rounded-xl border border-primary/20 bg-primary-soft/30 p-3 sm:p-4 text-xs">
+                  <div className="flex items-center gap-2 font-medium text-primary">
+                    {file.type.startsWith('image/') ||
+                    /\.(png|jpe?g|webp)$/i.test(file.name) ? (
+                      <FileImage aria-hidden className="size-4 shrink-0" />
+                    ) : (
+                      <FileAudio aria-hidden className="size-4 shrink-0" />
+                    )}
+                    <span className="break-all text-foreground">
+                      Đã chọn:{' '}
+                      <strong className="font-semibold text-primary">
+                        {file.name}
+                      </strong>{' '}
+                      ·{' '}
+                      <span className="text-text-muted">
+                        {file.type ||
+                          resolveMime(file, restrictType === 'IMAGE')}{' '}
+                        · {(file.size / 1024).toFixed(1)} KB (
+                        {file.size.toLocaleString('vi-VN')} bytes)
+                      </span>
+                    </span>
+                  </div>
+
+                  {audioPreviewUrl && (
+                    <div className="space-y-2 pt-1">
+                      <div className="flex items-center gap-2">
+                        <audio
+                          controls
+                          preload="metadata"
+                          src={audioPreviewUrl}
+                          className="w-full h-9 rounded"
+                          onError={() => {
+                            setAudioDecodeError(true);
+                          }}
+                          onLoadedData={() => {
+                            setAudioDecodeError(false);
+                          }}
+                        >
+                          Trình duyệt của bạn không hỗ trợ thẻ audio.
+                        </audio>
+                      </div>
+
+                      {audioDecodeError && (
+                        <div
+                          role="status"
+                          className="flex items-start gap-2 rounded-lg border border-amber-300/80 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-200"
+                        >
+                          <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+                          <div className="space-y-0.5 leading-relaxed">
+                            <p className="font-semibold">
+                              Trình duyệt không phát được định dạng/codec này.
+                            </p>
+                            <p className="text-[11px] text-text-muted">
+                              File .m4a có thể chứa codec không được trình duyệt này giải mã trực tiếp (hoặc môi trường thiếu media codec). Bạn vẫn có thể thử tải lên nếu máy chủ hỗ trợ, hoặc chuyển đổi file sang định dạng MP3 / WAV tiêu chuẩn để đảm bảo khả năng tương thích cao nhất.
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   )}
-                  <span className="break-all">
-                    Đã chọn: <strong>{file.name}</strong> · {file.size} bytes
-                  </span>
                 </div>
               )}
 

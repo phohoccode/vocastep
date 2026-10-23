@@ -1774,7 +1774,7 @@ function EntryForms({
               mediaTitle: 'Phát âm tiếng Anh',
               mediaPickerTitle: 'Chọn audio phát âm',
               mediaDescription:
-                'Âm thanh phát âm chuẩn cho từ này. Chọn từ thư viện, tạo TTS hoặc tải lên tệp âm thanh (MP3, WAV, OGG).',
+                'Âm thanh phát âm chuẩn cho từ này. Chọn từ thư viện, tạo TTS hoặc tải lên tệp âm thanh (MP3, WAV, OGG, M4A).',
               mediaContextHint: `Phát âm cho từ: ${entry.headword}`,
               mediaContext: {
                 entryId: entry.id,
@@ -2653,6 +2653,7 @@ function MediaCard({
               <div className="flex flex-wrap gap-2.5">
                 <ConfirmAction
                   label="Duyệt"
+                  ariaLabel={`Duyệt media ${media.id}`}
                   disabled={busy || media.status !== 'DRAFT'}
                   description="Tôi đã kiểm tra nội dung, nguồn, ghi công, giấy phép và quyền sử dụng. Duyệt là xác nhận của con người; máy chủ kiểm tra metadata nhưng không tự xác minh bản quyền hoặc URL."
                   onConfirm={() =>
@@ -2663,6 +2664,7 @@ function MediaCard({
                 />
                 <ConfirmAction
                   label="Từ chối"
+                  ariaLabel={`Từ chối media ${media.id}`}
                   reason
                   disabled={busy}
                   description="Media chuyển sang ARCHIVED kèm lý do. Phải gỡ xuất bản các chủ đề đang dùng trước; máy chủ có thể từ chối khi còn phụ thuộc."

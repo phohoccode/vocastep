@@ -9,6 +9,7 @@ import {
 import { LearningActivityType } from '../generated/prisma/enums';
 import type { MediaAsset, Prisma } from '../generated/prisma/client';
 import { browserMediaUrl, mediaGatewayBase } from '../config/media-url';
+import { canonicalAudioTypes } from '../media/audio-formats';
 import type {
   EditorialTopic,
   PublicationService,
@@ -132,7 +133,7 @@ export function safeGameUrl(
       asset.reviewedById &&
       (asset.type === 'IMAGE'
         ? ['image/png', 'image/jpeg', 'image/webp']
-        : ['audio/mpeg', 'audio/wav', 'audio/ogg']
+        : canonicalAudioTypes
       ).includes(asset.mimeType ?? '');
     if (
       managed

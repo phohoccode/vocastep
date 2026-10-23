@@ -343,6 +343,36 @@ export function translateAdminError(
     };
   }
 
+  if (status === 415) {
+    title = 'Định dạng tệp không được hỗ trợ';
+    summary = 'Máy chủ từ chối định dạng tệp hoặc codec âm thanh đã tải lên.';
+    if (code === 'UPLOAD_AUDIO_ONLY_REQUIRED') {
+      reasons.push(
+        'Tệp tải lên phải là audio độc lập (chỉ chứa 1 track âm thanh, không chứa video).',
+      );
+    } else if (code === 'UPLOAD_UNSUPPORTED_AUDIO_CODEC') {
+      reasons.push(
+        'Định dạng codec không được hỗ trợ. Vui lòng dùng M4A AAC-LC (mono/stereo) hoặc chuyển sang MP3 / WAV.',
+      );
+    } else {
+      reasons.push(
+        rawMessage ||
+          'Vui lòng sử dụng tệp ảnh JPEG, PNG, WebP hoặc âm thanh MP3, WAV, OGG, M4A (AAC-LC).',
+      );
+    }
+    nextActions.push(
+      'Kiểm tra và chuyển đổi tệp sang MP3, WAV hoặc AAC-LC chuẩn rồi thử lại.',
+    );
+    return {
+      title,
+      summary,
+      reasons,
+      nextActions,
+      fieldErrors,
+      technicalDetails: { status, code, requestId },
+    };
+  }
+
   // 2. Map 409 Conflict Errors (Unpublish Required, Stale State, Unique violations)
   if (status === 409) {
     title = 'Xung đột trạng thái nội dung';
@@ -791,7 +821,7 @@ export function translateAdminError(
       // Rule: Storage / Upload validation
       if (codes.includes('UPLOAD_UNSUPPORTED_TYPE')) {
         const msg =
-          'Định dạng tệp không được hỗ trợ. Vui lòng dùng JPEG, PNG, WebP hoặc MP3, WAV, OGG.';
+          'Định dạng tệp không được hỗ trợ. Vui lòng dùng JPEG, PNG, WebP hoặc MP3, WAV, OGG, M4A.';
         reasons.push(msg);
         fieldErrors[field] = msg;
         continue;
@@ -804,6 +834,33 @@ export function translateAdminError(
       }
       if (codes.includes('UPLOAD_EXPIRED')) {
         const msg = 'Phiên tải lên đã hết hạn. Vui lòng chọn lại tệp.';
+        reasons.push(msg);
+        fieldErrors[field] = msg;
+        continue;
+      }
+      if (codes.includes('UPLOAD_INVALID_AUDIO_CONTENT')) {
+        const msg = 'Tệp M4A không hợp lệ hoặc chưa đầy đủ dữ liệu audio.';
+        reasons.push(msg);
+        fieldErrors[field] = msg;
+        continue;
+      }
+      if (codes.includes('UPLOAD_AUDIO_ONLY_REQUIRED')) {
+        const msg =
+          'Tệp tải lên phải là audio độc lập (chỉ chứa 1 track âm thanh, không chứa video).';
+        reasons.push(msg);
+        fieldErrors[field] = msg;
+        continue;
+      }
+      if (codes.includes('UPLOAD_UNSUPPORTED_AUDIO_CODEC')) {
+        const msg =
+          'Định dạng codec không được hỗ trợ. Vui lòng dùng M4A AAC-LC (mono/stereo) hoặc chuyển sang MP3 / WAV.';
+        reasons.push(msg);
+        fieldErrors[field] = msg;
+        continue;
+      }
+      if (codes.includes('UPLOAD_METADATA_MISMATCH')) {
+        const msg =
+          'Nội dung thực tế của tệp không khớp với định dạng hoặc chữ ký đã khai báo.';
         reasons.push(msg);
         fieldErrors[field] = msg;
         continue;

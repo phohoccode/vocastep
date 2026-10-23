@@ -10,6 +10,7 @@ import {
 import type { UploadIntentDto } from './media.dto';
 import { PublicationService } from '../admin/publication.service';
 import { approvedMedia } from '../content/content.service';
+import { audioFixture } from '../../test/support/audio-fixtures';
 
 export function mediaEnvironment(): Environment {
   return validateEnvironment({
@@ -58,6 +59,148 @@ describe('media upload lifecycle (fake storage and repository)', () => {
     storage.objects.set(i.pendingKey, { data: png, mime: input.mimeType });
     return { ticket, i, input };
   }
+  it.each([
+    ['tone-aac-lc.m4a', 'audio/mp4', 'audio/mp4'],
+    ['tone-aac-stereo.m4a', 'audio/x-m4a', 'audio/mp4'],
+    ['tone.mp3', 'audio/mpeg', 'audio/mpeg'],
+    ['tone.wav', 'audio/wav', 'audio/wav'],
+    ['tone.ogg', 'audio/ogg', 'audio/ogg'],
+  ])(
+    '07P real encoded %s: canonical intent, immutable bytes and DRAFT lifecycle',
+    async (filename, mimeType, canonical) => {
+      const data = audioFixture(filename),
+        input = {
+          ...uploadInput(),
+          type: 'AUDIO' as const,
+          filename,
+          mimeType,
+          byteSize: data.length,
+          sha256: createHash('sha256').update(data).digest('hex'),
+          locale: 'en-GB',
+          accent: 'Generated test tone',
+        };
+      const ticket = await service.create('admin', input);
+      expect(ticket.headers['Content-Type']).toBe(canonical);
+      const intent = repository.intents.get(ticket.id)!;
+      expect(intent.mimeType).toBe(canonical);
+      expect(
+        (await service.create('admin', { ...input, mimeType: canonical })).id,
+      ).toBe(ticket.id);
+      storage.objects.set(intent.pendingKey, { data, mime: canonical });
+      const asset = await service.finalize('admin', ticket.id);
+      expect(asset).toMatchObject({
+        status: 'DRAFT',
+        publicUrl: null,
+        reviewedById: null,
+        mimeType: canonical,
+        byteSize: data.length,
+      });
+      expect(storage.objects.get(intent.verifiedKey)).toEqual({
+        data,
+        mime: canonical,
+      });
+      expect((await service.finalize('admin', ticket.id)).id).toBe(asset.id);
+      await expect(service.publicDownload(asset.id)).rejects.toThrow();
+      expect((await service.preview(asset.id)).url).toBeTruthy();
+    },
+  );
+  it.each([
+    ['video-and-audio.mp4', 'UPLOAD_AUDIO_ONLY_REQUIRED'],
+    ['tone-alac.m4a', 'UPLOAD_UNSUPPORTED_AUDIO_CODEC'],
+    ['tone.mp3', 'UPLOAD_INVALID_AUDIO_CONTENT'],
+  ])(
+    '07P rejects %s renamed to M4A before creating or sealing an asset',
+    async (file, code) => {
+      const data = audioFixture(file),
+        input = {
+          ...uploadInput(),
+          type: 'AUDIO' as const,
+          filename: 'renamed.m4a',
+          mimeType: 'audio/mp4',
+          byteSize: data.length,
+          sha256: createHash('sha256').update(data).digest('hex'),
+          locale: 'en-GB',
+          accent: 'Test tone',
+        };
+      const ticket = await service.create('admin', input),
+        intent = repository.intents.get(ticket.id)!;
+      storage.objects.set(intent.pendingKey, { data, mime: 'audio/mp4' });
+      await expect(service.finalize('admin', ticket.id)).rejects.toMatchObject({
+        code,
+      });
+      expect(repository.assets.size).toBe(0);
+      expect(storage.objects.has(intent.verifiedKey)).toBe(false);
+      await service.cancel('admin', ticket.id);
+      expect(storage.objects.size).toBe(0);
+    },
+  );
+  it('07P preserves MIME/hash/ownership/expiry/cancel/size gates for M4A', async () => {
+    const data = audioFixture('tone-aac-lc.m4a'),
+      input = {
+        ...uploadInput(),
+        type: 'AUDIO' as const,
+        filename: 'tone.m4a',
+        mimeType: 'audio/x-m4a',
+        byteSize: data.length,
+        sha256: createHash('sha256').update(data).digest('hex'),
+        locale: 'en-GB',
+        accent: 'Test tone',
+      };
+    const ticket = await service.create('admin', input),
+      intent = repository.intents.get(ticket.id)!;
+    await expect(service.finalize('foreign', ticket.id)).rejects.toMatchObject({
+      code: 'UPLOAD_INVALID_INTENT',
+    });
+    await expect(service.finalize('admin', ticket.id)).rejects.toMatchObject({
+      code: 'UPLOAD_MISSING_OBJECT',
+    });
+    storage.objects.set(intent.pendingKey, { data, mime: 'audio/x-m4a' });
+    await expect(service.finalize('admin', ticket.id)).rejects.toMatchObject({
+      code: 'UPLOAD_METADATA_MISMATCH',
+    });
+    const corrupt = Buffer.from(data);
+    corrupt[corrupt.length - 1] ^= 1;
+    storage.objects.set(intent.pendingKey, {
+      data: corrupt,
+      mime: 'audio/mp4',
+    });
+    await expect(service.finalize('admin', ticket.id)).rejects.toMatchObject({
+      code: 'UPLOAD_METADATA_MISMATCH',
+    });
+    storage.objects.set(intent.pendingKey, { data, mime: 'audio/mp4' });
+    intent.expiresAt = new Date(0);
+    await expect(service.finalize('admin', ticket.id)).rejects.toMatchObject({
+      code: 'UPLOAD_EXPIRED',
+    });
+    await service.cancel('admin', ticket.id);
+    await expect(service.finalize('admin', ticket.id)).rejects.toMatchObject({
+      code: 'UPLOAD_INVALID_INTENT',
+    });
+    expect(storage.objects.size).toBe(0);
+    expect(repository.assets.size).toBe(0);
+    for (const mimeType of ['video/mp4', 'application/octet-stream'])
+      await expect(
+        service.create('admin', {
+          ...input,
+          requestId: randomUUID(),
+          mimeType,
+        }),
+      ).rejects.toMatchObject({ code: 'UPLOAD_UNSUPPORTED_TYPE' });
+    await expect(
+      service.create('admin', {
+        ...input,
+        requestId: randomUUID(),
+        filename: 'tone.mp4',
+      }),
+    ).rejects.toMatchObject({ code: 'UPLOAD_UNSUPPORTED_TYPE' });
+    await expect(
+      service.create('admin', {
+        ...input,
+        requestId: randomUUID(),
+        byteSize: service.limits().audioBytes + 1,
+      }),
+    ).rejects.toMatchObject({ code: 'UPLOAD_SIZE_EXCEEDED' });
+  });
   it('ingests server bytes through the shared verifier and persists immutable provenance once', async () => {
     const input = uploadInput(),
       provenance = { provider: 'WIKIMEDIA', rightsVerified: true };

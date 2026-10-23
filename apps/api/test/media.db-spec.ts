@@ -13,8 +13,170 @@ import { AdminService } from '../src/admin/admin.service';
 import { AdminRepository } from '../src/admin/admin.repository';
 import { PublicationService } from '../src/admin/publication.service';
 import { approvedMedia } from '../src/content/content.service';
+import { adminFixture } from './support/admin-fixture';
+import { authEnvironment } from './support/auth-app';
+import { audioFixture } from './support/audio-fixtures';
+import { m4aInput, verifyM4aLifecycle } from './support/m4a-lifecycle';
 
 void describe('media lifecycle: real guarded MariaDB, fake object storage', () => {
+  void it('07P: actual HTTP/Prisma M4A canonical+alias finalize, review, delivery and exact Entry audio linking', async () => {
+    const storage = new FakeStorageProvider();
+    const settings = authEnvironment({
+      MEDIA_STORAGE_PROVIDER: 's3',
+      MEDIA_STORAGE_ENDPOINT: 'https://storage.example.invalid',
+      MEDIA_STORAGE_REGION: 'auto',
+      MEDIA_STORAGE_BUCKET: 'fixture-bucket',
+      MEDIA_STORAGE_ACCESS_KEY_ID: 'a'.repeat(32),
+      MEDIA_STORAGE_SECRET_ACCESS_KEY: 'b'.repeat(64),
+      MEDIA_PUBLIC_BASE_URL: 'https://api.example.invalid/api/v1/media-assets',
+    }).MEDIA!;
+    try {
+      await adminFixture(
+        async (f) =>
+          verifyM4aLifecycle(f, storage, {
+            put: async (ticket, key, bytes) => {
+              assert.equal(ticket.headers['Content-Type'], 'audio/mp4');
+              await storage.stage(key, bytes, ticket.headers['Content-Type']);
+            },
+            preview: async (_url, key, bytes) => {
+              assert.deepEqual(await storage.read(key, bytes.length), bytes);
+            },
+          }),
+        false,
+        {},
+        undefined,
+        { settings, storage },
+      );
+    } finally {
+      for (const key of storage.objects.keys()) await storage.remove(key);
+    }
+    assert.equal(storage.objects.size, 0);
+  });
+  void it('07P: actual HTTP/Prisma rejects malformed, video, ALAC, mismatch, expired and cancelled M4A without media rows', async () => {
+    const storage = new FakeStorageProvider();
+    const settings = authEnvironment({
+      MEDIA_STORAGE_PROVIDER: 's3',
+      MEDIA_STORAGE_ENDPOINT: 'https://storage.example.invalid',
+      MEDIA_STORAGE_REGION: 'auto',
+      MEDIA_STORAGE_BUCKET: 'fixture-bucket',
+      MEDIA_STORAGE_ACCESS_KEY_ID: 'a'.repeat(32),
+      MEDIA_STORAGE_SECRET_ACCESS_KEY: 'b'.repeat(64),
+    }).MEDIA!;
+    try {
+      await adminFixture(
+        async (f) => {
+          for (const kind of [
+            'video',
+            'codec',
+            'fake',
+            'mime',
+            'checksum',
+            'expired',
+            'cancelled',
+            'missing',
+          ]) {
+            const bytes = audioFixture(
+              kind === 'video'
+                ? 'video-and-audio.mp4'
+                : kind === 'codec'
+                  ? 'tone-alac.m4a'
+                  : kind === 'fake'
+                    ? 'tone.mp3'
+                    : 'tone-aac-lc.m4a',
+            );
+            const input = m4aInput(bytes),
+              created = await f.call(
+                'post',
+                'admin/media-uploads/intents',
+                input,
+              );
+            assert.equal(created.status, 201);
+            const id = (created.body as { data: { id: string } }).data.id;
+            const intent =
+              await f.service.client.mediaUploadIntent.findUniqueOrThrow({
+                where: { id },
+              });
+            if (kind !== 'missing') {
+              const copy = Buffer.from(bytes);
+              if (kind === 'checksum') copy[copy.length - 1] ^= 1;
+              await storage.stage(
+                intent.pendingKey,
+                copy,
+                kind === 'mime' ? 'audio/x-m4a' : 'audio/mp4',
+              );
+            }
+            if (kind === 'expired')
+              await f.service.client.mediaUploadIntent.update({
+                where: { id },
+                data: { expiresAt: new Date(0) },
+              });
+            if (kind === 'cancelled')
+              assert.equal(
+                (
+                  await f.call(
+                    'post',
+                    `admin/media-uploads/intents/${id}/cancel`,
+                    {},
+                  )
+                ).status,
+                204,
+              );
+            const response = await f.call(
+              'post',
+              `admin/media-uploads/intents/${id}/finalize`,
+              {},
+            );
+            const [status, code] =
+              kind === 'video'
+                ? [415, 'UPLOAD_AUDIO_ONLY_REQUIRED']
+                : kind === 'codec'
+                  ? [415, 'UPLOAD_UNSUPPORTED_AUDIO_CODEC']
+                  : kind === 'fake'
+                    ? [400, 'UPLOAD_INVALID_AUDIO_CONTENT']
+                    : kind === 'expired'
+                      ? [410, 'UPLOAD_EXPIRED']
+                      : kind === 'cancelled'
+                        ? [404, 'UPLOAD_INVALID_INTENT']
+                        : kind === 'missing'
+                          ? [409, 'UPLOAD_MISSING_OBJECT']
+                          : [400, 'UPLOAD_METADATA_MISMATCH'];
+            assert.equal(response.status, status);
+            const body = response.body as {
+              error: { code: string; details: unknown[] };
+              requestId: string;
+            };
+            assert.equal(body.error.code, code);
+            assert.equal(body.requestId, 'admin-db');
+            assert.deepEqual(body.error.details, []);
+            assert.equal(
+              await f.service.client.mediaAsset.count({
+                where: { id: intent.assetId },
+              }),
+              0,
+            );
+            assert.equal(storage.objects.has(intent.verifiedKey), false);
+            assert.equal(
+              (
+                await f.call(
+                  'post',
+                  `admin/media-uploads/intents/${id}/cancel`,
+                  {},
+                )
+              ).status,
+              204,
+            );
+            assert.equal(storage.objects.has(intent.pendingKey), false);
+          }
+        },
+        false,
+        {},
+        undefined,
+        { settings, storage },
+      );
+    } finally {
+      for (const key of storage.objects.keys()) await storage.remove(key);
+    }
+  });
   void it('persists intents, serializes idempotent finalize/replay, requires review, protects pointers and cleans exact fixtures', async () => {
     const db = await verifiedTestDatabaseService();
     const actor = randomBytes(12).toString('hex');

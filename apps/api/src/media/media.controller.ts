@@ -63,7 +63,8 @@ import {
 @ApiResponse({
   status: 415,
   type: ErrorEnvelopeDto,
-  description: 'UPLOAD_UNSUPPORTED_TYPE',
+  description:
+    'UPLOAD_UNSUPPORTED_TYPE, UPLOAD_AUDIO_ONLY_REQUIRED or UPLOAD_UNSUPPORTED_AUDIO_CODEC. M4A content/structure failures use 400 UPLOAD_INVALID_AUDIO_CONTENT; integrity/MIME failures retain UPLOAD_METADATA_MISMATCH.',
 })
 @ApiResponse({
   status: 429,

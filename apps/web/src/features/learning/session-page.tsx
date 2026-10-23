@@ -474,7 +474,7 @@ export function LearningSessionPage({ sessionId }: { sessionId: string }) {
                 </Button>
                 <Button
                   type="button"
-                  className={`${primaryButton} bg-destructive text-destructive-foreground hover:bg-destructive/90`}
+                  className={`${primaryButton} bg-destructive text-destructive-foreground hover:bg-destructive/90 text-white`}
                   disabled={busy}
                   onClick={() => void abandon()}
                 >

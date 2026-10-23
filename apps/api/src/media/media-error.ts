@@ -4,6 +4,12 @@ const messages = {
   STORAGE_NOT_CONFIGURED: 'Media storage is not configured.',
   STORAGE_PROVIDER_FAILURE: 'Media storage is temporarily unavailable.',
   UPLOAD_UNSUPPORTED_TYPE: 'Choose an allowed image or audio type.',
+  UPLOAD_INVALID_AUDIO_CONTENT:
+    'The M4A file is incomplete or its audio container is invalid.',
+  UPLOAD_AUDIO_ONLY_REQUIRED:
+    'Choose an M4A file with one audio track and no video or other tracks.',
+  UPLOAD_UNSUPPORTED_AUDIO_CODEC:
+    'Choose an unencrypted M4A file encoded as AAC-LC mono or stereo.',
   UPLOAD_SIZE_EXCEEDED: 'The file is empty or exceeds the allowed size.',
   UPLOAD_INVALID_INTENT: 'Upload intent is unavailable.',
   UPLOAD_EXPIRED:

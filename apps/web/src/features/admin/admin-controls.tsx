@@ -419,6 +419,7 @@ export function AdminError({
 
 export function ConfirmAction({
   label,
+  ariaLabel,
   description,
   onConfirm,
   disabled = false,
@@ -428,6 +429,7 @@ export function ConfirmAction({
   className,
 }: {
   label: string;
+  ariaLabel?: string;
   description: string;
   onConfirm: (reason: string) => Promise<void>;
   disabled?: boolean;
@@ -462,6 +464,7 @@ export function ConfirmAction({
         <Button
           type="button"
           size={size}
+          aria-label={ariaLabel}
           className={className ?? `${secondaryButton} gap-1.5`}
           disabled={disabled || busy}
           onClick={() => {

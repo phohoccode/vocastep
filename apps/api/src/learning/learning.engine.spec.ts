@@ -17,6 +17,19 @@ import {
 
 describe('learning generation and secrecy', () => {
   const gateway = 'https://api.example.test/api/v1/media-assets';
+  it('07P accepts canonical M4A managed media without weakening the game URL gates', () => {
+    const topic = managedLearningTopic(gateway);
+    for (const { vocabularySense: s } of topic.vocabulary)
+      s.entry.pronunciationAudio!.mimeType = 'audio/mp4';
+    expect(
+      contentSnapshot(topic, new PublicationService(), gateway).items,
+    ).toHaveLength(5);
+    topic.vocabulary[0].vocabularySense.entry.pronunciationAudio!.mimeType =
+      'video/mp4';
+    expect(() =>
+      contentSnapshot(topic, new PublicationService(), gateway),
+    ).toThrow();
+  });
   it.each(ACTIVITY_ORDER)(
     'accepts trusted extensionless managed media for %s without exposing metadata',
     (type) => {

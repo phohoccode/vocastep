@@ -102,7 +102,7 @@ describe('S3 provider (offline signing / mocked SDK)', () => {
       ),
     ).toThrow();
   });
-  it.each(['audio/mpeg', 'audio/wav', 'audio/ogg'])(
+  it.each(['audio/mpeg', 'audio/wav', 'audio/ogg', 'audio/mp4'])(
     'returns the exact raw PUT header contract for %s without a JavaScript Content-Length header',
     async (mime) => {
       const p = provider();
